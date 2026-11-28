@@ -768,7 +768,7 @@ async function startFromTab(tabId, source = "action") {
     // Refresh format knowledge before the capture's durable intent is written.
     // A failed or malformed probe is unknown; local recording may continue, but
     // prepareCreateSession must re-negotiate before any create POST.
-    await checkPairedApi(current, 15000).catch(() => {});
+    await checkPairedApi(current, 1000).catch(() => {});
     await reconcileCaptureOwner({ duringStart: true }).catch(() => {});
     const existing = await getActiveCapture();
     if (existing) throw makeError("capture_busy", "Đã có một bản ghi đang chạy.");

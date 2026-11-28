@@ -110,7 +110,7 @@ const SERVER_ERROR_MESSAGES = {
   unknown_stage_policy: t("Máy chủ không nhận diện được cấu hình xử lý; yêu cầu đã được giữ lại. Kiểm tra cấu hình trước khi thử lại."),
   unknown_stage_policy_format: t("Định dạng cấu hình xử lý không được hỗ trợ; yêu cầu đã được giữ lại. Cập nhật cấu hình trước khi thử lại."),
   unknown_stage_policy_gate: t("Máy chủ chưa xác minh được quyền chạy tự động; yêu cầu đã được giữ lại. Kiểm tra cấu hình trước khi thử lại."),
-  diarization_rollback_fence: t("Máy chủ đang tạm giữ chế độ không nhận dạng người nói vì lý do an toàn; yêu cầu chưa được gửi lại."),
+  diarization_rollback_fence: t("Máy chủ đã tạm dừng chép lời tự động mà không tách người nói theo biện pháp an toàn khi rollback; yêu cầu chưa được gửi lại."),
   invalid_processing_epoch: t("Phiên bản workflow không hợp lệ. Hãy tải lại rồi thử lại."),
   invalid_processing_version: t("Phiên bản xử lý không hợp lệ. Hãy tải lại rồi thử lại."),
   provider_busy: (provider) => provider

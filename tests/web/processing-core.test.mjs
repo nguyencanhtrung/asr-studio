@@ -511,6 +511,7 @@ test("global stage holds are truthful in Vietnamese and English and hide every m
 });
 
 test("old projections fall back to a known step hold and optional root reason wins over step text", () => {
+  const translator = englishTranslator();
   const oldProjection = oldHeldWorkflow("stage_policy_admission_disabled");
   const fallback = selectProcessing(reduce(initialState, {
     type: "history/meeting-loaded",
@@ -519,6 +520,10 @@ test("old projections fall back to a known step hold and optional root reason wi
   }).state);
   assert.equal(fallback.workflow.action_blocked_reason_present, false);
   assert.equal(fallback.message.text, "Máy chủ chưa cho phép tự động xử lý. Kiểm tra cấu hình rồi tải lại trạng thái; ứng dụng không tự thử lại.");
+  assert.equal(
+    translator.t(fallback.message.text, fallback.message.params),
+    "The server has not enabled automatic processing. Check the configuration and reload the status; the app will not retry automatically.",
+  );
 
   const rootReason = heldWorkflow("unknown_stage_policy_gate", {
     steps: heldWorkflow("stage_policy_admission_disabled").steps,
@@ -532,31 +537,47 @@ test("old projections fall back to a known step hold and optional root reason wi
 });
 
 test("a stage-local diarization fence keeps valid notes and source actions available", () => {
-  const local = oldHeldWorkflow("diarization_rollback_fence", {
+  const translator = englishTranslator();
+  const shared = {
     current_source: { generation_id: "generation-1", source_version: 3, metadata_version: 5, notes_source_version: 2 },
     steps: [
       { id: "transcription", kind: "transcription", state: "needs_attention", waiting_reason: "diarization_rollback_fence", source_snapshot_id: null, recipe_version: 1 },
       { id: "notes", kind: "notes", state: "waiting", waiting_reason: "provider_unconfigured", source_snapshot_id: "snapshot-1", recipe_version: 2 },
     ],
-  });
-  const result = reduce(initialState, {
-    type: "history/meeting-loaded",
-    meta: { loadId: 1 },
-    response: { body: { id: "meeting-1", processing: local } },
-  });
-  const view = selectProcessing(result.state);
-  assert.match(view.message.text, /không nhận dạng người nói/);
-  assert.equal(view.actions.retryNotes, true);
-  assert.equal(view.actions.applySettings, true);
-  assert.equal(view.actions.useSource, true);
-  assert.equal(view.sourceActionLabel.text, "Dùng nguồn đang hiển thị");
-  for (const type of [
-    "processing/retry-notes-clicked",
-    "processing/apply-settings-clicked",
-    "processing/use-source-clicked",
-  ]) {
-    const started = reduce(result.state, { type, requestId: `diarization-${type}` });
-    assert.ok(started.effects.some((effect) => effect.type === "fetch"), type);
+  };
+  const projections = [
+    ["absent", oldHeldWorkflow("diarization_rollback_fence", shared)],
+    ["null", heldWorkflow("diarization_rollback_fence", { ...shared, action_blocked_reason: null })],
+  ];
+  for (const [variant, local] of projections) {
+    const result = reduce(initialState, {
+      type: "history/meeting-loaded",
+      meta: { loadId: 1 },
+      response: { body: { id: "meeting-1", processing: local } },
+    });
+    const view = selectProcessing(result.state);
+    assert.equal(
+      view.message.text,
+      "Máy chủ đã tạm dừng chép lời tự động mà không tách người nói theo biện pháp an toàn khi rollback. Người vận hành cần gỡ biện pháp an toàn rồi tải lại trạng thái.",
+      variant,
+    );
+    assert.equal(
+      translator.t(view.message.text, view.message.params),
+      "The server paused automatic transcription without speaker diarization under a rollback safeguard. An operator must lift the safeguard, then reload the status.",
+      variant,
+    );
+    assert.equal(view.actions.retryNotes, true, variant);
+    assert.equal(view.actions.applySettings, true, variant);
+    assert.equal(view.actions.useSource, true, variant);
+    assert.equal(view.sourceActionLabel.text, "Dùng nguồn đang hiển thị", variant);
+    for (const type of [
+      "processing/retry-notes-clicked",
+      "processing/apply-settings-clicked",
+      "processing/use-source-clicked",
+    ]) {
+      const started = reduce(result.state, { type, requestId: `diarization-${variant}-${type}` });
+      assert.ok(started.effects.some((effect) => effect.type === "fetch"), `${variant}: ${type}`);
+    }
   }
 });
 
@@ -614,7 +635,7 @@ test("guard 409 responses use distinct localized error copy", () => {
     unknown_stage_policy: "The server could not identify the processing configuration; the request was held. Check the configuration before trying again.",
     unknown_stage_policy_format: "The processing configuration format is unsupported; the request was held. Update the configuration before trying again.",
     unknown_stage_policy_gate: "The server could not verify permission to run automatically; the request was held. Check the configuration before trying again.",
-    diarization_rollback_fence: "The server is holding speaker recognition off for safety; the request was not retried.",
+    diarization_rollback_fence: "The server paused automatic transcription without speaker diarization under a rollback safeguard; the request was not retried.",
   };
   for (const [code, expectedEnglish] of Object.entries(errors)) {
     const started = reduce(loaded().state, { type: "processing/retry-notes-clicked", requestId: `${code}-request` });
@@ -625,5 +646,6 @@ test("guard 409 responses use distinct localized error copy", () => {
     });
     assert.equal(failed.state.error.code, code);
     assert.equal(translator.t(failed.state.error.text.text, failed.state.error.text.params), expectedEnglish, code);
+    assert.equal(failed.effects.some((effect) => effect.type === "fetch"), false, code);
   }
 });

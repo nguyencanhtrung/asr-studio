@@ -6,6 +6,7 @@ The optional permission dialog is approved only in this test's disposable Xvfb.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import ctypes
 import hashlib
@@ -20,7 +21,7 @@ import threading
 import time
 import uuid
 import wave
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from itertools import product
 from pathlib import Path
 from zipfile import ZipFile
@@ -59,6 +60,8 @@ class RequestLog(list):
         self.create_bodies = []
         self.create_capability_reads = []
         self.hidden_stage_policy_reads = 0
+        self.stall_capabilities = 0
+        self.release_capabilities = threading.Event()
 
 
 def _approve_host_permission(page, server_url: str) -> None:
@@ -190,6 +193,9 @@ def capture_server(tmp_path, request):
             activation_requests += 1
             if activation_status and activation_requests > activation_after:
                 return JSONResponse({"error": {"code": "temporary"}}, status_code=activation_status)
+        if request.url.path == "/api/extension/v1/capabilities" and requests.stall_capabilities:
+            requests.stall_capabilities -= 1
+            await asyncio.to_thread(requests.release_capabilities.wait)
         if (
             transient_status
             and transient_remaining > 0
@@ -620,6 +626,98 @@ def paired_capture(capture_server, capture_client, tmp_path, request):
             yield context, worker, operator, control, tab
         finally:
             context.close()
+
+
+def test_native_capture_starts_while_capabilities_probe_is_stalled(capture_server, paired_capture):
+    _settings, _url, requests, _tls = capture_server
+    context, _worker, _operator, control, tab = paired_capture
+    requests.stall_capabilities = 2
+    popup = None
+    try:
+        popup = NativePopup(context, tab)
+        started = time.monotonic()
+        popup.click("#start-button")
+        state = ""
+        deadline = started + 3
+        while time.monotonic() < deadline:
+            state = popup.evaluate("document.querySelector('#capture-state')?.textContent.trim()")
+            if state == "Recording":
+                break
+            tab.wait_for_timeout(50)
+        elapsed = time.monotonic() - started
+        assert state == "Recording", popup.evaluate("document.body.innerText")
+        assert elapsed <= 3, f"capture start waited {elapsed:.3f}s"
+        popup.close()
+        popup = None
+
+        session = _status(control)["sessions"][0]
+        row = _local_capture_row(control, session["id"])
+        assert row["endpoint"]["stagePolicy"]["knowledge"] == "unknown"
+        assert row["upload"]["createAttempted"] is False
+        assert requests.create_bodies == []
+
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            session = next(
+                (item for item in _status(control)["sessions"] if item["id"] == session["id"]),
+                session,
+            )
+            if session["capture"]["chunkCount"] > 0:
+                break
+            control.wait_for_timeout(100)
+        assert session["capture"]["chunkCount"] > 0, session
+
+        requests.release_capabilities.set()
+        requests.stall_capabilities = 0
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            session = next(
+                (item for item in _status(control)["sessions"] if item["id"] == session["id"]),
+                session,
+            )
+            if requests.create_bodies:
+                break
+            control.wait_for_timeout(100)
+        assert len(requests.create_bodies) == 1
+        create_index = next(
+            index
+            for index, (method, path) in enumerate(requests)
+            if method == "POST" and path == "/api/extension/v1/recording-sessions"
+        )
+        capability_reads_before_create = sum(
+            path == "/api/extension/v1/capabilities" for _method, path in requests[:create_index]
+        )
+        assert capability_reads_before_create >= 3
+        assert requests.create_bodies[0] == {
+            **row["capture"]["createPayload"],
+            "stage_policy": {"format_version": 1},
+        }
+
+        control.locator("#stop-button").click()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            session = next(
+                (item for item in _status(control)["sessions"] if item["id"] == session["id"]),
+                session,
+            )
+            if session["upload"]["cleaned"]:
+                break
+            control.wait_for_timeout(100)
+        assert session["capture"]["captureComplete"]
+        assert session["capture"]["chunkCount"] > 0
+        assert session["upload"]["receipt"]
+    finally:
+        requests.release_capabilities.set()
+        requests.stall_capabilities = 0
+        if popup is not None:
+            with suppress(Exception):
+                popup.close()
+        try:
+            stop = control.locator("#stop-button")
+            if stop.is_visible(timeout=1000):
+                stop.click(timeout=1000)
+        except Exception:
+            pass
 
 
 def test_native_capture_keeps_recording_without_controls_and_finishes_at_raw_receipt(

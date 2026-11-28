@@ -450,7 +450,7 @@ const WAITING_REASONS = {
   unknown_stage_policy: t("Máy chủ chưa nhận diện được cấu hình xử lý nên workflow đang được giữ lại. Kiểm tra cấu hình rồi tải lại trạng thái."),
   unknown_stage_policy_format: t("Định dạng cấu hình xử lý không được hỗ trợ nên workflow đang được giữ lại. Cập nhật cấu hình rồi tải lại trạng thái."),
   unknown_stage_policy_gate: t("Máy chủ chưa xác minh được quyền chạy tự động nên workflow đang được giữ lại. Kiểm tra cấu hình rồi tải lại trạng thái."),
-  diarization_rollback_fence: t("Máy chủ đang tạm giữ chế độ không nhận dạng người nói vì lý do an toàn. Chờ người vận hành mở lại rồi tải lại trạng thái."),
+  diarization_rollback_fence: t("Máy chủ đã tạm dừng chép lời tự động mà không tách người nói theo biện pháp an toàn khi rollback. Người vận hành cần gỡ biện pháp an toàn rồi tải lại trạng thái."),
 };
 
 function stepHoldReason(workflow, reasons = STAGE_HOLD_REASONS) {
