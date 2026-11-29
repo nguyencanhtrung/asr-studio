@@ -260,26 +260,29 @@ The palette pairs warm paper neutrals with charcoal dark surfaces and a reserved
 
 ## Layout
 
-Desktop uses a narrow navigation ledger beside a flexible workspace capped at a readable maximum width. The ledger is fixed to the viewport height: it stays in place while the workspace scrolls and scrolls internally, with a thin scrollbar and never sideways, when its content is taller. The primary task and status stay above the fold; transcript, calendar, and dialog content remain dense but separated by consistent rhythm. Space follows the 4/8/12/16/24/32 progression, with larger gaps reserved for changes in meaning rather than card decoration.
+Desktop uses a compact navigation ledger beside a flexible workspace capped at a readable maximum width. The ledger stays in the viewport while the workspace scrolls; its navigation scrolls internally when needed, without sideways overflow, and the provider launchers and original footer remain reachable. The footer keeps the centered Settings/GitHub icon pair with Version below. Space follows the 4/8/12/16/24/32 progression, with larger gaps marking changes in meaning.
 
-At 980px and below, the ledger rail widens enough for the wordmark, language and theme controls to remain intact. OpenAI and Google status launchers stay in the sticky rail footer above the GitHub/version block; the Settings button, a stroke gear with no box, sits beside the GitHub link at the same size, the pair and the version line on one centre line; at 680px and below the launchers join the top bar as two 2.25rem logo buttons, each with its status LED on the top-right corner, followed by the frameless 2.25rem Settings button, after the language and theme toggles on the same row as the brand (GitHub/version stays hidden, and tab order equals visual order). Below 360px the wordmark is clipped to keep that row while the brand keeps its accessible name. The row wraps only if it cannot fit, never into page overflow. The calendar opener moves into the workspace header and multi-column content stacks. At 520px and below, the create action becomes an accessible icon control and dialogs use nearly the full viewport. The document must never create horizontal overflow at the supported 320px minimum.
+On narrow screens the masthead holds the brand, language/theme controls and the native navigation disclosure. Search, recent meetings and the mini calendar remain available through that disclosure; the workspace Calendar action opens the full calendar. The persistent phone footer holds the provider launchers and original Settings/GitHub/Version arrangement. Content and the audio dock reserve its actual occupied area. Multi-column content stacks, the create action becomes an accessible icon control and dialogs fit the viewport with their own scrolling. The document must not overflow horizontally at the supported 320px minimum.
 
-A meeting page is a header and two tabs. The header carries the meeting name once (the page heading above it only says "Cuộc họp"), the date and language hint, and a short status strip, Bản ghi · Transcript · Notes. Its content and the workspace header share the same centered readable column; the header holds only the create action (and Lịch on phones). The tablist sits directly under the header at every width; the Meeting notes panel and the Transcript & bản ghi panel take turns below it, one visible at a time and each as wide as the content area.
+A meeting has one restrained title, a breadcrumb, real date/language metadata, grouped recording/transcript/Notes status and a stable tablist directly below the header. Notes reading mode puts one document toolbar outside the paper; Save/Cancel appear in editing states. The paper provides a 720–800px reading measure on desktop and uses the available phone width. Transcript puts compact search/review controls above the reading list and keeps segment/speaker context beside it on desktop, after it in a native disclosure on smaller screens.
 
-In the Transcript tab the player is the one sticky element in the content area, at every width: a single bar, at most 72px tall, pinned to the top edge of that area while the transcript scrolls under it. The Meeting notes tab pins nothing and reserves no room for a bar. On desktop the navigation ledger stays pinned beside the bar; at 680px and below, where the navigation bar scrolls away with the page, the player is the only pinned piece. The recording identity stays in normal flow and scrolls away; the longer playback instruction belongs to the ASR processing disclosure and is not part of the player. Anything the page scrolls to in the Transcript tab stops below the bar: the document scroller reserves the bar's height and each scroll target adds a 12px gap, so a segment never lands under it. The browser scrolls a keyboard-focused control clear of the bar too, but a text field may only reveal its caret line, so part of the field can stay beneath the bar. While audio plays and some of the transcript list shows below the bar, the active segment follows with a nearest-edge scroll, instant under reduced motion; the page holds still while audio is paused, for two seconds after a manual scroll, while a transcript field has focus, and while the whole list is off screen, which includes every moment the Meeting notes tab is open, so reading the notes is never interrupted.
+The Transcript tab has a fixed bottom audio transport. It uses the existing media element and offers play/pause, seek, time, rate and volume; Details exposes native controls on that same element. Its height follows the visible controls rather than a fixed cap. The desktop context panel sticks near the top and scrolls internally within the area above the dock, with a gap; dock measurements update when Details, viewport size or recording visibility changes. On phones the dock clears the persistent footer. Scroll targets and keyboard focus must remain in the visible area above the dock/footer. The recording identity stays in normal flow; longer playback guidance belongs to the processing disclosure.
+
+Choosing Meeting notes hides the dock without pausing audio, so listening can continue while reading. Playback follows the active transcript segment only while some of the list is visible, audio is playing, no transcript field is being edited and the manual-scroll quiet interval has elapsed. Paused audio, manual reading away from the list, and the Notes tab do not pull the page back to the transcript. Explicit source/review navigation keeps its existing source snapshot, focus and nearest-edge scrolling semantics.
 
 ## Elevation & Depth
 
-The system is flat by default. Surface contrast and one-pixel hairlines carry most structure; the only ambient elevation belongs to modal dialogs and the small recording signal tile when it must separate from the canvas.
+The system is flat by default. Surface contrast and one-pixel hairlines carry most structure. Modal dialogs, the small recording signal tile and the fixed audio transport may use restrained ambient elevation when they must separate from the canvas or scrolling content.
 
 ### Shadow Vocabulary
 
 - **Ambient Tile:** A low-opacity, broad shadow used only beneath the recording signal tile.
 - **Modal Lift:** A large soft shadow beneath dialogs, paired with a theme-aware overlay.
+- **Transport Lift:** A restrained theme-aware shadow beneath the fixed bottom audio transport, paired with its opaque surface and one-pixel hairline.
 
 ### Named Rules
 
-**The Flat-by-Default Rule.** A panel earns elevation only when it floats above the current task; ordinary dashboard regions stay on the ledger plane. The pinned player floats over scrolling content but stays flat: an opaque surface and a hairline separate it, never a shadow.
+**The Flat-by-Default Rule.** A panel earns elevation only when it floats above the current task; ordinary dashboard regions stay on the ledger plane. The fixed bottom transport is a deliberate floating exception: an opaque surface, a hairline and the restrained Transport Lift separate it from scrolling content. Ordinary reading and context panels do not inherit this elevation.
 
 ## Shapes
 
@@ -311,10 +314,10 @@ Corners are compact and engineered: controls use the small radius, content panel
 
 ### Player
 
-- **Shape:** One bar with the small radius, a one-pixel hairline and the surface background, holding only the native audio control and no heading, hint or shadow.
-- **Behavior:** Sticky to the top edge of the content area while the Transcript tab is open, opaque so scrolling content never shows through, in light and dark.
-- **Across tabs:** Choosing the Meeting notes tab hides the bar but does not pause the audio, so the reader can listen while reading the notes and pauses from the Transcript tab.
-- **Focus:** The two-pixel accent outline is drawn inside the bar, so the bar edge and the top of the viewport never clip it.
+- **Shape:** One compact bottom transport with the small radius, one-pixel hairline, opaque surface and Transport Lift. Play/pause, seek, time, speed and volume control the existing real audio element. Native controls are available in Details on the same element; opening Details changes the dock's height.
+- **Behavior:** Fixed near the bottom of the workspace while Transcript is visible, above the phone footer. Use its actual visible geometry for transcript clearance and the desktop context scroller, including viewport changes and expanded native controls. A hidden or unavailable dock does not reserve a fictitious occupied area.
+- **Across tabs:** Meeting notes hides the dock but does not pause audio; the reader returns to Transcript to use its controls. Recording identity, processing guidance and source cards remain in normal flow.
+- **Focus:** Controls retain accessible names and visible focus indicators. Transcript controls, source/review targets and caret lines stay clear of the dock/footer without changing native Tab order or taking over a reader's manual scroll.
 
 ### Transcript Workspace (#283)
 

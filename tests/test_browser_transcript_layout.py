@@ -20,7 +20,16 @@ from test_browser_notes import _write_test_recording
 pytestmark = pytest.mark.browser
 
 
-def _open_transcript(live, page, tmp_path, *, title="Transcript layout", language="vi"):
+def _open_transcript(
+    live,
+    page,
+    tmp_path,
+    *,
+    title="Transcript layout",
+    language="vi",
+    segments=READING_SEGMENTS,
+    speakers=READING_SPEAKERS,
+):
     meeting_id = seed_meeting(
         live.settings.data_dir,
         title,
@@ -30,8 +39,8 @@ def _open_transcript(live, page, tmp_path, *, title="Transcript layout", languag
     _publish_browser_generation(
         live,
         meeting_id,
-        segments=READING_SEGMENTS,
-        speakers=READING_SPEAKERS,
+        segments=segments,
+        speakers=speakers,
     )
     _write_test_recording(live.settings.data_dir, meeting_id, tmp_path)
     page.evaluate("language => localStorage.setItem('asr-studio:lang', language)", language)
@@ -64,6 +73,33 @@ def _long_review_segments():
             }
         )
     return segments
+
+
+def _tall_context_segments():
+    return [
+        {
+            "id": f"{index + 1:032x}",
+            "start_seconds": index + 1,
+            "end_seconds": index + 1.8,
+            "text": f"Transcript passage {index + 1} keeps the page long enough to scroll.",
+            "original_speaker_id": "SPEAKER_00",
+            "speaker_id": "SPEAKER_00",
+            "review_reasons": [],
+        }
+        for index in range(18)
+    ]
+
+
+def _tall_context_speakers():
+    return [
+        {
+            "speaker_id": f"SPEAKER_{index:02}",
+            "display_name": f"Speaker {index:02} with a long catalog name",
+            "first_seen_seconds": index + 1,
+            "last_seen_seconds": index + 2,
+        }
+        for index in range(24)
+    ]
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -252,6 +288,141 @@ def test_transcript_layout_and_real_audio_transport(
             path=str(destination / f"transcript-{language}-{scheme}-{width}.png"),
             full_page=False,
         )
+
+
+def _place_context_at_sticky_edge(page):
+    # Set up a mid-page scroll, not the document end where sticky elements are
+    # constrained by their parent's lower edge. Leave native Tab behavior intact.
+    page.evaluate(
+        """async () => {
+          const context = document.querySelector('#transcript-context');
+          const top = parseFloat(getComputedStyle(context).top);
+          window.scrollTo({
+            top: scrollY + context.getBoundingClientRect().top - top,
+            behavior: 'instant',
+          });
+          context.scrollTop = 0;
+          context.querySelector(':scope > summary').focus({preventScroll: true});
+          await new Promise(requestAnimationFrame);
+          await new Promise(requestAnimationFrame);
+        }"""
+    )
+
+
+def _tab_to_context_control(page, selector):
+    for _ in range(100):
+        if page.locator(selector).evaluate("el => el === document.activeElement"):
+            return
+        page.keyboard.press("Tab")
+    raise AssertionError(f"Tab did not reach {selector}")
+
+
+def _assert_context_and_focused_control_clear_of_dock(page):
+    page.wait_for_function(
+        """() => {
+          const context = document.querySelector('#transcript-context').getBoundingClientRect();
+          const dock = document.querySelector('.player-bar').getBoundingClientRect();
+          return context.top >= 0 && context.bottom <= dock.top - 11;
+        }""",
+        timeout=3_000,
+    )
+    geometry = page.evaluate(
+        """() => {
+          const context = document.querySelector('#transcript-context');
+          const player = document.querySelector('#meeting-panel-transcript .player-bar');
+          const active = document.activeElement;
+          const contextBox = context.getBoundingClientRect();
+          const playerBox = player.getBoundingClientRect();
+          const activeBox = active.getBoundingClientRect();
+          const style = getComputedStyle(active);
+          const focusReach = Math.max(0, (parseFloat(style.outlineWidth) || 0)
+            + (parseFloat(style.outlineOffset) || 0));
+          const hit = document.elementFromPoint(
+            activeBox.left + activeBox.width / 2,
+            activeBox.top + activeBox.height / 2,
+          );
+          return {
+            contextTop: contextBox.top, contextBottom: contextBox.bottom,
+            maxHeight: getComputedStyle(context).maxHeight,
+            viewportHeight: innerHeight,
+            visualViewportHeight: window.visualViewport?.height,
+            contextScrollHeight: context.scrollHeight,
+            contextClientHeight: context.clientHeight,
+            contextScrollTop: context.scrollTop,
+            dockTop: playerBox.top,
+            activeTop: activeBox.top, activeBottom: activeBox.bottom,
+            focusBottom: activeBox.bottom + focusReach,
+            inContext: context.contains(active),
+            hit: hit === active || active.contains(hit),
+          };
+        }"""
+    )
+    assert geometry["contextTop"] >= 0, geometry
+    assert geometry["contextBottom"] <= geometry["dockTop"] - 12 + 1, geometry
+    assert geometry["contextScrollHeight"] > geometry["contextClientHeight"], geometry
+    assert geometry["inContext"] and geometry["hit"], geometry
+    assert geometry["activeTop"] >= geometry["contextTop"] - 1, geometry
+    assert geometry["activeBottom"] <= geometry["contextBottom"] + 1, geometry
+    assert geometry["focusBottom"] <= geometry["dockTop"] - 12 + 1, geometry
+    return geometry
+
+
+@pytest.mark.parametrize(
+    ("height", "native_open"),
+    [(900, False), (540, False), (540, True)],
+    ids=["desktop-normal", "desktop-short", "desktop-short-native-details"],
+)
+def test_desktop_context_keyboard_controls_clear_of_actual_audio_dock(
+    live, signed_in, tmp_path, height, native_open
+):
+    _context, page = signed_in(viewport={"width": 1440, "height": height}, reduced_motion="reduce")
+    _open_transcript(
+        live,
+        page,
+        tmp_path,
+        title=f"Tall context {height} {native_open}",
+        segments=_tall_context_segments(),
+        speakers=_tall_context_speakers(),
+    )
+    expect(page.locator("#speaker-catalog-list > li")).to_have_count(24)
+    if native_open:
+        page.locator("#audio-native-options > summary").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#meeting-audio")).to_be_visible()
+    else:
+        expect(page.locator("#meeting-audio")).to_be_hidden()
+
+    _place_context_at_sticky_edge(page)
+    geometry = _assert_context_and_focused_control_clear_of_dock(page)
+    assert geometry["contextTop"] <= 32, geometry
+    # Travel through the real native tab order to the controls below a long
+    # catalog. Do not invoke any private focus/scroll production helper.
+    _tab_to_context_control(page, "#speaker-add-name")
+    _assert_context_and_focused_control_clear_of_dock(page)
+    page.keyboard.press("Tab")
+    expect(page.locator('#speaker-add-form button[type="submit"]')).to_be_focused()
+    assert _assert_context_and_focused_control_clear_of_dock(page)["contextScrollTop"] > 0
+
+    # Merge controls are even farther down the same scroller. Opening the real
+    # disclosure and selecting both speakers enables Preview without sending it.
+    page.keyboard.press("Tab")
+    expect(page.locator("#speaker-merge > summary")).to_be_focused()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    expect(page.locator("#speaker-merge-source")).to_be_focused()
+    page.locator("#speaker-merge-source").select_option("SPEAKER_00")
+    page.keyboard.press("Tab")
+    expect(page.locator("#speaker-merge-target")).to_be_focused()
+    page.locator("#speaker-merge-target").select_option("SPEAKER_01")
+    page.keyboard.press("Tab")
+    expect(page.locator("#speaker-merge-preview")).to_be_focused()
+    _assert_context_and_focused_control_clear_of_dock(page)
+
+    for width in (1440, 1280):
+        page.set_viewport_size({"width": width, "height": height - 60})
+        _place_context_at_sticky_edge(page)
+        _tab_to_context_control(page, "#speaker-merge-preview")
+        _assert_context_and_focused_control_clear_of_dock(page)
 
 
 @pytest.mark.parametrize(

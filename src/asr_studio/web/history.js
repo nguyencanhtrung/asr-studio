@@ -369,6 +369,7 @@ function renderAudioTransport() {
   if (!playable) {
     player.removeAttribute("data-enhanced");
     audio.removeAttribute("aria-hidden");
+    syncTranscriptDockGeometry();
     return;
   }
 
@@ -406,6 +407,40 @@ function renderAudioTransport() {
   }
   const volume = $("#audio-volume");
   if (volume) volume.value = String(audio.muted ? 0 : audio.volume);
+  syncTranscriptDockGeometry();
+}
+
+// The transcript context is a nested scroller on desktop. Its lower edge must
+// stop above the actual fixed transport, not an assumed compact height: native
+// Details can expand it and a short/resized viewport changes its visible floor.
+const TRANSCRIPT_DOCK_CLEARANCE = 12;
+function syncTranscriptDockGeometry() {
+  const panel = $("#meeting-panel-transcript");
+  const player = panel?.querySelector(".player-bar");
+  if (!panel || !player) return;
+  const box = !player.hidden ? visibleClientRect(player) : null;
+  const context = panel.querySelector("#transcript-context");
+  if (!context) return;
+  const top = parseFloat(getComputedStyle(context).top) || 16;
+  const floor = box ? Math.min(window.innerHeight, box.top - TRANSCRIPT_DOCK_CLEARANCE)
+    : window.innerHeight - 16;
+  const height = Math.max(0, Math.floor(floor - top));
+  panel.style.setProperty("--transcript-context-max-height", `${height}px`);
+}
+
+function observeTranscriptDockGeometry() {
+  const player = $("#meeting-panel-transcript .player-bar");
+  if (!player) return;
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => syncTranscriptDockGeometry());
+    observer.observe(player);
+  }
+  // Fixed-position edges settle with the viewport's next layout. A height-only
+  // resize need not resize the bar itself, so its observer alone is insufficient.
+  const resized = () => requestAnimationFrame(syncTranscriptDockGeometry);
+  window.addEventListener("resize", resized, { passive: true });
+  window.visualViewport?.addEventListener("resize", resized, { passive: true });
+  syncTranscriptDockGeometry();
 }
 
 function setAudioTransportError(message = "") {
@@ -3883,6 +3918,7 @@ $("#meeting-tabs").addEventListener("keydown", (event) => {
 });
 
 store.subscribe(render);
+observeTranscriptDockGeometry();
 dispatch({ type: "task/visibility-changed", hidden: document.hidden });
 dispatch({ type: "history/booted", today: todayKey() });
 

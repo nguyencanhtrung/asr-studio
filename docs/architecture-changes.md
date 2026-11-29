@@ -3327,3 +3327,14 @@ The audio transport treats a media error as stopped even when the browser still 
 **Evidence and trade-offs.** Focused Chromium guards cover a published transcript with a failed recording at desktop and mobile/footer sizes, including review next/previous, filter clear and a notes citation reveal; VI/EN phone cases cover the shipped phone and narrower widths for overflow and real child-control hit bounds. The review-state guard holds the actual review PATCH at 390px and 320px, checks pending and uncertain/reload status geometry, then releases the reload read. The old hidden-player calculation and two-column rule are each red under the corresponding guard. No performance, backend, storage or media-contract claim is made. Source: `tests/test_browser_transcript_layout.py`; normative notes behavior remains in `docs/frontend-design.md` §6.3.
 
 **Tag / target.** design, accessibility. Targets: `src/asr_studio/web/history.js`, `src/asr_studio/web/history.css`.
+
+
+### #295 desktop context clearance and canonical transport guidance
+
+**Problem.** The desktop context panel capped its height against the viewport alone while a fixed transport occupied the lower edge. A long speaker catalog could therefore scroll controls beneath the dock. Canonical Layout/Player/elevation text still described the earlier top native player and contradicted the bottom transport.
+
+**Change.** The view measures the visible dock after updating its controls, observes dock size changes and responds to viewport resize. A CSS variable gives the desktop nested scroller the remaining height above that dock and its gap. Expanded native Details uses the same real media element; the narrow-screen context stays in document flow. Layout, Player and Flat-by-Default guidance now describe this behavior and the deliberate restrained transport shadow.
+
+**Evidence and trade-offs.** `tests/test_browser_transcript_layout.py::test_desktop_context_keyboard_controls_clear_of_actual_audio_dock` uses a long real fixture transcript/catalog, a mid-page sticky position, native Tab navigation to add/merge controls, native Details and a resized viewport. It checks control hit bounds and focus clearance against the rendered dock. Candidate results and mutation evidence belong in the issue/PR and external artifacts, not a guessed benchmark here. The observer is view-only geometry; it adds no feature store, request, backend, media source, authentication, storage or Extension change. A fixed assumed compact height was rejected because native controls can expand.
+
+**Tag / target.** design, accessibility. Targets: `DESIGN.md`, `docs/frontend-design.md`. Scope and acceptance: [#295](https://github.com/nguyencanhtrung/asr-studio/issues/295), [PR #296](https://github.com/nguyencanhtrung/asr-studio/pull/296).

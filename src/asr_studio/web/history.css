@@ -1203,7 +1203,9 @@ button.speaker-chip:disabled .speaker-chip-mark {
   grid-row: 1;
   position: sticky;
   top: 16px;
-  max-height: calc(100dvh - 32px);
+  /* history.js measures the visible fixed dock, including native Details. The
+     viewport-inset fallback applies until the view measures the visible area. */
+  max-height: var(--transcript-context-max-height, calc(100dvh - 32px));
   padding: 16px;
   border-color: var(--hairline);
   background: var(--surface);
