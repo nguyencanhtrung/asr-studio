@@ -1384,6 +1384,7 @@ const { t, UI_LOCALE } = (() => {
       "Đang áp dụng nguồn…": "Applying source…",
       "Đang đọc cài đặt…": "Reading settings…",
       "Đã hủy bởi người dùng.": "Canceled by the user.",
+      "Chọn Thử lại notes trước khi gửi yêu cầu mới.": "Choose Retry notes before sending a new request.",
       "Đã hủy xử lý tự động. Workflow không tự chạy lại.": "Automatic processing was canceled. The workflow will not restart automatically.",
       "Đã hủy xử lý tự động. Workflow đã được khóa, không tự chạy lại.": "Automatic processing was canceled. The workflow is fenced and will not restart automatically.",
       "Đã kết nối với {account}": "Connected as {account}",

@@ -286,10 +286,19 @@ def test_internal_extension_artifact_requires_native_capture_gate():
     names = [step["name"] for step in steps]
     native = steps[names.index("Test native Chrome extension")]
     matrix = steps[names.index("Test native Extension stage combinations")]
+    pairing_steps = [
+        step
+        for step in steps
+        if "tests/test_browser_extension_pairing_refresh.py" in step.get("run", "")
+    ]
+    assert len(pairing_steps) == 1, "The native pairing lifecycle regression must gate the bundle."
+    pairing = pairing_steps[0]
+    assert pairing["env"] == native["env"]
+    assert "xvfb-run" in pairing["run"]
     assert matrix["env"] == native["env"]
     assert "-k 'not native_stage_matrix'" in native["run"]
     assert "-k native_stage_matrix" in matrix["run"]
-    for suite in (native, matrix):
+    for suite in (native, matrix, pairing):
         assert "timeout --kill-after=10s 720s" in suite["run"]
     assert native["env"] == {
         "ASR_RUN_EXTENSION_TESTS": "1",
@@ -305,8 +314,12 @@ def test_internal_extension_artifact_requires_native_capture_gate():
     assert upload["with"]["if-no-files-found"] == "error"
     assert upload["with"]["path"].endswith("asr-studio-extension.zip*")
     assert names.index(native["name"]) < names.index(matrix["name"])
-    assert names.index(matrix["name"]) < names.index(bundle["name"]) < names.index(upload["name"])
-    assert all("if" not in step for step in (native, matrix, bundle, upload))
+    assert steps.index(matrix) < steps.index(pairing) < steps.index(bundle) < steps.index(upload)
+    assert all("if" not in step for step in (native, matrix, pairing, bundle, upload))
+    assert all(
+        not step.get("continue-on-error", False)
+        for step in (native, matrix, pairing, bundle, upload)
+    )
     locked = steps[names.index("Install locked native environment")]
     assert locked["run"] == "uv sync --all-groups --locked"
     assert names.index(locked["name"]) < names.index("Install Chromium")

@@ -150,6 +150,14 @@ it is not a published image/tag or an older released binary. A pre-migration bin
 rejects schema v25 is not a rollback target. Enabling never patches an old process or establishes
 model/provider readiness.
 
+After compatible workers settle a started automatic Notes task, enabling admission
+keeps that current attempt on an explicit-retry hold. A global gate change does not
+resend a transcript that may already have reached the provider. The meeting's existing
+Retry Notes action confirms the pinned source and recipe before creating another
+attempt. Accepted or waiting Notes work whose task never started can reopen normally.
+The persisted start marker and attempt history survive the cutover; compatible
+maintenance still keeps admission disabled until processes are ready.
+
 Keep the updated Extension bundle while local policy-aware captures are pending. A pre-policy
 bundle cannot reconstruct their persisted format-1 create requests and is not a compatible
 client rollback target. Finish a durable receipt or explicitly resolve the recording using the

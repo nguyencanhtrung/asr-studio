@@ -3463,3 +3463,43 @@ cleanup on failure. No DOM state, endpoint, production behavior or capture predi
 is changed, and no arbitrary sleep coordinates the response.
 
 **Tag / target:** design, accessibility. Target: `tests/test_browser_settings.py`.
+
+
+### #277 pairing ownership and explicit Notes cutover retry
+
+**Problem.** A startup capability probe could finish after Clear Pairing, a server URL
+change or re-pairing and write its captured credential back to trusted storage. A
+global admission re-enable could also create a fresh Notes attempt after an earlier
+request had started and been canceled during maintenance, implicitly sending its
+transcript again.
+
+**Change.** Trusted-context storage commits share a serialized read/modify/write
+boundary and refreshes retain ownership only while the original bearer still exists.
+Network waits remain outside that boundary. No credential key, schema, permission or
+pairing API changes. Notes gate reconciliation uses the current attempt's persisted
+task start marker: started work stays held for the existing explicit Retry action,
+with its source/recipe pin intact; never-started work can reopen normally. The existing
+cancellation reason remains compatible, while the Notes attention view explains the
+required Retry in Vietnamese and English without changing ordinary cancellation copy.
+
+**Evidence and trade-offs.** The native regression observes the held response body
+and real Chrome storage promises before checking durable state; it does not assume a
+fixed delay means the refresh finished. The original producer restores a cleared
+credential under that guard. Synthetic Notes tests exercise request dispatch,
+disable/drain/settlement/re-enable, explicit retry, source fencing and never-started
+controls. The dedicated native file is a mandatory bounded CI step before bundle
+creation, alongside the existing capture and stage-matrix selections. Source tests:
+`tests/test_browser_extension_pairing_refresh.py`,
+`tests/test_extension_stage_runtime.py`, `tests/web/processing-core.test.mjs` and
+`tests/test_delivery_contract.py`. Measured logs stay outside Git under
+`/tmp/asr-visual-correction/issue-277-integrated-r1/`; no real-provider, microphone,
+weights, deployment or performance certification is claimed.
+
+**Compatibility.** No migration, volume or token format change is required. Keep the
+admission gate disabled during a compatible rollback; do not re-enable a build with
+known implicit-retry behavior. Existing legacy/import defaults and model ownership
+remain unchanged.
+
+**Tag / target.** privacy, architecture, UX. Targets: Extension stage policy,
+automatic processing and frontend guidance. Scope: [#277](https://github.com/nguyencanhtrung/asr-studio/issues/277),
+[PR #294](https://github.com/nguyencanhtrung/asr-studio/pull/294).

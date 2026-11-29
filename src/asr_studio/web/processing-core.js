@@ -517,6 +517,9 @@ function stepView(step, waitingReason = step?.waiting_reason) {
   }
   if (step.state === "skipped") return { state: "skipped", value: t("Đã bỏ qua"), reason: WAITING_REASONS[waitingReason] || WAITING_REASONS.stage_disabled };
   if (step.state === "succeeded") return { state: "done", value: t("Hoàn tất"), reason: null };
+  if (step.kind === "notes" && step.state === "needs_attention" && waitingReason === "canceled_by_operator") {
+    return { state: "problem", value: t("Cần xử lý"), reason: t("Chọn Thử lại notes trước khi gửi yêu cầu mới.") };
+  }
   if (["failed", "needs_attention"].includes(step.state)) return { state: "problem", value: t("Cần xử lý"), reason: WAITING_REASONS[waitingReason] || t("Workflow cần bạn kiểm tra.") };
   if (step.state === "canceled") return { state: "warning", value: t("Đã hủy"), reason: WAITING_REASONS[waitingReason] || null };
   return { state: "warning", value: t("Đang chờ"), reason: WAITING_REASONS[waitingReason] || t("Đang chờ xử lý.") };

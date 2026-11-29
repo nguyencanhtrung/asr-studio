@@ -649,3 +649,33 @@ test("guard 409 responses use distinct localized error copy", () => {
     assert.equal(failed.effects.some((effect) => effect.type === "fetch"), false, code);
   }
 });
+
+
+test("cutover Notes hold explains explicit retry without issuing another request", () => {
+  const notes = { ...workflow().steps[1], state: "needs_attention", waiting_reason: "canceled_by_operator" };
+  const result = reduce(initialState, {
+    type: "history/meeting-loaded", meta: { loadId: 1 },
+    response: { body: { id: "meeting-1", processing: workflow({ state: "needs_attention", steps: [workflow().steps[0], notes] }) } },
+  });
+  const view = selectProcessing(result.state);
+  const reason = view.steps.find((step) => step.kind === "notes").reason;
+  assert.equal(reason.text, "Chọn Thử lại notes trước khi gửi yêu cầu mới.");
+  const english = englishTranslator();
+  assert.equal(english.t(reason.text, reason.params), "Choose Retry notes before sending a new request.");
+  assert.equal(view.actions.retryNotes, true);
+  assert.equal(result.effects.some((effect) => effect.type === "fetch" && effect.init?.method === "POST"), false);
+});
+
+test("ordinary canceled Notes keeps the existing cancellation message", () => {
+  const notes = { ...workflow().steps[1], state: "canceled", waiting_reason: "canceled_by_operator" };
+  const result = reduce(initialState, {
+    type: "history/meeting-loaded", meta: { loadId: 1 },
+    response: { body: { id: "meeting-1", processing: workflow({ state: "canceled", steps: [workflow().steps[0], notes], actions: { cancel: false, retry_notes: false } }) } },
+  });
+  const view = selectProcessing(result.state);
+  const reason = view.steps.find((step) => step.kind === "notes").reason;
+  assert.equal(reason.text, "Đã hủy bởi người dùng.");
+  const english = englishTranslator();
+  assert.equal(english.t(reason.text, reason.params), "Canceled by the user.");
+  assert.equal(view.actions.retryNotes, false);
+});

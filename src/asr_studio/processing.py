@@ -69,6 +69,10 @@ _NOTES_WAITING = {
     "account_changed",
     "recipe_changed",
 }
+_NOTES_EXPLICIT_RETRY_REASON = "canceled_by_operator"
+_NOTES_EXPLICIT_RETRY_MESSAGE = (
+    "The Notes task had started before the admission gate closed; retry Notes explicitly."
+)
 DIARIZATION_ROLLBACK_FENCE_REASON = "diarization_rollback_fence"
 DIARIZATION_ROLLBACK_FENCE_MESSAGE = (
     "Automatic diarization-off admission is paused while the rollback fence is active."
@@ -1167,6 +1171,20 @@ def _mark_stage_policy_attention(
             "WHERE id = ?",
             (reason, reason, message, step["id"]),
         )
+
+
+def _notes_attempt_started(connection: sqlite3.Connection, step: sqlite3.Row) -> bool:
+    """Use the task's persisted start marker, not its terminal status, as send evidence."""
+    if step["kind"] != "notes" or step["current_attempt_id"] is None:
+        return False
+    return (
+        connection.execute(
+            "SELECT 1 FROM tasks WHERE processing_step_id = ? "
+            "AND processing_attempt_id = ? AND started_at IS NOT NULL LIMIT 1",
+            (step["id"], step["current_attempt_id"]),
+        ).fetchone()
+        is not None
+    )
 
 
 def _assert_actionable_workflow(
@@ -2628,6 +2646,19 @@ def reconcile_stage_policy_gate(data_dir: Path) -> int:
                         "skipped_asr_disabled"
                         if not bool(policy["asr"])
                         else "skipped_notes_disabled",
+                    )
+                    continue
+                if _notes_attempt_started(connection, step):
+                    connection.execute(
+                        "UPDATE processing_steps SET state = 'needs_attention', "
+                        "waiting_reason = ?, last_error_code = ?, last_error_message = ?, "
+                        "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND state = 'needs_attention'",
+                        (
+                            _NOTES_EXPLICIT_RETRY_REASON,
+                            _NOTES_EXPLICIT_RETRY_REASON,
+                            _NOTES_EXPLICIT_RETRY_MESSAGE,
+                            step["id"],
+                        ),
                     )
                     continue
                 connection.execute(
