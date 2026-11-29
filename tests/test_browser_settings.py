@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 
 import pytest
 from notes_helpers import seed_completed_transcript
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
-from test_browser_connections import browser_runtime as browser_runtime  # noqa: F401
-from test_browser_connections import signed_in_page
+from test_browser_connections import MockProviderApi, signed_in_page  # noqa: F401
+from test_browser_connections import browser_runtime as browser_runtime
 from test_browser_history import _prepare_browser_asr_model, _prepare_browser_qwen_model
 from test_browser_history import live as live
 from test_browser_history import signed_in as signed_in
@@ -21,8 +23,9 @@ from test_browser_notes_provider import (
     mock_providers,
     save_preference,
 )
+from visual.capture_settings import wait_for_processing_capture_ready
 
-from asr_studio import __version__
+from asr_studio import __version__, processing_routes
 from asr_studio.runtime import RuntimeProfile, write_runtime_profile
 from asr_studio.tasks import get_task
 from asr_studio.worker import acquire_worker_lock, write_heartbeat
@@ -376,15 +379,22 @@ def test_phone_settings_open_from_the_top_bar_and_the_dialog_scrolls(
     gear = page.get_by_role("button", name="Cài đặt")
     expect(gear).to_be_visible()
     box = gear.bounding_box()
-    header = page.locator(".workspace-header").bounding_box()
-    assert box["y"] + box["height"] <= header["y"], box
+    footer = page.locator(".sidebar-footer")
+    footer_box = footer.bounding_box()
+    viewport_height = page.evaluate("window.innerHeight")
+    assert footer.evaluate("element => getComputedStyle(element).position") == "fixed"
+    assert footer_box["y"] >= viewport_height - 66 - 1, footer_box
+    assert footer_box["y"] + footer_box["height"] <= viewport_height + 0.5, footer_box
+    assert footer_box["x"] <= 0.5 and footer_box["x"] + footer_box["width"] >= width - 0.5
+    assert footer_box["y"] <= box["y"]
+    assert box["y"] + box["height"] <= footer_box["y"] + footer_box["height"] + 0.5, box
     assert 34 <= box["width"] <= 40 and abs(box["width"] - box["height"]) <= 0.5
-    sidebar = page.locator(".sidebar").bounding_box()
-    assert box["x"] + box["width"] <= sidebar["x"] + sidebar["width"] + 0.5
     assert overflow(page) <= 0
     expect(page.get_by_role("link", name="ASR Studio — về workspace")).to_be_visible()
 
-    page.get_by_text("Cuộc họp và lịch", exact=True).focus()
+    summary = page.locator("#sidebar-history > summary")
+    summary.focus()
+    expect(summary).to_be_focused()
     for expected in (
         "#launcher-chatgpt",
         "#launcher-antigravity",
@@ -418,7 +428,7 @@ def test_mobile_history_disclosure_starts_collapsed_and_keeps_native_keyboard_to
     _context, page = signed_in(viewport={"width": 390, "height": 700})
     page.goto(f"{live.url}/")
     history = page.locator("#sidebar-history")
-    summary = history.locator("summary")
+    summary = history.locator(":scope > summary")
     expect(history).not_to_have_attribute("open", "")
     summary.focus()
     page.keyboard.press("Enter")
@@ -1017,8 +1027,32 @@ def test_settings_heading_levels_and_provider_titles_use_the_two_sans_roles(live
     page.get_by_role("tab", name="AI Provider").click()
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
     provider_title = page.locator("#connection-section-title")
-    # The provider title starts where every other section's title starts: no rule above it.
-    assert abs(provider_title.evaluate("e => e.getBoundingClientRect().top") - title_top) <= 4
+    # Provider pages use bordered cards. Align the card with the section start,
+    # then keep the heading inside its padding rather than flush with the edge.
+    card = provider_title.evaluate(
+        """title => {
+          const card = title.closest('.connection-section');
+          const box = card.getBoundingClientRect();
+          const heading = title.getBoundingClientRect();
+          const style = getComputedStyle(card);
+          return {
+            top: box.top, bottom: box.bottom,
+            titleTop: heading.top, titleBottom: heading.bottom,
+            paddingTop: parseFloat(style.paddingTop),
+            paddingBottom: parseFloat(style.paddingBottom),
+            borders: ['Top', 'Right', 'Bottom', 'Left'].map(
+              side => parseFloat(style[`border${side}Width`])
+            ),
+          };
+        }"""
+    )
+    assert abs(card["top"] - title_top) <= 4, card
+    assert all(width > 0 for width in card["borders"]), card
+    assert card["paddingTop"] > 0, card
+    assert card["titleTop"] >= card["top"] + card["borders"][0] + card["paddingTop"] - 1, card
+    assert card["titleBottom"] <= card["bottom"] - card["borders"][2] - card["paddingBottom"] + 1, (
+        card
+    )
     assert provider_title.evaluate(
         "e => [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight]"
     ) == [
@@ -1038,6 +1072,97 @@ def test_automatic_processing_provider_status_is_not_repeated(live, signed_in):
     expect(page.locator("#automatic-preferences-provider-help")).to_have_text(sentence)
     expect(page.locator("#automatic-preferences-notice")).to_have_text("")
     assert page.locator("#automatic-preferences-form").inner_text().count(sentence) == 1
+
+
+def test_visual_capture_rejects_the_existing_loading_processing_fixture(
+    browser_runtime, monkeypatch
+):
+    """Network idle and visible chrome are insufficient while the workflow read is pending."""
+    live, browser = browser_runtime
+    api = MockProviderApi()
+    api.status = "connected"
+    api.antigravity_status = "connected"
+    api.preferences = {
+        "provider": "chatgpt",
+        "models": {"chatgpt": "gpt-6.1-sol"},
+        "reasoning_effort": "high",
+    }
+    workflow_read_entered = threading.Event()
+    workflow_read_released = threading.Event()
+    original_processing_preferences = processing_routes.processing_preferences
+
+    def hold_workflow_read(*args, **kwargs):
+        workflow_read_entered.set()
+        if not workflow_read_released.wait(timeout=30):
+            raise AssertionError("controlled workflow read barrier was not released")
+        return original_processing_preferences(*args, **kwargs)
+
+    context, page, _ = signed_in_page(
+        browser, live, api=api, color_scheme="light", viewport={"width": 1440, "height": 900}
+    )
+    try:
+        page.evaluate('(lang) => localStorage.setItem("asr-studio:lang",lang)', "vi")
+        page.reload()
+        page.wait_for_load_state("networkidle", timeout=10_000)
+        # The initial workflow read owns the form's loading state. Hold it before
+        # Settings opens so no draft can settle before the old capture prerequisites.
+        monkeypatch.setattr(processing_routes, "processing_preferences", hold_workflow_read)
+        page.locator("#settings-open").click()
+        for section in ("ai", "openai", "antigravity", "processing"):
+            if section in ("openai", "antigravity", "processing"):
+                page.locator("#settings-tab-ai").click()
+                page.locator(f"#provider-overview-list button[data-settings-tab={section}]").click()
+            else:
+                page.locator(f"#settings-tab-{section}").click()
+            panel = "ai" if section in ("ai", "openai", "antigravity") else section
+            expect(page.locator(f"#settings-panel-{panel}")).to_be_visible()
+            page.evaluate("document.fonts.ready")
+            page.wait_for_load_state("networkidle", timeout=10_000)
+            if section != "processing":
+                continue
+            assert workflow_read_entered.wait(timeout=5), (
+                "processing workflow read did not enter barrier"
+            )
+            form = page.locator("#automatic-preferences-form")
+            # These are exactly the old capture prerequisites: the panel is visible,
+            # fonts are ready and network idle has been observed, but the real workflow
+            # read has not yet supplied a draft.
+            expect(form).to_have_attribute("aria-busy", "true")
+            expect(page.locator("#automatic-preferences-asr-owner")).to_have_attribute(
+                "data-state", "loading"
+            )
+            expect(form.get_by_role("combobox")).to_have_count(3)
+            for control in form.get_by_role("combobox").all():
+                expect(control).to_be_disabled()
+            with pytest.raises(PlaywrightTimeoutError):
+                wait_for_processing_capture_ready(page, timeout=1)
+            with page.expect_response(
+                lambda response: (
+                    response.url.endswith("/api/processing-preferences")
+                    and response.request.method == "GET"
+                )
+            ) as released_response:
+                workflow_read_released.set()
+            assert released_response.value.status == 200
+            # A successful real response, rather than a timeout/error, settles the
+            # clean form. Its unavailable-worker warning is an explicit terminal state.
+            wait_for_processing_capture_ready(page)
+            expect(page.locator("#automatic-preferences-version")).to_have_attribute(
+                "data-state", "ready"
+            )
+            expect(page.locator("#automatic-preferences-asr-owner")).to_have_attribute(
+                "data-state", "warning"
+            )
+            expect(page.locator("#automatic-preferences-asr-owner")).to_contain_text(
+                "worker chưa sẵn sàng"
+            )
+            expect(page.locator("#automatic-preferences-error")).to_be_hidden()
+            # The same predicate also accepts the already-settled state.
+            wait_for_processing_capture_ready(page)
+            break
+    finally:
+        workflow_read_released.set()
+        context.close()
 
 
 def test_provider_overview_secondary_lines_share_one_line_height(live, signed_in):
