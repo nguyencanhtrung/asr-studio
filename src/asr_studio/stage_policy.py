@@ -7,6 +7,7 @@ until the runtime cutover is complete.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 STAGE_POLICY_CONTRACT_VERSION = 1
@@ -28,6 +29,29 @@ class StagePolicyValidationError(ValueError):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+def persisted_format_version(value: object) -> int | None:
+    """Decode a stored marker without SQLite/Python numeric coercion.
+
+    SQLite columns declared ``INTEGER`` still accept REAL, TEXT, and BLOB values
+    when their checks permit them.  Only an actual Python ``int`` representing a
+    known format is executable; all other values remain quarantined.
+    """
+    if type(value) is int and value in KNOWN_WORKFLOW_POLICY_FORMATS:
+        return value
+    return None
+
+
+def persisted_format_for_response(value: object) -> object:
+    """Keep an unknown stored marker visible while guaranteeing JSON safety."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return "Infinity" if value > 0 else "-Infinity" if value < 0 else "NaN"
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return f"blob:{bytes(value).hex()}"
+    if value is None or isinstance(value, (str, int, float)):
+        return value
+    return str(value)
 
 
 def validate_format_version(value: object) -> int:
@@ -69,7 +93,8 @@ def workflow_policy(
     *, format_version: object, asr: object, diarization: object, notes: object
 ) -> dict[str, object] | None:
     """Decode a persisted workflow policy, returning ``None`` to quarantine it."""
-    if isinstance(format_version, bool) or not isinstance(format_version, int):
+    format_version = persisted_format_version(format_version)
+    if format_version is None:
         return None
     if format_version == LEGACY_STAGE_POLICY_FORMAT:
         return {
@@ -104,12 +129,8 @@ def policy_from_row(row: Any) -> dict[str, bool]:
 def admission_from_row(row: Any) -> dict[str, object]:
     state = row["admission"]
     format_version = row["format_version"]
-    response_format_version = format_version if type(format_version) is int else 0
-    if (
-        isinstance(format_version, bool)
-        or not isinstance(format_version, int)
-        or format_version != STAGE_POLICY_FORMAT_VERSION
-    ):
+    response_format_version = persisted_format_for_response(format_version)
+    if persisted_format_version(format_version) != STAGE_POLICY_FORMAT_VERSION:
         state = "disabled"
         reason = "unknown_admission_format"
     elif state not in STAGE_ADMISSION_STATES:

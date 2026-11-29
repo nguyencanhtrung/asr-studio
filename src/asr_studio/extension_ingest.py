@@ -42,7 +42,12 @@ from asr_studio.media import (
     normalize_extension_media,
 )
 from asr_studio.service_runtime import acquire_service_lock, write_service_heartbeat
-from asr_studio.stage_policy import StagePolicyValidationError, validate_intent
+from asr_studio.stage_policy import (
+    StagePolicyValidationError,
+    persisted_format_for_response,
+    persisted_format_version,
+    validate_intent,
+)
 from asr_studio.storage import database_path
 
 SESSION_ID_RE = re.compile(r"[0-9a-f]{32}\Z")
@@ -654,7 +659,10 @@ def _session_summary(row: sqlite3.Row, *, backend_id: str, settings: Settings) -
     stage_intent = None
     if row["stage_policy_intent_json"] is not None:
         try:
-            stage_intent = json.loads(row["stage_policy_intent_json"])
+            stage_intent = json.loads(
+                row["stage_policy_intent_json"],
+                parse_constant=lambda _constant: (_ for _ in ()).throw(ValueError()),
+            )
         except (TypeError, ValueError):
             stage_intent = None
     summary = {
@@ -687,9 +695,10 @@ def _session_summary(row: sqlite3.Row, *, backend_id: str, settings: Settings) -
             ),
         },
     }
-    if int(row["stage_policy_format"]) != 0 or stage_intent is not None:
+    stored_format = row["stage_policy_format"]
+    if persisted_format_version(stored_format) != 0 or stage_intent is not None:
         summary["stage_policy"] = {
-            "format_version": int(row["stage_policy_format"]),
+            "format_version": persisted_format_for_response(stored_format),
             "intent": stage_intent,
         }
     return summary

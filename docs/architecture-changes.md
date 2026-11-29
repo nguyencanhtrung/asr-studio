@@ -3476,9 +3476,11 @@ transcript again.
 **Change.** Trusted-context storage commits share a serialized read/modify/write
 boundary and refreshes retain ownership only while the original bearer still exists.
 Network waits remain outside that boundary. No credential key, schema, permission or
-pairing API changes. Notes gate reconciliation uses the current attempt's persisted
-task start marker: started work stays held for the existing explicit Retry action,
-with its source/recipe pin intact; never-started work can reopen normally. The existing
+pairing API changes. Notes gate reconciliation uses persisted task start markers from
+the current workflow epoch: started work stays held for the existing explicit Retry
+action, including when an earlier failed/interrupted attempt has already been
+automatically requeued. The source/recipe pin remains intact; never-started work can
+reopen normally. The existing
 cancellation reason remains compatible, while the Notes attention view explains the
 required Retry in Vietnamese and English without changing ordinary cancellation copy.
 

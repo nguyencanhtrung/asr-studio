@@ -151,12 +151,14 @@ rejects schema v25 is not a rollback target. Enabling never patches an old proce
 model/provider readiness.
 
 After compatible workers settle a started automatic Notes task, enabling admission
-keeps that current attempt on an explicit-retry hold. A global gate change does not
-resend a transcript that may already have reached the provider. The meeting's existing
-Retry Notes action confirms the pinned source and recipe before creating another
-attempt. Accepted or waiting Notes work whose task never started can reopen normally.
-The persisted start marker and attempt history survive the cutover; compatible
-maintenance still keeps admission disabled until processes are ready.
+keeps the current workflow epoch on an explicit-retry hold. The durable evidence is
+the start marker on any Notes task in that epoch, including an earlier failed or
+interrupted attempt whose automatic retry was already queued. A global gate change
+does not resend a transcript that may already have reached the provider. The meeting's
+existing Retry Notes action confirms the pinned source and recipe before creating a
+new epoch/attempt. Accepted or waiting Notes work whose task never started can reopen
+normally. The persisted start markers and attempt history survive the cutover;
+compatible maintenance still keeps admission disabled until processes are ready.
 
 Keep the updated Extension bundle while local policy-aware captures are pending. A pre-policy
 bundle cannot reconstruct their persisted format-1 create requests and is not a compatible
@@ -270,7 +272,9 @@ and extension sessions store the immutable format marker, and capable sessions r
 the exact validated create-intent JSON. Preserve existing ASR/Notes recipe fields and
 preference revisions. Existing rows with absent policy fields decode as legacy all-on;
 malformed or unknown policy versions fence execution and require attention rather than
-defaulting to all-on. The current persisted gate is `disabled` with reason
+defaulting to all-on. Recovery accepts only actual SQLite integer `0` or `1` markers:
+REAL, TEXT, BLOB, and other values remain visible as JSON-safe raw markers while the
+workflow is quarantined. The current persisted gate is `disabled` with reason
 `execution_not_ready`.
 
 Rollback is a scheduling contract, not an attention label. Before replacing binaries,

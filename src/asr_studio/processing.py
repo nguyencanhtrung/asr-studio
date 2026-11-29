@@ -37,6 +37,8 @@ from asr_studio.stage_policy import (
     STAGE_POLICY_FORMAT_VERSION,
     StagePolicyValidationError,
     admission_from_row,
+    persisted_format_for_response,
+    persisted_format_version,
     policy_from_row,
     validate_intent,
     validate_policy_values,
@@ -193,9 +195,10 @@ def processing_preferences(data_dir: Path) -> dict[str, object]:
 
 
 def _stage_policy_payload(preferences: sqlite3.Row, gate: sqlite3.Row) -> dict[str, object]:
-    format_version = int(preferences["stage_policy_format"])
+    stored_format = preferences["stage_policy_format"]
+    format_version = persisted_format_for_response(stored_format)
     admission = admission_from_row(gate)
-    if format_version != STAGE_POLICY_FORMAT_VERSION:
+    if persisted_format_version(stored_format) != STAGE_POLICY_FORMAT_VERSION:
         admission = {
             "state": "disabled",
             "reason": "unknown_stage_policy_format",
@@ -265,7 +268,7 @@ def _stage_policy_status(connection: sqlite3.Connection) -> dict[str, object]:
         "format_version": admission["format_version"],
         "admission": admission,
         "persisted_gate": {
-            "format_version": gate["format_version"],
+            "format_version": persisted_format_for_response(gate["format_version"]),
             "admission": gate["admission"],
             "reason": gate["reason"],
         },
@@ -336,7 +339,7 @@ def set_processing_stage_gate(
         connection.execute("BEGIN IMMEDIATE")
         gate = _stage_policy_gate(connection)
         if (
-            gate["format_version"] != STAGE_POLICY_FORMAT_VERSION
+            persisted_format_version(gate["format_version"]) != STAGE_POLICY_FORMAT_VERSION
             or gate["admission"] not in STAGE_ADMISSION_STATES
         ):
             raise ProcessingError(
@@ -644,10 +647,12 @@ def _workflow_stage_policy(workflow: sqlite3.Row) -> dict[str, object] | None:
 def _workflow_policy_attention_reason(workflow: sqlite3.Row) -> str | None:
     quarantine_format = workflow["stage_policy_quarantine_format"]
     if quarantine_format is None:
-        return None
+        return (
+            None if _workflow_stage_policy(workflow) is not None else "unknown_stage_policy_format"
+        )
     return (
         "unknown_stage_policy"
-        if quarantine_format == STAGE_POLICY_FORMAT_VERSION
+        if type(quarantine_format) is int and quarantine_format == STAGE_POLICY_FORMAT_VERSION
         else "unknown_stage_policy_format"
     )
 
@@ -666,11 +671,11 @@ def _stage_policy_admission_reason(
     policy = _workflow_stage_policy(workflow)
     if policy is None:
         return _workflow_policy_attention_reason(workflow) or "unknown_stage_policy"
-    if int(policy["format_version"]) == 0:
+    if policy["format_version"] == 0:
         return None
     gate = _stage_policy_gate(connection)
     if (
-        gate["format_version"] != STAGE_POLICY_FORMAT_VERSION
+        persisted_format_version(gate["format_version"]) != STAGE_POLICY_FORMAT_VERSION
         or gate["admission"] not in STAGE_ADMISSION_STATES
     ):
         return "unknown_stage_policy_gate"
@@ -748,21 +753,28 @@ def ready_handoff_tx(connection: sqlite3.Connection, session_id: str) -> str | N
     asr_language = (
         prefs["asr_language"] if row["language_hint_omitted"] else row["session_language"]
     )
-    session_format = int(row["stage_policy_format"])
+    session_format = row["stage_policy_format"]
+    decoded_session_format = persisted_format_version(session_format)
     policy_reason = None
     quarantine_format = None
-    if session_format == 0:
+    if decoded_session_format == 0:
         policy = workflow_policy(format_version=0, asr=True, diarization=True, notes=True)
-    elif session_format == STAGE_POLICY_FORMAT_VERSION:
+    elif decoded_session_format == STAGE_POLICY_FORMAT_VERSION:
         try:
-            intent = json.loads(row["stage_policy_intent_json"] or "null")
+            intent = json.loads(
+                row["stage_policy_intent_json"] or "null",
+                parse_constant=lambda _constant: (_ for _ in ()).throw(ValueError()),
+            )
             validate_intent(intent)
         except (TypeError, ValueError, StagePolicyValidationError):
             policy = None
             policy_reason = "unknown_stage_policy"
             quarantine_format = session_format
         else:
-            if prefs["stage_policy_format"] != STAGE_POLICY_FORMAT_VERSION:
+            if (
+                persisted_format_version(prefs["stage_policy_format"])
+                != STAGE_POLICY_FORMAT_VERSION
+            ):
                 policy = None
                 policy_reason = "unknown_stage_policy_format"
                 quarantine_format = prefs["stage_policy_format"]
@@ -778,13 +790,13 @@ def ready_handoff_tx(connection: sqlite3.Connection, session_id: str) -> str | N
                     quarantine_format = session_format
     else:
         policy = None
-        policy_reason = "unknown_stage_policy"
+        policy_reason = "unknown_stage_policy_format"
         quarantine_format = session_format
     if policy is None:
         policy_reason = policy_reason or "unknown_stage_policy"
-    elif int(policy["format_version"]) != 0:
+    elif policy["format_version"] != 0:
         gate = _stage_policy_gate(connection)
-        if gate["format_version"] != STAGE_POLICY_FORMAT_VERSION:
+        if persisted_format_version(gate["format_version"]) != STAGE_POLICY_FORMAT_VERSION:
             policy_reason = "unknown_stage_policy_gate"
         elif gate["admission"] != "enabled":
             policy_reason = "stage_policy_admission_disabled"
@@ -962,10 +974,14 @@ def processing_state(data_dir: Path, meeting_id: str) -> dict[str, object] | Non
         }
         if stage_policy is not None
         else {
-            "format_version": workflow["stage_policy_format"],
+            "format_version": persisted_format_for_response(workflow["stage_policy_format"]),
             "known": False,
             **(
-                {"quarantined_format": workflow["stage_policy_quarantine_format"]}
+                {
+                    "quarantined_format": persisted_format_for_response(
+                        workflow["stage_policy_quarantine_format"]
+                    )
+                }
                 if workflow["stage_policy_quarantine_format"] is not None
                 else {}
             ),
@@ -1156,7 +1172,12 @@ def _mark_stage_policy_attention(
         step_reason = step["waiting_reason"] or step["last_error_code"]
         if step["state"] == "needs_attention" and step_reason not in GATE_ATTENTION_REASONS:
             continue
-        if step["state"] in {"waiting", "failed"} and step_reason is not None:
+        started_notes = (
+            step["kind"] == "notes"
+            and step["state"] in {"waiting", "failed"}
+            and _notes_attempt_started(connection, step, workflow_epoch=workflow["epoch"])
+        )
+        if step["state"] in {"waiting", "failed"} and step_reason is not None and not started_notes:
             continue
         if policy is not None and not _stage_is_enabled(policy, step["kind"]):
             _skip_stage(
@@ -1173,15 +1194,17 @@ def _mark_stage_policy_attention(
         )
 
 
-def _notes_attempt_started(connection: sqlite3.Connection, step: sqlite3.Row) -> bool:
-    """Use the task's persisted start marker, not its terminal status, as send evidence."""
-    if step["kind"] != "notes" or step["current_attempt_id"] is None:
+def _notes_attempt_started(
+    connection: sqlite3.Connection, step: sqlite3.Row, *, workflow_epoch: object
+) -> bool:
+    """Use any current-epoch task start marker, not only the current attempt row."""
+    if step["kind"] != "notes":
         return False
     return (
         connection.execute(
-            "SELECT 1 FROM tasks WHERE processing_step_id = ? "
-            "AND processing_attempt_id = ? AND started_at IS NOT NULL LIMIT 1",
-            (step["id"], step["current_attempt_id"]),
+            "SELECT 1 FROM tasks WHERE processing_step_id = ? AND kind = 'notes' "
+            "AND processing_epoch = ? AND started_at IS NOT NULL LIMIT 1",
+            (step["id"], workflow_epoch),
         ).fetchone()
         is not None
     )
@@ -2563,10 +2586,17 @@ def reconcile_stage_policy_gate(data_dir: Path) -> int:
         connection.execute("BEGIN IMMEDIATE")
         gate = _stage_policy_gate(connection)
         workflows = connection.execute(
-            "SELECT * FROM processing_workflows WHERE COALESCE(stage_policy_format, -1) != 0 "
-            "AND state NOT IN ('canceled', 'deleted', 'succeeded')"
+            "SELECT * FROM processing_workflows "
+            "WHERE state NOT IN ('canceled', 'deleted', 'succeeded')"
         ).fetchall()
         for workflow in workflows:
+            # Legacy format zero remains outside the capable admission gate.  Keep
+            # this type-strict so a REAL 0.0 cannot silently become legacy.
+            if (
+                type(workflow["stage_policy_format"]) is int
+                and workflow["stage_policy_format"] == 0
+            ):
+                continue
             policy = _workflow_stage_policy(workflow)
             if policy is None:
                 _mark_stage_policy_attention(
@@ -2577,7 +2607,7 @@ def reconcile_stage_policy_gate(data_dir: Path) -> int:
                 changed += 1
                 continue
             admission_enabled = (
-                gate["format_version"] == STAGE_POLICY_FORMAT_VERSION
+                persisted_format_version(gate["format_version"]) == STAGE_POLICY_FORMAT_VERSION
                 and gate["admission"] == "enabled"
             )
             if not admission_enabled:
@@ -2648,7 +2678,7 @@ def reconcile_stage_policy_gate(data_dir: Path) -> int:
                         else "skipped_notes_disabled",
                     )
                     continue
-                if _notes_attempt_started(connection, step):
+                if _notes_attempt_started(connection, step, workflow_epoch=workflow["epoch"]):
                     connection.execute(
                         "UPDATE processing_steps SET state = 'needs_attention', "
                         "waiting_reason = ?, last_error_code = ?, last_error_message = ?, "
@@ -2884,11 +2914,11 @@ class AutomaticProcessingScheduler:
                             _workflow_policy_attention_reason(workflow) or "unknown_stage_policy",
                         )
                 continue
-            if int(policy["format_version"]) != 0:
+            if policy["format_version"] != 0:
                 with _connect(self.settings.data_dir) as gate_connection:
                     gate = _stage_policy_gate(gate_connection)
                 if (
-                    gate["format_version"] != STAGE_POLICY_FORMAT_VERSION
+                    persisted_format_version(gate["format_version"]) != STAGE_POLICY_FORMAT_VERSION
                     or gate["admission"] != "enabled"
                 ):
                     self._set_reason(row["step_id"], "stage_policy_admission_disabled")

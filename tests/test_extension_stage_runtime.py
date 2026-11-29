@@ -16,6 +16,7 @@ from asr_studio.extension_auth import ExtensionSessionIdentity
 from asr_studio.extension_ingest import (
     ExtensionIngestError,
     create_recording_session,
+    get_recording_session,
     publish_ready_derivative,
 )
 from asr_studio.processing import (
@@ -1706,3 +1707,214 @@ def test_never_started_notes_reopen_after_cutover(tmp_path, monkeypatch, admit_b
             "SELECT COUNT(*) FROM tasks WHERE processing_workflow_id = ? AND kind = 'notes'",
             (reopened["id"],),
         ).fetchone() == (2 if admit_before_cutover else 1,)
+
+
+def test_failed_notes_before_cutover_stays_held_across_requeue_and_restart(tmp_path, monkeypatch):
+    """A started failed attempt in the current epoch cannot be resent by gate reopen."""
+    data_dir, meeting_id, _before = _ready_capable_notes_workflow(tmp_path)
+    admitted = _admit_capable_notes(data_dir, meeting_id)
+    assert admitted is not None
+    task = claim_next_task(data_dir, owner_id="stage-notes-before-cutover", role="notes")
+    assert task is not None and task["id"] == admitted["task_id"]
+
+    requests: list[dict[str, object]] = []
+
+    class RequestCountingProvider:
+        def __init__(self, _directory, *, callback_url):
+            assert callback_url == ""
+
+        def generate_notes_document(self, **kwargs):
+            requests.append(kwargs)
+            raise ChatGPTError(503, "provider_unavailable", "Synthetic provider failure.")
+
+    monkeypatch.setenv("ASR_PROVIDER_DIR", str(tmp_path / "provider"))
+    monkeypatch.setattr(notes_runner, "ChatGPTProvider", RequestCountingProvider)
+    assert notes_runner.run_notes_task(data_dir, task["id"], "stage-notes-before-cutover") == 1
+    assert len(requests) == 1
+    assert fail_task(
+        data_dir,
+        task["id"],
+        owner_id="stage-notes-before-cutover",
+        error_code="provider_unavailable",
+        message="Synthetic provider failure.",
+        elapsed_seconds=0.1,
+    )
+
+    # The automatic retry is already queued with a backoff before maintenance starts.
+    scheduler = _notes_scheduler(data_dir, tmp_path, monkeypatch)
+    scheduler._requeue_failed_steps()
+    queued = processing_state(data_dir, meeting_id)
+    assert queued is not None
+    queued_notes = next(step for step in queued["steps"] if step["kind"] == "notes")
+    assert queued_notes["state"] == "waiting"
+    assert queued_notes["waiting_reason"] == "provider_unavailable"
+    assert queued_notes["attempt_number"] == 2
+
+    set_processing_stage_gate(data_dir, admission="disabled", reason="notes-cutover")
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    fenced = processing_state(data_dir, meeting_id)
+    assert fenced is not None
+    fenced_notes = next(step for step in fenced["steps"] if step["kind"] == "notes")
+    assert fenced_notes["state"] == "needs_attention"
+    assert fenced_notes["waiting_reason"] == "stage_policy_admission_disabled"
+
+    # Reconciliation in a fresh scheduler process and time beyond the retry backoff still holds it.
+    set_processing_stage_gate(data_dir, admission="enabled")
+    restarted = _notes_scheduler(data_dir, tmp_path, monkeypatch)
+    restarted.clock = lambda: 100.0
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    held = processing_state(data_dir, meeting_id)
+    assert held is not None
+    held_notes = next(step for step in held["steps"] if step["kind"] == "notes")
+    assert held_notes["state"] == "needs_attention"
+    assert held_notes["waiting_reason"] == "canceled_by_operator"
+    assert restarted.reconcile_once() == 0
+    assert len(requests) == 1
+
+    # Only the existing explicit source/recipe-confirmed action creates a new epoch and request.
+    retried = retry_notes(
+        data_dir,
+        meeting_id,
+        request_id="notes-before-cutover-explicit-retry",
+        expected_epoch=held["epoch"],
+        source_snapshot_id=held_notes["source_snapshot_id"],
+        confirmed_recipe_version=held_notes["recipe_version"],
+    )
+    assert retried["epoch"] == held["epoch"] + 1
+    assert restarted.reconcile_once() == 1
+    retry_task = claim_next_task(data_dir, owner_id="stage-notes-after-retry", role="notes")
+    assert retry_task is not None and retry_task["id"] != task["id"]
+    assert notes_runner.run_notes_task(data_dir, retry_task["id"], "stage-notes-after-retry") == 1
+    assert len(requests) == 2
+
+
+def _malformed_persisted_session(tmp_path, marker):
+    data_dir = tmp_path / "malformed-session"
+    initialize(data_dir)
+    settings = Settings(data_dir=data_dir, auth_dir=tmp_path / "auth")
+    owner = _identity("o" * 16)
+    created, status = create_recording_session(
+        data_dir,
+        identity=owner,
+        payload=_payload("malformed-session", stage_policy={"format_version": 1}),
+        backend_id="b" * 32,
+        settings=settings,
+    )
+    assert status == 201
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute(
+            "UPDATE extension_recording_sessions SET stage_policy_format = ?, state = 'archived' "
+            "WHERE id = ?",
+            (marker, created["id"]),
+        )
+        connection.execute(
+            "UPDATE processing_cutover_gate SET admission = 'enabled', reason = NULL WHERE id = 1"
+        )
+        connection.commit()
+    return data_dir, settings, owner, created["id"]
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [0.5, 1.5, "not-an-integer", float("inf"), sqlite3.Binary(b"raw-marker")],
+    ids=["fractional-legacy", "fractional-capable", "text", "infinity", "blob"],
+)
+def test_malformed_persisted_session_format_is_safe_and_quarantined(tmp_path, marker):
+    data_dir, settings, owner, session_id = _malformed_persisted_session(tmp_path, marker)
+    summary = get_recording_session(
+        data_dir,
+        identity=owner,
+        session_id=session_id,
+        backend_id="b" * 32,
+        settings=settings,
+    )
+    assert "stage_policy" in summary
+    assert summary["stage_policy"]["format_version"] not in {0, 1}
+    # The authenticated response must remain strict JSON even for SQLite REAL/BLOB values.
+    json.dumps(summary, allow_nan=False)
+
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        assert publish_ready_derivative(
+            connection,
+            session_id,
+            derivative_key=f"recordings/{session_id}.m4a",
+            duration_seconds=12.0,
+        )
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        meeting_id = connection.execute(
+            "SELECT meeting_id FROM recordings WHERE extension_session_id = ?", (session_id,)
+        ).fetchone()[0]
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    assert state["state"] == "needs_attention"
+    assert state["stage_policy"]["known"] is False
+    assert state["stage_policy"]["quarantined_format"] not in {0, 1}
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    reconciled = processing_state(data_dir, meeting_id)
+    assert reconciled is not None
+    assert reconciled["state"] == "needs_attention"
+    assert json.dumps(reconciled, allow_nan=False)
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [0.5, 1.5, "not-an-integer", float("inf"), sqlite3.Binary(b"raw-marker")],
+    ids=["fractional-legacy", "fractional-capable", "text", "infinity", "blob"],
+)
+def test_malformed_persisted_preference_format_fails_closed_without_coercion(tmp_path, marker):
+    data_dir = tmp_path / "malformed-preferences"
+    initialize(data_dir)
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute(
+            "UPDATE processing_preferences SET stage_policy_format = ? WHERE id = 1", (marker,)
+        )
+        connection.execute(
+            "UPDATE processing_cutover_gate SET admission = 'enabled', reason = NULL WHERE id = 1"
+        )
+        connection.commit()
+    projection = processing_stage_policy(data_dir)
+    assert projection["format_version"] not in {0, 1}
+    assert projection["admission"]["state"] == "disabled"
+    assert projection["admission"]["reason"] == "unknown_stage_policy_format"
+    assert projection["admission"]["format_version"] not in {0, 1}
+    json.dumps(projection, allow_nan=False)
+
+
+def test_persisted_stage_intent_nonfinite_json_is_quarantined_without_response_nan(tmp_path):
+    data_dir, settings, owner, session_id = _malformed_persisted_session(tmp_path, 1)
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute(
+            "UPDATE extension_recording_sessions SET stage_policy_intent_json = ? WHERE id = ?",
+            ('{"format_version":NaN}', session_id),
+        )
+        connection.commit()
+
+    summary = get_recording_session(
+        data_dir,
+        identity=owner,
+        session_id=session_id,
+        backend_id="b" * 32,
+        settings=settings,
+    )
+    assert summary["stage_policy"]["intent"] is None
+    json.dumps(summary, allow_nan=False)
+
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        assert publish_ready_derivative(
+            connection,
+            session_id,
+            derivative_key=f"recordings/{session_id}.m4a",
+            duration_seconds=12.0,
+        )
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        meeting_id = connection.execute(
+            "SELECT meeting_id FROM recordings WHERE extension_session_id = ?", (session_id,)
+        ).fetchone()[0]
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    assert state["state"] == "needs_attention"
+    assert state["action_blocked_reason"] == "unknown_stage_policy"
