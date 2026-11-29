@@ -1535,9 +1535,71 @@ button.speaker-chip:disabled .speaker-chip-mark {
   }
 
   #meeting-panel-transcript .transcript-segment {
-    grid-template-columns: minmax(60px, auto) minmax(0, 1fr);
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
     gap: 8px 11px;
     padding: 13px 12px;
+  }
+
+  /* Keep the phone row scannable: timestamp, speaker/edit, and review stay together;
+     the reading content below gets the complete card width. */
+  #meeting-panel-transcript .transcript-segment > .segment-timestamp {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  #meeting-panel-transcript .transcript-segment > .segment-head {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* The wrapper carries semantic sibling ownership for syncSegmentReview, but its live
+     message must not become the intrinsic width of the metadata column. */
+  #meeting-panel-transcript .transcript-segment > .segment-review-group {
+    display: contents;
+  }
+
+  #meeting-panel-transcript .transcript-segment > .segment-review-group > .segment-review-control {
+    grid-column: 3;
+    grid-row: 1;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    justify-self: end;
+  }
+
+  #meeting-panel-transcript .transcript-segment > .segment-review-group > .segment-review-status {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #meeting-panel-transcript .transcript-segment > .segment-review-group > [data-review-reload] {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-width: 0;
+    max-width: 100%;
+    justify-self: start;
+    overflow-wrap: anywhere;
+  }
+
+  #meeting-panel-transcript .transcript-segment > :is(
+    .segment-text,
+    .segment-text-editor,
+    .segment-edit-form,
+    .segment-draft-mark,
+    .segment-details,
+    .segment-review-cue,
+    .segment-original-speaker,
+    .segment-source-mark,
+    .segment-readonly-label,
+    .segment-model-measures,
+    .transcript-draft-review
+  ) {
+    grid-column: 1 / -1;
+    min-width: 0;
   }
 }
 

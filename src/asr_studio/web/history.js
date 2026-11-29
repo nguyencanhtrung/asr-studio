@@ -2242,6 +2242,7 @@ function buildSegmentRow(generation, segment, editable) {
   reviewReload.dataset.reviewReload = "";
   reviewReload.textContent = t("Tải lại trạng thái kiểm tra");
   const reviewGroup = document.createElement("div");
+  reviewGroup.className = "segment-review-group";
   reviewGroup.append(reviewControl, reviewStatus, reviewReload);
   syncSegmentReview(reviewInput, generation, editable);
   item.append(reviewGroup);
@@ -2436,14 +2437,14 @@ function runPlaybackOp(op) {
     renderTranscriptFilters();
     return;
   }
-  const bar = $(".player-bar").getBoundingClientRect();
-  const box = row.getBoundingClientRect();
-  const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const geometry = transcriptFocusGeometry(row);
+  if (!geometry) return;
+  const { box, ceiling: top, floor } = geometry;
   const margin = parseFloat(getComputedStyle(row).scrollMarginTop) || 0;
   const ceiling = top + margin;
-  const floor = Math.min(bar.top - 12, window.innerHeight);
-  const delta = box.top < ceiling ? box.top - ceiling
-    : box.bottom > floor ? box.bottom - floor : 0;
+  // A tall row cannot fit as a whole; keep its start and focus controls visible.
+  const delta = box.top < ceiling || box.height > floor - ceiling
+    ? box.top - ceiling : box.bottom > floor ? box.bottom - floor : 0;
   if (!delta) return;
   if (op.op === "reveal") dispatchBare({ type: "playback/scroll-started" });
   window.scrollBy({ top: delta, behavior: op.smooth ? "smooth" : "instant" });
@@ -3036,17 +3037,27 @@ function renderTaskProgress(progress, task) {
 // A completed rerun can repaint the reading column while the user is typing in its search.
 // Preserve that real keyboard context without taking over a different navigation or focus
 // target.  The fixed player (and the phone footer) are the only lower-edge occluders.
+function visibleClientRect(element) {
+  if (!element?.isConnected || element.closest("[hidden]") || !element.getClientRects().length) return;
+  const style = getComputedStyle(element);
+  if (style.display === "none" || style.visibility === "hidden") return;
+  return element.getBoundingClientRect();
+}
+
 function transcriptFocusGeometry(element) {
-  if (!element?.isConnected || !element.getClientRects().length) return;
-  const box = element.getBoundingClientRect();
+  const box = visibleClientRect(element);
+  if (!box) return;
   const rootStyle = getComputedStyle(document.documentElement);
   const ceiling = parseFloat(rootStyle.scrollPaddingTop) || 0;
   const player = $(".player-bar");
   const footer = $(".sidebar-footer");
   let floor = window.innerHeight;
-  if (player && !player.hidden) floor = Math.min(floor, player.getBoundingClientRect().top - 12);
-  if (footer && getComputedStyle(footer).position === "fixed") {
-    floor = Math.min(floor, footer.getBoundingClientRect().top - 8);
+  const playerBox = player && !player.hidden ? visibleClientRect(player) : null;
+  if (playerBox) floor = Math.min(floor, playerBox.top - 12);
+  const footerBox = footer && getComputedStyle(footer).position === "fixed"
+    ? visibleClientRect(footer) : null;
+  if (footerBox) {
+    floor = Math.min(floor, footerBox.top - 8);
   }
   return { box, ceiling, floor };
 }

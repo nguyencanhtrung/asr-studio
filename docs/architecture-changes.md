@@ -3316,3 +3316,14 @@ The normative frontend-design sections now describe the bottom audio dock, safe 
 ### #295 media error state
 
 The audio transport treats a media error as stopped even when the browser still reports `paused=false`. The play action follows the same condition, so it attempts playback rather than pausing an already failed stream. Failure copy describes playback failure without assuming that the saved recording is invalid. The selected source, native controls and download remain available; no recording, provider, backend or storage contract changes.
+
+
+### #295 guarded transcript reveal and phone reading rows
+
+**Problem.** A published transcript paired with a failed recording could measure the hidden player as a zero rectangle, then scroll review and citation targets above the viewport. At phone widths, the review control occupied the transcript's second grid row, leaving the reading text in a narrow column.
+
+**Design.** `transcriptFocusGeometry` now ignores disconnected elements and hidden ancestors, and only uses visible player/footer rectangles as lower occluders. Playback keeps the existing scroll-started/manual-scroll ownership and adds each row's `scroll-margin-top` to the shared ceiling. Rows taller than the safe area align their start so the review focus fallback and timestamp remain visible. At <=680px, timestamp, speaker/Edit and Checked share the top grid row; the review wrapper stays in the DOM while its status and reload controls use full-width rows, and text, editing content and provenance markers span the card's reading width; desktop composition is unchanged.
+
+**Evidence and trade-offs.** Focused Chromium guards cover a published transcript with a failed recording at desktop and mobile/footer sizes, including review next/previous, filter clear and a notes citation reveal; VI/EN phone cases cover the shipped phone and narrower widths for overflow and real child-control hit bounds. The review-state guard holds the actual review PATCH at 390px and 320px, checks pending and uncertain/reload status geometry, then releases the reload read. The old hidden-player calculation and two-column rule are each red under the corresponding guard. No performance, backend, storage or media-contract claim is made. Source: `tests/test_browser_transcript_layout.py`; normative notes behavior remains in `docs/frontend-design.md` §6.3.
+
+**Tag / target.** design, accessibility. Targets: `src/asr_studio/web/history.js`, `src/asr_studio/web/history.css`.
