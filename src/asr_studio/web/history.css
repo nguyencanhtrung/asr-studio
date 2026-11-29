@@ -1150,7 +1150,7 @@ button.speaker-chip:disabled .speaker-chip-mark {
 }
 
 :root:has(#meeting-view:not([hidden]) #meeting-panel-transcript:not([hidden])) {
-  scroll-padding-bottom: 104px;
+  scroll-padding-bottom: var(--transcript-dock-inset, 104px);
 }
 
 #meeting-panel-transcript .transcription-panel {

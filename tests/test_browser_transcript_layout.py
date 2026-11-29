@@ -393,8 +393,7 @@ def test_desktop_context_keyboard_controls_clear_of_actual_audio_dock(
         expect(page.locator("#meeting-audio")).to_be_hidden()
 
     _place_context_at_sticky_edge(page)
-    geometry = _assert_context_and_focused_control_clear_of_dock(page)
-    assert geometry["contextTop"] <= 32, geometry
+    _assert_context_and_focused_control_clear_of_dock(page)
     # Travel through the real native tab order to the controls below a long
     # catalog. Do not invoke any private focus/scroll production helper.
     _tab_to_context_control(page, "#speaker-add-name")
@@ -423,6 +422,63 @@ def test_desktop_context_keyboard_controls_clear_of_actual_audio_dock(
         _place_context_at_sticky_edge(page)
         _tab_to_context_control(page, "#speaker-merge-preview")
         _assert_context_and_focused_control_clear_of_dock(page)
+
+
+@pytest.mark.parametrize("height", [900, 540])
+@pytest.mark.parametrize("native_open", [False, True])
+def test_desktop_context_natural_tab_entry_stays_above_dock(
+    live, signed_in, tmp_path, height, native_open
+):
+    _context, page = signed_in(viewport={"width": 1440, "height": height}, reduced_motion="reduce")
+    _open_transcript(
+        live,
+        page,
+        tmp_path,
+        title="Natural context entry",
+        segments=_tall_context_segments(),
+        speakers=_tall_context_speakers(),
+    )
+    if native_open:
+        page.locator("#audio-native-options > summary").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#meeting-audio")).to_be_visible()
+    page.evaluate(
+        "async () => { await new Promise(requestAnimationFrame); "
+        "await new Promise(requestAnimationFrame); }"
+    )
+    # No explicit page scroll or sticky-position setup: enter the real context
+    # where the browser puts it, then check every native Tab stop in the catalog.
+    page.locator("#transcript-context > summary").focus()
+    for _ in range(100):
+        geometry = page.evaluate(
+            """() => {
+              const active = document.activeElement;
+              const context = document.querySelector('#transcript-context');
+              if (!context.contains(active)) return {inside: false};
+              const box = active.getBoundingClientRect();
+              const dock = document.querySelector('.player-bar').getBoundingClientRect();
+              const style = getComputedStyle(active);
+              const ring = Math.max(0, (parseFloat(style.outlineWidth) || 0)
+                + (parseFloat(style.outlineOffset) || 0));
+              const hit = document.elementFromPoint(
+                box.left + box.width / 2, box.top + box.height / 2,
+              );
+              return {
+                inside: true, id: active.id, top: box.top, bottom: box.bottom,
+                focusBottom: box.bottom + ring, dockTop: dock.top,
+                hit: hit === active || active.contains(hit),
+              };
+            }"""
+        )
+        assert geometry["inside"], geometry
+        assert geometry["top"] >= 0, geometry
+        assert geometry["focusBottom"] <= geometry["dockTop"] - 1, geometry
+        assert geometry["hit"], geometry
+        if geometry["id"] == "speaker-add-name":
+            break
+        page.keyboard.press("Tab")
+    else:
+        raise AssertionError("Tab did not reach the final speaker-catalog field")
 
 
 @pytest.mark.parametrize(

@@ -426,6 +426,9 @@ function syncTranscriptDockGeometry() {
     : window.innerHeight - 16;
   const height = Math.max(0, Math.floor(floor - top));
   panel.style.setProperty("--transcript-context-max-height", `${height}px`);
+  document.documentElement.style.setProperty(
+    "--transcript-dock-inset", `${Math.max(0, Math.ceil(window.innerHeight - floor))}px`,
+  );
 }
 
 function observeTranscriptDockGeometry() {
