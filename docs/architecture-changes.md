@@ -3344,3 +3344,13 @@ The audio transport treats a media error as stopped even when the browser still 
 The canonical transcript guidance still had a few stale descriptions: mobile context was above the reading list, recording identity was tied to a sticky top player, the source card was described between that player and the transcript, and the playback table named generic nearest scrolling. The docs now match the shipped bottom dock and normal-flow markup: context follows the narrow reading list, recording identity and source card remain separate normal-flow content, and focus/reveal follows the actual dock/footer safe rectangle with explicit delta, oversized-row, no-op, reduced-motion and app-scroll ownership semantics. This is a documentation-only correction; it changes no runtime, data, provider or media contract and adds no performance or test result.
 
 **Tag / target:** design/accessibility. Targets: `DESIGN.md`, `docs/frontend-design.md`.
+
+### #295 Home draft-preserving route and canonical Notes guidance
+
+**Problem.** The Workspace breadcrumb kept a native `/` navigation while the wordmark already used the in-memory Home route. With a dirty Notes or Transcript editor, that mismatch invoked the existing `beforeunload` safeguard and could abandon drafts when the user continued.
+
+**Change.** Both Home links now carry the same marker and share the existing `history/home-clicked` handler. Its modifier/button, origin/path/query/hash, target and download guards and heading focus remain unchanged; no new router or draft store was added. The canonical Notes passages now describe `view`/`rich`/`write`, the rich editor with full-fidelity Markdown fallback, immediately visible Save/Cancel in unpinned editing modes with clean Save disabled, and the toolbar action-group placement. Pinned read-only behavior, mode preference, drafts/conflicts/history/copy/export/citations, and the reload/close warning remain intact.
+
+**Evidence and limits.** The focused real-browser guards are `tests/test_browser_history.py::test_wordmark_home_preserves_unsaved_transcript_draft` and `::test_workspace_home_preserves_unsaved_notes_draft`: the old binding fails the two breadcrumb cases on `beforeunload`, while the shared handler passes all four wordmark/breadcrumb × Transcript/Notes cases. Logs are outside Git under `/tmp/asr-visual-correction/issue-295-r5-home-notes/writer/` (`red-breadcrumb-guard.*`, `green-home-four.*`). No performance, deployment, provider, backend or storage claim is made.
+
+**Tag / target.** architecture, design/accessibility. Targets: `src/asr_studio/web/history.js`, `src/asr_studio/web/shell.html`, `tests/test_browser_history.py`, `DESIGN.md`, `docs/frontend-design.md`.

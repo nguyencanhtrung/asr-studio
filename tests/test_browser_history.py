@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from notes_helpers import StubNotesProvider, seed_completed_transcript
+from notes_helpers import StubNotesProvider, seed_cited_notes, seed_completed_transcript
 from playwright.sync_api import expect, sync_playwright
 from seeding import prepare_diarization_model, prepare_recording, seed_meeting
 
@@ -1170,7 +1170,12 @@ def test_pending_meeting_delete_is_scoped_across_navigation(
             upload_dir.mkdir()
 
 
-def test_wordmark_home_preserves_unsaved_transcript_draft(live, browser_context):
+@pytest.mark.parametrize(
+    "home_selector",
+    [".brand", ".workspace-breadcrumb a"],
+    ids=["wordmark", "breadcrumb"],
+)
+def test_wordmark_home_preserves_unsaved_transcript_draft(live, browser_context, home_selector):
     _context, page = browser_context
     meeting_id = seed_meeting(
         live.settings.data_dir, "Wordmark draft retention", "2026-10-14", duration_seconds=30
@@ -1181,12 +1186,27 @@ def test_wordmark_home_preserves_unsaved_transcript_draft(live, browser_context)
 
     editor = edit_segment(page)
     editor.fill("Unsaved transcript draft.")
-    page.evaluate("window.__wordmarkSpaMarker = 'same document'")
-    page.get_by_role("link", name="ASR Studio — về workspace").click()
+    page.evaluate(
+        """() => {
+          window.__homeSpaMarker = 'same document';
+          window.__homeBeforeunloadCount = 0;
+          window.addEventListener('beforeunload', () => window.__homeBeforeunloadCount += 1);
+        }"""
+    )
+    dialogs: list[str] = []
+
+    def dismiss_unexpected_dialog(dialog) -> None:
+        dialogs.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", dismiss_unexpected_dialog)
+    page.locator(home_selector).click()
+    assert page.evaluate("window.__homeSpaMarker") == "same document"
+    assert page.evaluate("window.__homeBeforeunloadCount") == 0
+    assert dialogs == []
     page.wait_for_url(f"{live.url}/")
     expect(page.locator("#home-view")).to_be_visible()
     expect(page.locator("#page-title")).to_be_focused()
-    assert page.evaluate("window.__wordmarkSpaMarker") == "same document"
 
     recent_meeting = page.locator("#recent-list a").filter(has_text="Wordmark draft retention")
     expect(recent_meeting).to_be_visible()
@@ -1194,6 +1214,51 @@ def test_wordmark_home_preserves_unsaved_transcript_draft(live, browser_context)
     page.wait_for_url(f"{live.url}/meetings/{meeting_id}")
     expect(page.locator("#meeting-title")).to_have_text("Wordmark draft retention")
     expect(page.locator(".segment-text-editor")).to_have_value("Unsaved transcript draft.")
+
+
+@pytest.mark.parametrize(
+    "home_selector",
+    [".brand", ".workspace-breadcrumb a"],
+    ids=["wordmark", "breadcrumb"],
+)
+def test_workspace_home_preserves_unsaved_notes_draft(live, browser_context, home_selector):
+    _context, page = browser_context
+    meeting_id, *_ = seed_cited_notes(live.settings.data_dir, title="Home notes draft")
+    page.goto(f"{live.url}/meetings/{meeting_id}#notes", wait_until="domcontentloaded")
+    expect(page.locator("#meeting-title")).to_have_text("Home notes draft")
+    expect(page.locator("#notes-saved-work")).to_be_visible(timeout=10_000)
+
+    draft = "# Home notes draft\n\nThis stays in memory across Home.\n"
+    page.locator("#notes-mode-write").click()
+    page.locator("#notes-markdown").fill(draft)
+    page.evaluate(
+        """() => {
+          window.__homeSpaMarker = 'same document';
+          window.__homeBeforeunloadCount = 0;
+          window.addEventListener('beforeunload', () => window.__homeBeforeunloadCount += 1);
+        }"""
+    )
+    dialogs: list[str] = []
+
+    def dismiss_unexpected_dialog(dialog) -> None:
+        dialogs.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", dismiss_unexpected_dialog)
+    page.locator(home_selector).click()
+    assert page.evaluate("window.__homeSpaMarker") == "same document"
+    assert page.evaluate("window.__homeBeforeunloadCount") == 0
+    assert dialogs == []
+    page.wait_for_url(f"{live.url}/")
+    expect(page.locator("#home-view")).to_be_visible()
+    expect(page.locator("#page-title")).to_be_focused()
+
+    page.locator("#recent-list a").filter(has_text="Home notes draft").click()
+    page.wait_for_url(f"{live.url}/meetings/{meeting_id}")
+    expect(page.locator("#meeting-title")).to_have_text("Home notes draft")
+    page.locator("#meeting-tab-notes").click()
+    page.locator("#notes-mode-write").click()
+    expect(page.locator("#notes-markdown")).to_have_value(draft)
 
 
 def test_empty_history_states(live, browser_context):

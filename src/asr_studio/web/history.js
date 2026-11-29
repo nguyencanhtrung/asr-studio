@@ -3468,7 +3468,7 @@ for (const root of document.querySelectorAll("[data-calendar]")) {
   root.addEventListener("keydown", onCalendarKeydown);
 }
 
-$(".brand").addEventListener("click", (event) => {
+function onHomeClick(event) {
   const link = event.currentTarget;
   if (
     event.defaultPrevented
@@ -3490,7 +3490,9 @@ $(".brand").addEventListener("click", (event) => {
   event.preventDefault();
   dispatch({ type: "history/home-clicked" });
   $("#page-title").focus();
-});
+}
+
+for (const link of document.querySelectorAll("[data-home-link]")) link.addEventListener("click", onHomeClick);
 
 document.addEventListener("click", (event) => {
   const link = event.target.closest("a[data-meeting-link]");
