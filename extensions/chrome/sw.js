@@ -141,6 +141,7 @@ function setUpdateChecks(enabled) {
 const sessionTokens = new Map();
 const incompatibleBindings = new Map();
 const uploadLocks = new Map();
+let trustedContextMutation = Promise.resolve();
 let startLock = null;
 let connectionBusy = false;
 let statusSequence = 0;
@@ -159,6 +160,12 @@ async function connectionTransition(operation) {
   connectionBusy = true;
   try { return await operation(); }
   finally { connectionBusy = false; }
+}
+
+function serializeTrustedContextMutation(operation) {
+  const task = trustedContextMutation.then(operation);
+  trustedContextMutation = task.catch(() => {});
+  return task;
 }
 
 function extensionUrl(path) {
@@ -237,20 +244,32 @@ async function getCurrentContext() {
   return context && context.binding ? context : null;
 }
 
+function sameCredential(context, other) {
+  return Boolean(context?.deviceToken && other?.deviceToken
+    && context.deviceToken === other.deviceToken);
+}
+
 // Stage capability knowledge may change without changing endpoint identity. Keep
 // it in the trusted context so the next capture records it, while old session rows
 // retain their own endpoint and durable intent snapshots.
 async function refreshStoredBinding(context, binding) {
   const key = contextKey(binding);
-  const stored = await storageGet(TRUSTED_CONTEXTS);
-  const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
-  const current = contexts[key] || context;
-  if (!current?.binding || !sameBinding(current.binding, binding)) return context;
-  const next = { ...current, binding };
-  contexts[key] = next;
-  context.binding = binding;
-  await storageSet({ [TRUSTED_CONTEXTS]: contexts });
-  return next;
+  return serializeTrustedContextMutation(async () => {
+    const stored = await storageGet(TRUSTED_CONTEXTS);
+    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
+    const current = contexts[key];
+    // A capability response belongs to the credential that initiated it. Do not
+    // recreate a context deleted by clear/URL change, or update a replacement
+    // bearer paired against the same endpoint while the probe was in flight.
+    if (!current?.binding || !sameBinding(current.binding, binding) || !sameCredential(current, context)) {
+      return { applied: false, context };
+    }
+    const next = { ...current, binding };
+    contexts[key] = next;
+    context.binding = binding;
+    await storageSet({ [TRUSTED_CONTEXTS]: contexts });
+    return { applied: true, context: next };
+  });
 }
 
 async function getConfiguredServerUrl() {
@@ -384,15 +403,19 @@ async function pairWithServer(serverUrl, code) {
   };
   const key = contextKey(binding);
   sessionTokens.delete(key);
-  const previous = await storageGet([TRUSTED_CONTEXTS, ACTIVE_CONTEXT]);
-  const previousContexts = { ...(previous[TRUSTED_CONTEXTS] || {}) };
-  if (previousContexts[key]) {
+  const rotated = await serializeTrustedContextMutation(async () => {
+    const previous = await storageGet([TRUSTED_CONTEXTS, ACTIVE_CONTEXT]);
+    const previousContexts = { ...(previous[TRUSTED_CONTEXTS] || {}) };
+    if (!previousContexts[key]) return false;
     // Pairing rotated this device's bearer; its previous context is no longer valid.
     delete previousContexts[key];
     await storageSet({
       [TRUSTED_CONTEXTS]: previousContexts,
       [ACTIVE_CONTEXT]: previous[ACTIVE_CONTEXT] === key ? null : previous[ACTIVE_CONTEXT]
     });
+    return true;
+  });
+  if (rotated) {
     await broadcastStatus();
   }
   // The server activates a paired device only after its bearer proves usable.
@@ -400,39 +423,45 @@ async function pairWithServer(serverUrl, code) {
   await ensureSessionToken(context, { capabilitiesVerified: true });
   incompatibleBindings.delete(key);
   await setServerUrl(normalized);
-  const stored = await storageGet(TRUSTED_CONTEXTS);
-  const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}), [key]: context };
-  await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: key });
+  await serializeTrustedContextMutation(async () => {
+    const stored = await storageGet(TRUSTED_CONTEXTS);
+    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}), [key]: context };
+    await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: key });
+  });
   void resumeUploads().catch(() => {});
   return contextPublic(context);
 }
 
 async function setServerUrl(serverUrl) {
   const normalized = normalizeServerUrl(serverUrl);
-  const current = await getCurrentContext();
   const pending = await pendingAudioSessions();
   if (pending.some((session) => session.endpoint.serverUrl !== normalized)) {
     throw makeError("url_locked", "The server URL cannot change while capture bytes are pending.");
   }
-  if (current && current.binding.serverUrl !== normalized) {
-    const stored = await storageGet(TRUSTED_CONTEXTS);
-    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
-    delete contexts[contextKey(current.binding)];
-    await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null, [CONFIGURED_SERVER_URL]: normalized });
-    sessionTokens.clear();
-  } else {
-    await storageSet({ [CONFIGURED_SERVER_URL]: normalized });
-  }
+  await serializeTrustedContextMutation(async () => {
+    const current = await getCurrentContext();
+    if (current && current.binding.serverUrl !== normalized) {
+      const stored = await storageGet(TRUSTED_CONTEXTS);
+      const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
+      delete contexts[contextKey(current.binding)];
+      await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null, [CONFIGURED_SERVER_URL]: normalized });
+      sessionTokens.clear();
+    } else {
+      await storageSet({ [CONFIGURED_SERVER_URL]: normalized });
+    }
+  });
   return { serverUrl: normalized, paired: false };
 }
 
 async function clearPairing() {
   if (await pendingAudioExists()) throw makeError("url_locked", "Pairing cannot be cleared while capture bytes are pending.");
-  const current = await getCurrentContext();
-  const stored = await storageGet(TRUSTED_CONTEXTS);
-  const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
-  if (current) delete contexts[contextKey(current.binding)];
-  await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null });
+  await serializeTrustedContextMutation(async () => {
+    const current = await getCurrentContext();
+    const stored = await storageGet(TRUSTED_CONTEXTS);
+    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
+    if (current) delete contexts[contextKey(current.binding)];
+    await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null });
+  });
   sessionTokens.clear();
   return { paired: false };
 }
@@ -458,14 +487,14 @@ async function checkPairedApi(context, timeoutMs) {
     if (mismatch) throw mismatch;
     const response = await fetchJson(binding.serverUrl, "api/extension/v1/capabilities", { cache: "no-store" }, timeoutMs);
     const refreshed = bindingFromCapabilities(binding.serverUrl, response.body);
-    await refreshStoredBinding(context, refreshed);
-    if (incompatibleBindings.delete(key)) void broadcastStatus().catch(() => {});
+    const refresh = await refreshStoredBinding(context, refreshed);
+    if (refresh.applied && incompatibleBindings.delete(key)) void broadcastStatus().catch(() => {});
   } catch (error) {
-    await refreshStoredBinding(context, Object.freeze({
+    const refresh = await refreshStoredBinding(context, Object.freeze({
       ...binding,
       stagePolicy: unknownStagePolicy(error?.code || "capability_unavailable")
-    })).catch(() => {});
-    if (error.code === "api_version_mismatch") {
+    })).catch(() => ({ applied: false }));
+    if (error.code === "api_version_mismatch" && refresh.applied) {
       sessionTokens.delete(key);
       if (!incompatibleBindings.has(key)) {
         incompatibleBindings.set(key, safeError(error));
