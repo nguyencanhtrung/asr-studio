@@ -3386,3 +3386,17 @@ default, storage or media contract changes.
 
 **Tag / target.** design, accessibility. Targets: `tests/visual/capture_settings.py`,
 `tests/visual/capture_workspace.py`, `tests/test_browser_settings.py`.
+
+### #295 deterministic Settings capture guard
+
+The regression guard holds the initial real `/api/processing-preferences` GET, which
+owns the form's loading state. It installs the entered/released server-side barrier
+after navigation reaches network idle and before Settings opens. The original section,
+panel, font-readiness and network-idle sequence then observes a genuinely pending form;
+the capture predicate must reject it. The test explicitly releases the read, verifies
+HTTP 200, and checks the ready clean form with its unavailable-worker warning and no
+form error. It also accepts the already-settled state. A `finally` release protects
+cleanup on failure. No DOM state, endpoint, production behavior or capture predicate
+is changed, and no arbitrary sleep coordinates the response.
+
+**Tag / target:** design, accessibility. Target: `tests/test_browser_settings.py`.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 
 import pytest
 from notes_helpers import seed_completed_transcript
@@ -24,7 +25,7 @@ from test_browser_notes_provider import (
 )
 from visual.capture_settings import wait_for_processing_capture_ready
 
-from asr_studio import __version__
+from asr_studio import __version__, processing_routes
 from asr_studio.runtime import RuntimeProfile, write_runtime_profile
 from asr_studio.tasks import get_task
 from asr_studio.worker import acquire_worker_lock, write_heartbeat
@@ -1073,8 +1074,10 @@ def test_automatic_processing_provider_status_is_not_repeated(live, signed_in):
     assert page.locator("#automatic-preferences-form").inner_text().count(sentence) == 1
 
 
-def test_visual_capture_rejects_the_existing_loading_processing_fixture(browser_runtime):
-    """Network idle and visible chrome are insufficient while the owner read is pending."""
+def test_visual_capture_rejects_the_existing_loading_processing_fixture(
+    browser_runtime, monkeypatch
+):
+    """Network idle and visible chrome are insufficient while the workflow read is pending."""
     live, browser = browser_runtime
     api = MockProviderApi()
     api.status = "connected"
@@ -1084,12 +1087,26 @@ def test_visual_capture_rejects_the_existing_loading_processing_fixture(browser_
         "models": {"chatgpt": "gpt-6.1-sol"},
         "reasoning_effort": "high",
     }
+    workflow_read_entered = threading.Event()
+    workflow_read_released = threading.Event()
+    original_processing_preferences = processing_routes.processing_preferences
+
+    def hold_workflow_read(*args, **kwargs):
+        workflow_read_entered.set()
+        if not workflow_read_released.wait(timeout=30):
+            raise AssertionError("controlled workflow read barrier was not released")
+        return original_processing_preferences(*args, **kwargs)
+
     context, page, _ = signed_in_page(
         browser, live, api=api, color_scheme="light", viewport={"width": 1440, "height": 900}
     )
     try:
         page.evaluate('(lang) => localStorage.setItem("asr-studio:lang",lang)', "vi")
         page.reload()
+        page.wait_for_load_state("networkidle", timeout=10_000)
+        # The initial workflow read owns the form's loading state. Hold it before
+        # Settings opens so no draft can settle before the old capture prerequisites.
+        monkeypatch.setattr(processing_routes, "processing_preferences", hold_workflow_read)
         page.locator("#settings-open").click()
         for section in ("ai", "openai", "antigravity", "processing"):
             if section in ("openai", "antigravity", "processing"):
@@ -1103,10 +1120,13 @@ def test_visual_capture_rejects_the_existing_loading_processing_fixture(browser_
             page.wait_for_load_state("networkidle", timeout=10_000)
             if section != "processing":
                 continue
+            assert workflow_read_entered.wait(timeout=5), (
+                "processing workflow read did not enter barrier"
+            )
             form = page.locator("#automatic-preferences-form")
             # These are exactly the old capture prerequisites: the panel is visible,
-            # fonts are ready and network idle has been observed, but the real ASR
-            # owner read has not yet rendered its terminal state.
+            # fonts are ready and network idle has been observed, but the real workflow
+            # read has not yet supplied a draft.
             expect(form).to_have_attribute("aria-busy", "true")
             expect(page.locator("#automatic-preferences-asr-owner")).to_have_attribute(
                 "data-state", "loading"
@@ -1116,11 +1136,32 @@ def test_visual_capture_rejects_the_existing_loading_processing_fixture(browser_
                 expect(control).to_be_disabled()
             with pytest.raises(PlaywrightTimeoutError):
                 wait_for_processing_capture_ready(page, timeout=1)
-            # Once the real response is allowed to finish, the semantic predicate
-            # accepts the explicit unavailable-worker terminal message.
+            with page.expect_response(
+                lambda response: (
+                    response.url.endswith("/api/processing-preferences")
+                    and response.request.method == "GET"
+                )
+            ) as released_response:
+                workflow_read_released.set()
+            assert released_response.value.status == 200
+            # A successful real response, rather than a timeout/error, settles the
+            # clean form. Its unavailable-worker warning is an explicit terminal state.
+            wait_for_processing_capture_ready(page)
+            expect(page.locator("#automatic-preferences-version")).to_have_attribute(
+                "data-state", "ready"
+            )
+            expect(page.locator("#automatic-preferences-asr-owner")).to_have_attribute(
+                "data-state", "warning"
+            )
+            expect(page.locator("#automatic-preferences-asr-owner")).to_contain_text(
+                "worker chưa sẵn sàng"
+            )
+            expect(page.locator("#automatic-preferences-error")).to_be_hidden()
+            # The same predicate also accepts the already-settled state.
             wait_for_processing_capture_ready(page)
             break
     finally:
+        workflow_read_released.set()
         context.close()
 
 
