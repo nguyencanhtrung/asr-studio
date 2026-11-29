@@ -51,7 +51,7 @@ typography:
     letterSpacing: "-0.035em"
   meeting-headline:
     fontFamily: "Newsreader Variable, Georgia, Times New Roman, serif"
-    fontSize: "clamp(1.625rem, 3vw, 2.25rem)"
+    fontSize: "clamp(1.75rem, 3vw, 2.35rem)"
     fontWeight: 500
     lineHeight: 1.2
     letterSpacing: "-0.035em"
@@ -63,7 +63,7 @@ typography:
     letterSpacing: "-0.035em"
   calendar-title:
     fontFamily: "Newsreader Variable, Georgia, Times New Roman, serif"
-    fontSize: "1.75rem"
+    fontSize: "clamp(1.75rem, 3vw, 2.35rem)"
     fontWeight: 500
     lineHeight: 1.2
   dialog-title:
@@ -131,6 +131,11 @@ typography:
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.5
+  compact-breadcrumb:
+    fontFamily: "Inter Variable, system-ui, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 400
+    lineHeight: 1.4
   label:
     fontFamily: "JetBrains Mono, ui-monospace, monospace"
     fontSize: "0.75rem"
@@ -255,26 +260,29 @@ The palette pairs warm paper neutrals with charcoal dark surfaces and a reserved
 
 ## Layout
 
-Desktop uses a narrow navigation ledger beside a flexible workspace capped at a readable maximum width. The ledger is fixed to the viewport height: it stays in place while the workspace scrolls and scrolls internally, with a thin scrollbar and never sideways, when its content is taller. The primary task and status stay above the fold; transcript, calendar, and dialog content remain dense but separated by consistent rhythm. Space follows the 4/8/12/16/24/32 progression, with larger gaps reserved for changes in meaning rather than card decoration.
+Desktop uses a compact navigation ledger beside a flexible workspace capped at a readable maximum width. The ledger stays in the viewport while the workspace scrolls; its navigation scrolls internally when needed, without sideways overflow, and the provider launchers and original footer remain reachable. The footer keeps the centered Settings/GitHub icon pair with Version below. Space follows the 4/8/12/16/24/32 progression, with larger gaps marking changes in meaning.
 
-At 980px and below, the ledger rail widens enough for the wordmark, language and theme controls to remain intact. OpenAI and Google status launchers stay in the sticky rail footer above the GitHub/version block; the Settings button, a stroke gear with no box, sits beside the GitHub link at the same size, the pair and the version line on one centre line; at 680px and below the launchers join the top bar as two 2.25rem logo buttons, each with its status LED on the top-right corner, followed by the frameless 2.25rem Settings button, after the language and theme toggles on the same row as the brand (GitHub/version stays hidden, and tab order equals visual order). Below 360px the wordmark is clipped to keep that row while the brand keeps its accessible name. The row wraps only if it cannot fit, never into page overflow. The calendar opener moves into the workspace header and multi-column content stacks. At 520px and below, the create action becomes an accessible icon control and dialogs use nearly the full viewport. The document must never create horizontal overflow at the supported 320px minimum.
+On narrow screens the masthead holds the brand, language/theme controls and the native navigation disclosure. Search, recent meetings and the mini calendar remain available through that disclosure; the workspace Calendar action opens the full calendar. The persistent phone footer holds the provider launchers and original Settings/GitHub/Version arrangement. Content and the audio dock reserve its actual occupied area. Multi-column content stacks, the create action becomes an accessible icon control and dialogs fit the viewport with their own scrolling. The document must not overflow horizontally at the supported 320px minimum.
 
-A meeting page is a header and two tabs. The header carries the meeting name once (the page heading above it only says "Cuộc họp"), the date and language hint, and a short status strip, Bản ghi · Transcript · Notes. Its content and the workspace header share the same centered readable column; the header holds only the create action (and Lịch on phones). The tablist sits directly under the header at every width; the Meeting notes panel and the Transcript & bản ghi panel take turns below it, one visible at a time and each as wide as the content area.
+A meeting has one restrained title, a breadcrumb, real date/language metadata, grouped recording/transcript/Notes status and a stable tablist directly below the header. Notes reading mode puts one document toolbar outside the paper; Save/Cancel appear in editing states. The paper provides a 720–800px reading measure on desktop and uses the available phone width. Transcript puts compact search/review controls above the reading list and keeps segment/speaker context beside it on desktop, after it in a native disclosure on smaller screens.
 
-In the Transcript tab the player is the one sticky element in the content area, at every width: a single bar, at most 72px tall, pinned to the top edge of that area while the transcript scrolls under it. The Meeting notes tab pins nothing and reserves no room for a bar. On desktop the navigation ledger stays pinned beside the bar; at 680px and below, where the navigation bar scrolls away with the page, the player is the only pinned piece. The recording identity stays in normal flow and scrolls away; the longer playback instruction belongs to the ASR processing disclosure and is not part of the player. Anything the page scrolls to in the Transcript tab stops below the bar: the document scroller reserves the bar's height and each scroll target adds a 12px gap, so a segment never lands under it. The browser scrolls a keyboard-focused control clear of the bar too, but a text field may only reveal its caret line, so part of the field can stay beneath the bar. While audio plays and some of the transcript list shows below the bar, the active segment follows with a nearest-edge scroll, instant under reduced motion; the page holds still while audio is paused, for two seconds after a manual scroll, while a transcript field has focus, and while the whole list is off screen, which includes every moment the Meeting notes tab is open, so reading the notes is never interrupted.
+The Transcript tab has a fixed bottom audio transport. It uses the existing media element and offers play/pause, seek, time, rate and volume; Details exposes native controls on that same element. Its height follows the visible controls rather than a fixed cap. The desktop context panel sticks near the top and scrolls internally within the area above the dock, with a gap; dock measurements update when Details, viewport size or recording visibility changes. On phones the dock clears the persistent footer. Scroll targets and keyboard focus must remain in the visible area above the dock/footer. The recording identity stays in normal flow; longer playback guidance belongs to the processing disclosure.
+
+Choosing Meeting notes hides the dock without pausing audio, so listening can continue while reading. Playback follows the active transcript segment only while some of the list is visible, audio is playing, no transcript field is being edited and the manual-scroll quiet interval has elapsed. Paused audio, manual reading away from the list, and the Notes tab do not pull the page back to the transcript. Explicit source/review navigation keeps its existing source snapshot, focus and nearest-edge scrolling semantics.
 
 ## Elevation & Depth
 
-The system is flat by default. Surface contrast and one-pixel hairlines carry most structure; the only ambient elevation belongs to modal dialogs and the small recording signal tile when it must separate from the canvas.
+The system is flat by default. Surface contrast and one-pixel hairlines carry most structure. Modal dialogs, the small recording signal tile and the fixed audio transport may use restrained ambient elevation when they must separate from the canvas or scrolling content.
 
 ### Shadow Vocabulary
 
 - **Ambient Tile:** A low-opacity, broad shadow used only beneath the recording signal tile.
 - **Modal Lift:** A large soft shadow beneath dialogs, paired with a theme-aware overlay.
+- **Transport Lift:** A restrained theme-aware shadow beneath the fixed bottom audio transport, paired with its opaque surface and one-pixel hairline.
 
 ### Named Rules
 
-**The Flat-by-Default Rule.** A panel earns elevation only when it floats above the current task; ordinary dashboard regions stay on the ledger plane. The pinned player floats over scrolling content but stays flat: an opaque surface and a hairline separate it, never a shadow.
+**The Flat-by-Default Rule.** A panel earns elevation only when it floats above the current task; ordinary dashboard regions stay on the ledger plane. The fixed bottom transport is a deliberate floating exception: an opaque surface, a hairline and the restrained Transport Lift separate it from scrolling content. Ordinary reading and context panels do not inherit this elevation.
 
 ## Shapes
 
@@ -306,10 +314,10 @@ Corners are compact and engineered: controls use the small radius, content panel
 
 ### Player
 
-- **Shape:** One bar with the small radius, a one-pixel hairline and the surface background, holding only the native audio control and no heading, hint or shadow.
-- **Behavior:** Sticky to the top edge of the content area while the Transcript tab is open, opaque so scrolling content never shows through, in light and dark.
-- **Across tabs:** Choosing the Meeting notes tab hides the bar but does not pause the audio, so the reader can listen while reading the notes and pauses from the Transcript tab.
-- **Focus:** The two-pixel accent outline is drawn inside the bar, so the bar edge and the top of the viewport never clip it.
+- **Shape:** One compact bottom transport with the small radius, one-pixel hairline, opaque surface and Transport Lift. Play/pause, seek, time, speed and volume control the existing real audio element. Native controls are available in Details on the same element; opening Details changes the dock's height.
+- **Behavior:** Fixed near the bottom of the workspace while Transcript is visible, above the phone footer. Use its actual visible geometry for transcript clearance and the desktop context scroller, including viewport changes and expanded native controls. A hidden or unavailable dock does not reserve a fictitious occupied area.
+- **Across tabs:** Meeting notes hides the dock but does not pause audio; the reader returns to Transcript to use its controls. Recording identity, processing guidance and source cards remain in normal flow.
+- **Focus:** Controls retain accessible names and visible focus indicators. Transcript controls, source/review targets and caret lines stay clear of the dock/footer without changing native Tab order or taking over a reader's manual scroll.
 
 ### Transcript Workspace (#283)
 
@@ -331,16 +339,17 @@ mutation controls or draft state are introduced. Technical segment facts retain 
 closed disclosure. A generation change resets presentation selection; filtering selects a
 remaining visible row or shows the existing no-results message.
 
-On phones and narrower workspaces the same context disclosure starts closed above the list.
-Native summary activation retains keyboard focus. The notes speaker-naming link opens it
-before focusing the catalog heading. On desktop the panel starts open and can scroll within
-the viewport below the sticky player. Closing it is always available. Transcript rows retain
+On phones and narrower workspaces the same context disclosure is after the reading list and
+starts closed. Native summary activation retains keyboard focus. The notes speaker-naming link
+opens it before focusing the catalog heading. On desktop the panel starts open and scrolls within
+the remaining viewport area above the actual fixed bottom dock, including its measured gap.
+Closing it is always available. Transcript rows retain
 their existing timestamp/edit tab stops and keyboard save/cancel behavior. Playback, drafts,
 revision reads, source citations and source locks keep their existing owners and APIs. The
 portable evidence capture scrolls the nested speaker catalog into view before taking its
 context frame; it does not duplicate the controls or alter the base workspace measurements.
 
-The recording identity is one compact line above the unchanged native sticky player; its
+The recording identity stays in normal document flow, separate from the fixed bottom dock; its
 long instruction moves into processing details. Existing fonts, color tokens and centered
 Settings/GitHub footer are preserved. Implementation lives in `history.css`, `history.js`
 and the transcript section of `shell.html`; no Notes styling or framework changes apply.
@@ -357,7 +366,7 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 ### Speaker Chips
 
 - **Shape:** One compact button per speaker (30px minimum height, large radius, strong hairline, surface fill, 14px semibold name) in a wrapping row; hover shifts to the accent border and soft fill.
-- **Placement:** The catalog lives in the contextual **Chi tiết · Người nói** disclosure: beside the list on desktop and before it on narrow screens, where the native disclosure starts closed. The Notes naming link opens that disclosure before focusing its heading.
+- **Placement:** The catalog lives in the contextual **Chi tiết · Người nói** disclosure: beside the list on desktop and after it on narrow screens, where the native disclosure starts closed. The Notes naming link opens that disclosure before focusing its heading.
 - **Marks:** A speaker still carrying the system default name ("Speaker N") shows an outlined "đặt tên" mark in accent. A name typed and left unsaved shows "bản nháp". Marks are words, not color alone.
 - **Rename:** A chip click swaps only that chip for an inline form on its own line (name field, "Lưu tên", "Hủy", "Khôi phục tên mặc định"; the label is 12px). Enter saves, Esc cancels, one rename is open at a time, and focus returns to the chip. "Thêm người nói" stays below the chips.
 - **Disabled / read-only:** A locked source disables chips with muted ink and a plain hairline, tied to the lock reason like "Sửa". In a past transcript chips are plain text.
@@ -398,7 +407,7 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 
 ### Notes Frame
 
-Saved notes sit in one full-width frame: a hairline box on the subtle surface with the small radius. One toolbar above it serves the saved revision and holds the version select, the **Xem | Viết | Markdown** group, explicit save/cancel, saved copy/export, formatted-copy and email-preview actions with the mode group on the compact provenance line immediately below the actions. Generation follows the saved document (see Notes Action). Switching edit modes does not move these controls. The group has three toggle buttons with `aria-pressed`; the pressed button takes the accent-soft fill and accent ink, the switch is instant, and keyboard focus is the usual two-pixel accent outline drawn inside the group. Xem renders the draft at the reading size with headings starting at h4, below the panel's h3; Viết is a direct rendered editor with one plaintext contenteditable run per supported paragraph, heading, list, table cell or safe link label, while Markdown remains the full-fidelity mono textarea fallback for structural or unsupported changes. Unsaved work is marked twice: a warning dot hangs off the **Viết** label while its accessible name says there are unsaved changes, and Xem opens with a thin warning-soft line, "Đang xem bản nháp chưa lưu", so a draft is never mistaken for the saved version. Two polite status lines sit directly under the toolbar (empty messages reserve no space), so each message appears beside the button that caused it: the first says whether the draft differs from the saved Markdown, the second reports the result of the last save, copy, or download. The conflict block follows them, above the frame, in both modes. When the saved Markdown holds a source link that opens no saved source, a bordered warning-soft note sits between the metadata line and the frame, saying in words how many such links there are and quoting the first in mono (12px). In Xem each of them is plain text in warning ink with a dashed underline, never an `<a>`, and carries the words “liên kết nguồn không hợp lệ” for assistive technology, so the mark is not colour alone; the Markdown itself is never changed. At 760px and below the toolbar stacks into full-width rows; at 520px and below long actions remain full-width while the compact copy/export icon actions share one row in DOM order.
+Saved notes sit in one full-width frame: a hairline box on the subtle surface with the small radius. One toolbar above it serves the saved revision and holds the version select plus the `notes-toolbar-actions` group: the **Xem | Viết | Markdown** mode toggle, explicit Save/Cancel, saved copy/export, formatted-copy and email-preview actions. The mode group is inside that action group, not on a separate provenance row. Generation follows the saved document (see Notes Action). Switching edit modes does not move these controls. The group has three toggle buttons with `aria-pressed`; the pressed button takes the accent-soft fill and accent ink, the switch is instant, and keyboard focus is the usual two-pixel accent outline drawn inside the group. Runtime modes are `view`/`rich`/`write`: Xem renders the draft at the reading size with headings starting at h4, below the panel's h3; Viết is a direct rich editor with one plaintext contenteditable run per supported paragraph, heading, list, table cell or safe link label, while Markdown remains the full-fidelity mono textarea fallback for structural or unsupported changes. For an unpinned revision, Save and Cancel are immediately visible in both editing modes, and Save is disabled while the draft is clean; pinned revisions remain read-only. The reading, rich-editor and Markdown surfaces use the current `1rem` font size and `1.7` line-height. Unsaved work is marked twice: a warning dot hangs off the **Viết** label while its accessible name says there are unsaved changes, and Xem opens with a thin warning-soft line, "Đang xem bản nháp chưa lưu", so a draft is never mistaken for the saved version. Two polite status lines sit directly under the toolbar (empty messages reserve no space), so each message appears beside the button that caused it: the first says whether the draft differs from the saved Markdown, the second reports the result of the last save, copy, or download. The conflict block follows them, above the frame, in both modes. When the saved Markdown holds a source link that opens no saved source, a bordered warning-soft note sits between the metadata line and the frame, saying in words how many such links there are and quoting the first in mono (12px). In Xem each of them is plain text in warning ink with a dashed underline, never an `<a>`, and carries the words “liên kết nguồn không hợp lệ” for assistive technology, so the mark is not colour alone; the Markdown itself is never changed. At 760px and below the toolbar stacks into full-width rows; at 520px and below long actions remain full-width while the compact copy/export icon actions share one row in DOM order.
 
 ### Notes Citation Chips
 
@@ -408,9 +417,9 @@ A chip belongs to a bullet only while the bullet's section heading and text equa
 
 ### Source Card
 
-Opening a chip, or a pasted link, shows **Nguồn đã lưu lúc tạo notes** in the Transcript tab as its own card between the sticky player and the transcript: hairline box on the surface fill with the medium radius, the serif title with **Đóng nguồn** beside it (the button drops under the title on a narrow screen), the standing line that this is the frozen snapshot, a three-cell mono block with the time, the speaker and the meeting date of the snapshot (**Chưa đặt ngày** when it had none; one column at 520px and below), the snapshot's text behind a one-pixel accent rule, and a polite status line. Whenever the card shows, whether from a chip, a pasted link or Back and Forward, focus moves to its title without scrolling. When the current transcript differs from the snapshot a bordered warning-soft note under the text says so in words (the segment text or speaker changed, the transcript is another run, or the meeting date was added, changed or cleared). **Tua bản ghi tới mốc này** seeks without playing.
+Opening a chip, or a pasted link, shows **Nguồn đã lưu lúc tạo notes** in the Transcript tab as its own normal-flow card before the transcript, separate from the fixed bottom dock: hairline box on the surface fill with the medium radius, the serif title with **Đóng nguồn** beside it (the button drops under the title on a narrow screen), the standing line that this is the frozen snapshot, a three-cell mono block with the time, the speaker and the meeting date of the snapshot (**Chưa đặt ngày** when it had none; one column at 520px and below), the snapshot's text behind a one-pixel accent rule, and a polite status line. Whenever the card shows, whether from a chip, a pasted link or Back and Forward, focus moves to its title without scrolling. When the current transcript differs from the snapshot a bordered warning-soft note under the text says so in words (the segment text or speaker changed, the transcript is another run, or the meeting date was added, changed or cleared). **Tua bản ghi tới mốc này** seeks without playing.
 
-The transcript row the source names carries a three-pixel accent bar, an accent border and the pill label **Nguồn của mục notes** (13px, accent on accent-soft, bordered), so the mark is text as well as colour and stays while playback moves on. If the segment ID is not in the transcript on screen, the row spanning its start time is marked. The row scrolls into view with the nearest scroll, below the player and clear of the card as far as that allows, and instantly when the reader asked for reduced motion.
+The transcript row the source names carries a three-pixel accent bar, an accent border and the pill label **Nguồn của mục notes** (13px, accent on accent-soft, bordered), so the mark is text as well as colour and stays while playback moves on. If the segment ID is not in the transcript on screen, the row spanning its start time is marked. Reveal uses the actual safe rectangle: the ceiling is page `scrollPaddingTop` plus the row's `scroll-margin-top`, and the floor is the viewport bottom reduced by the visible dock's 12px gap and, when fixed and visible, the phone footer's 8px gap. A row above the ceiling, below the floor, or taller than the safe area is moved with the corresponding `window.scrollBy` delta; an already-safe row is a no-op, and an oversized row aligns its start to the ceiling. Reduced motion uses instant scrolling. The card title focus does not scroll the page, while the row reveal remains clear of the actual dock/footer.
 
 ### Notes Empty State
 
@@ -432,7 +441,7 @@ Navigation is a quiet ledger rail: mono wordmark, uppercase technical section la
 
 ### Operational Status
 
-Provider connection appears as two equal-width sticky sidebar-footer buttons, OpenAI and Google, directly above the GitHub/version block. On phones they become logo buttons using the inline OpenAI and Google SVG marks, with no third-party asset loading. The buttons sit beside the toggles, show a status LED at the top right, and hide the name visually. Each button pairs a status dot with explicit status text and its own accessible name. The ChatGPT usage link in the Settings dialog is 14px.
+Provider connection appears as two equal-width sticky sidebar-footer buttons, OpenAI and Google, directly above the GitHub/version block. On phones they become logo buttons using the inline OpenAI and Google SVG marks, with no third-party asset loading. The phone footer places these provider buttons beside the Settings/GitHub icon pair and its Version line; the theme/language toggles stay in the masthead. Provider buttons show a status LED at the top right and keep their full names accessible while hiding the text visually. Each button pairs a status dot with explicit status text and its own accessible name. The ChatGPT usage link in the Settings dialog is 14px.
 
 The dialog title is the Vietnamese **Cài đặt** h2 above a fixed-height two-column body. The desktop navigation has five top-level sections on a subtle surface, with **AI Provider** sub-items; the scrolling content column shows one section at a time. The selected tab uses the soft accent fill, accent border and heavier weight. At 680px and below, the list becomes a row above the content. At 22.5rem and below, the **Theme** choices use two even rows with one choice per row. Arrow keys, Home and End move between sections on either axis.
 
@@ -462,3 +471,40 @@ The dialog adds no new colour or size tokens; every size is a `--text-*` token. 
 - **Don't** introduce gradients, glass effects, heavy shadows, pill-shaped primary controls, or decorative card grids.
 - **Don't** stack uppercase mono overlabels directly above headings; put essential state in operational metadata.
 - **Don't** load fonts, icons, CSS, scripts, telemetry, or visual assets from third-party origins at runtime.
+
+
+## Workspace composition correction (#295)
+
+The handoff v2 prototype defines the visual composition. The previous functional
+parity work did not establish acceptance of its layout. Use a compact 252px rail,
+a quiet breadcrumb/header, one restrained meeting title, grouped real status,
+stable tabs, and a document toolbar outside the Notes paper. Reading mode shows
+copy/export/history/edit actions; Save and Cancel belong to an active draft.
+Provenance and routine processing detail follow the document. Keep live/error
+feedback and recovery actions available when needed.
+
+Transcript uses a reading column with an adjacent segment/speaker context panel
+on wide screens and a disclosure on smaller screens. Its compact transport docks
+at the bottom, above the persistent phone footer. An accessible Details disclosure
+exposes the browser's native controls on the same audio element. Seek, playback,
+volume, follow scrolling, source pins and generation ownership remain real.
+
+Settings remains a native modal with its full provider-specific forms. Its rail,
+selected states and quiet grouped surfaces share the workspace grammar; it does
+not become the prototype's workspace route. Calendar retains month/year selection,
+event chips, selected-day details and the undated bucket. Import retains its
+existing popup, server policy, validation, options and cancel/retry states.
+
+Keep the owner's original centered Settings/GitHub icon pair with Version below.
+On phones, keep provider launchers and that footer reachable above a reserved
+content inset. Model readiness, provider connection, selected defaults and online
+reachability come from their existing independent contracts. Prototype counts,
+installed models and connected badges are illustrative, never production state.
+
+
+The composition's headline endpoints and compact breadcrumb size above follow
+`.meeting-intro h2`, `.calendar-head h2` and the phone `.workspace-breadcrumb`
+rules in `shell.css`/`history.css`. Small status pills use a rounded outline;
+primary actions keep the existing small control radius. The calendar picker uses
+the theme's `--shadow-color`, including in dark mode. Notes source markers and
+email-compatible exported styling retain their existing semantic contracts.

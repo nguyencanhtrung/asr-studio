@@ -3298,3 +3298,168 @@ binary compatibility. No live database, provider, model or deployment state is c
 **Follow-ups.** [Issue #266](https://github.com/nguyencanhtrung/asr-studio/issues/266).
 Tag: architecture, design, data-retention. Target: `docs/adr/0006-transcript-generations.md`,
 `docs/frontend-design.md`, `src/asr_studio/transcript_history.py` and transcript history tests.
+
+## Handoff workspace composition — #295
+
+**Problem and cause.** The previous preview retained a form-heavy composition.
+Notes reading competed with editing actions and repeated provenance; Transcript
+and Settings preserved controls without the handoff's hierarchy. Functional and
+width checks alone did not establish visual acceptance.
+
+**Change.** The workspace has a compact sidebar/header, real metadata/status and
+stable tabs. Notes has one toolbar outside the reading paper; active drafts own
+Save/Cancel, while copy/email/export/history remain available in reading mode.
+Routine provenance follows the document. Direct calendar month/year selection
+moves into a disclosure with the existing state and keyboard handlers.
+
+Transcript has a reading column and responsive segment/speaker context. The same
+media element drives a bottom transport and an accessible native-controls
+Details disclosure. Follow scrolling clears the dock. Asynchronous play results
+belong to their captured meeting/audio key; a user abort is not a media failure,
+and raising a muted volume unmutes it. Source pins, drafts, review, safe Undo and
+generation ownership retain their existing contracts.
+
+Settings stays a native modal with full provider-specific forms and independent
+section scrolling. Calendar keeps event chips, day details, history and undated
+meetings. Import keeps its actual limits, validation, model/language/auto-ASR
+options and cancel/retry. Keep the owner's original centered Settings/GitHub and
+build Version footer; phone provider launchers remain reachable above reserved
+content space. The player clears that footer.
+
+**Before and after evidence.** Existing browser checks cover reading/editing,
+conflicts, revision/source navigation, calendar keyboard access and playback
+follow/focus. Real synthetic recording checks exercise transport/native controls;
+removing play error guards makes stale-source and user-abort checks fail. CI
+collects Notes/Transcript plus calendar/import/Settings captures outside Git,
+with an actual source/asset manifest. Connected Settings fixtures are explicitly
+synthetic display evidence, not real provider authentication. No performance or
+live inference claim is made; current-candidate results belong in the issue/PR.
+
+**Trade-offs and rejected options.** Compact secondary actions keep accessible
+names. Keep native controls rather than replacing the media element and losing
+its download/mute options. Keep the modal and original footer even though the
+prototype illustrates another placement. Real model/account readiness and API
+state override prototype examples. The UI is isolated on existing main behavior;
+new Extension stage controls remain separate in #277. No backend, schema,
+credential, model default, Extension endpoint or deployment changes are included.
+
+**Follow-up and target.** [#295](https://github.com/nguyencanhtrung/asr-studio/issues/295)
+requires independent functional/visual acceptance, latest-main integration and
+exact-head CI before merge, followed by cleanup. Tag: design/accessibility.
+Targets: `DESIGN.md` and `docs/frontend-design.md`.
+
+
+### #295 parity hardening after full-suite validation
+
+The workspace keeps its bottom audio dock, separate Notes toolbar and 720–800px
+reading measure. Existing assertions now exercise those deliberate layouts while
+retaining revision reconciliation, source pins, actual media, draft recovery and
+native keyboard navigation. Editable Notes paper and language-choice controls use
+the contrast-safe control border; read-only paper retains the quiet hairline.
+Calendar controls and the phone breadcrumb use their semantic type floors. The
+icon-only native sidebar summary contains a visually hidden label instead of an
+anonymous text grid item or zero-size text.
+
+Transcript recovery notices are ordered by generation and edit kind without
+mutating draft buckets. A completed rerun keeps an already visible, focused search
+above the dock/footer; it does not bring back a search the reader deliberately
+scrolled away from. Native Tab order continues through the workspace breadcrumb
+and all audio/context controls. No custom Tab cycle is introduced. The same audio
+element, generation identity, saved sources and manual edits remain authoritative.
+These changes introduce no backend, authentication, storage or Extension contract.
+
+
+### #295 handoff visual-state remediation
+
+Provider detail cards keep a complete border and inset header instead of inheriting the old uncarded first-section reset. Notes mode styling follows the actual pressed mode across reading, rich editing and Markdown; the edit entry does not pretend to be selected while reading. Transcript review navigation uses compact localized labels with full accessible names; ordinary desktop controls share a row while conditional filter/source actions retain space.
+
+The normative frontend-design sections now describe the bottom audio dock, safe focus/follow area, source-card flow, mobile context after the reading list, accessible mini-calendar and original Settings/GitHub/version footer. Historical top-player height limits and duplicate follow-scroll guidance are removed rather than contradicted by an appended note. Actual current-candidate rendered/CI evidence belongs in the issue/PR; no performance or live-provider claim is added. Tag: design/accessibility. Target: docs/frontend-design.md.
+
+
+### #295 media error state
+
+The audio transport treats a media error as stopped even when the browser still reports `paused=false`. The play action follows the same condition, so it attempts playback rather than pausing an already failed stream. Failure copy describes playback failure without assuming that the saved recording is invalid. The selected source, native controls and download remain available; no recording, provider, backend or storage contract changes.
+
+
+### #295 playback icon attribute synchronization
+
+The icons inside the custom Play/Pause button are SVG elements, so assigning their `hidden` property did not update the rendered `hidden` attributes during real media playback. The renderer now toggles those attributes from the existing media element state; the transport's media, pressed-state, seek, rate, volume, source and overflow behavior remain unchanged. The existing real-media browser scenario covers the initial, playing and paused rendered icon states.
+
+**Tag / target:** accessibility. Targets: `src/asr_studio/web/history.js`, `tests/test_browser_transcript_layout.py`.
+
+
+### #295 guarded transcript reveal and phone reading rows
+
+**Problem.** A published transcript paired with a failed recording could measure the hidden player as a zero rectangle, then scroll review and citation targets above the viewport. At phone widths, the review control occupied the transcript's second grid row, leaving the reading text in a narrow column.
+
+**Design.** `transcriptFocusGeometry` now ignores disconnected elements and hidden ancestors, and only uses visible player/footer rectangles as lower occluders. Playback keeps the existing scroll-started/manual-scroll ownership and adds each row's `scroll-margin-top` to the shared ceiling. Rows taller than the safe area align their start so the review focus fallback and timestamp remain visible. At <=680px, timestamp, speaker/Edit and Checked share the top grid row; the review wrapper stays in the DOM while its status and reload controls use full-width rows, and text, editing content and provenance markers span the card's reading width; desktop composition is unchanged.
+
+**Evidence and trade-offs.** Focused Chromium guards cover a published transcript with a failed recording at desktop and mobile/footer sizes, including review next/previous, filter clear and a notes citation reveal; VI/EN phone cases cover the shipped phone and narrower widths for overflow and real child-control hit bounds. The review-state guard holds the actual review PATCH at 390px and 320px, checks pending and uncertain/reload status geometry, then releases the reload read. The old hidden-player calculation and two-column rule are each red under the corresponding guard. No performance, backend, storage or media-contract claim is made. Source: `tests/test_browser_transcript_layout.py`; normative notes behavior remains in `docs/frontend-design.md` §6.3.
+
+**Tag / target.** design, accessibility. Targets: `src/asr_studio/web/history.js`, `src/asr_studio/web/history.css`.
+
+
+### #295 desktop context clearance and canonical transport guidance
+
+**Problem.** The desktop context panel capped its height against the viewport alone while a fixed transport occupied the lower edge. A long speaker catalog could therefore scroll controls beneath the dock. Canonical Layout/Player/elevation text still described the earlier top native player and contradicted the bottom transport.
+
+**Change.** The view measures the visible dock after updating its controls, observes dock size changes and responds to viewport resize. A CSS variable gives the desktop nested scroller the remaining height above that dock and its gap. The same measurement supplies the page scroll inset so natural keyboard entry also clears expanded native controls. Expanded native Details uses the same real media element; the narrow-screen context stays in document flow. Layout, Player and Flat-by-Default guidance now describe this behavior and the deliberate restrained transport shadow.
+
+**Evidence and trade-offs.** `tests/test_browser_transcript_layout.py::test_desktop_context_keyboard_controls_clear_of_actual_audio_dock` uses a long real fixture transcript/catalog, a mid-page sticky position, native Tab navigation to add/merge controls, native Details and a resized viewport. It checks control hit bounds and focus clearance against the rendered dock; the companion natural-entry guard checks every Tab stop without placing the panel at its sticky edge. Candidate results and mutation evidence belong in the issue/PR and external artifacts, not a guessed benchmark here. The observer is view-only geometry; it adds no feature store, request, backend, media source, authentication, storage or Extension change. A fixed assumed compact height was rejected because native controls can expand.
+
+**Tag / target.** design, accessibility. Targets: `DESIGN.md`, `docs/frontend-design.md`. Scope and acceptance: [#295](https://github.com/nguyencanhtrung/asr-studio/issues/295), [PR #296](https://github.com/nguyencanhtrung/asr-studio/pull/296).
+
+### #295 canonical documentation correction
+
+The canonical transcript guidance still had a few stale descriptions: mobile context was above the reading list, recording identity was tied to a sticky top player, the source card was described between that player and the transcript, and the playback table named generic nearest scrolling. The docs now match the shipped bottom dock and normal-flow markup: context follows the narrow reading list, recording identity and source card remain separate normal-flow content, and focus/reveal follows the actual dock/footer safe rectangle with explicit delta, oversized-row, no-op, reduced-motion and app-scroll ownership semantics. This is a documentation-only correction; it changes no runtime, data, provider or media contract and adds no performance or test result.
+
+**Tag / target:** design/accessibility. Targets: `DESIGN.md`, `docs/frontend-design.md`.
+
+### #295 Home draft-preserving route and canonical Notes guidance
+
+**Problem.** The Workspace breadcrumb kept a native `/` navigation while the wordmark already used the in-memory Home route. With a dirty Notes or Transcript editor, that mismatch invoked the existing `beforeunload` safeguard and could abandon drafts when the user continued.
+
+**Change.** Both Home links now carry the same marker and share the existing `history/home-clicked` handler. Its modifier/button, origin/path/query/hash, target and download guards and heading focus remain unchanged; no new router or draft store was added. The canonical Notes passages now describe `view`/`rich`/`write`, the rich editor with full-fidelity Markdown fallback, immediately visible Save/Cancel in unpinned editing modes with clean Save disabled, and the toolbar action-group placement. Pinned read-only behavior, mode preference, drafts/conflicts/history/copy/export/citations, and the reload/close warning remain intact.
+
+**Evidence and limits.** The focused real-browser guards are `tests/test_browser_history.py::test_wordmark_home_preserves_unsaved_transcript_draft` and `::test_workspace_home_preserves_unsaved_notes_draft`: the old binding fails the two breadcrumb cases on `beforeunload`, while the shared handler passes all four wordmark/breadcrumb × Transcript/Notes cases. Logs are outside Git under `/tmp/asr-visual-correction/issue-295-r5-home-notes/writer/` (`red-breadcrumb-guard.*`, `green-home-four.*`). No performance, deployment, provider, backend or storage claim is made.
+
+**Tag / target.** architecture, design/accessibility. Targets: `src/asr_studio/web/history.js`, `src/asr_studio/web/shell.html`, `tests/test_browser_history.py`, `DESIGN.md`, `docs/frontend-design.md`.
+
+### #295 settled Automatic processing capture evidence
+
+**Problem and cause.** The Settings capture helper treated a visible panel, ready fonts
+and network idle as settled evidence. The existing disposable no-worker fixture could still
+show the real Automatic processing form's ASR owner as `Checking` with disabled workflow
+selectors; this was a capture-timing defect, not proof of a persistent product failure.
+
+**Change.** The helper now waits for `aria-busy="false"`, a non-loading ASR owner
+`data-state` with meaningful text, enabled workflow selectors and a clean disabled Save
+button before each processing screenshot. When a notes provider is configured, its owner
+summary must settle too. The fixture seeds the real workflow row to the same provider recipe
+returned by `MockProviderApi` and uses the existing disposable stub model files plus a
+synthetic CUDA `RuntimeProfile`/worker heartbeat. These are display fixtures only: they do
+not provide GPU weights, inference, live authentication or provider access. The workspace
+capture asserts that the processing profile outputs exist. The focused Settings browser
+guard reproduces the old network-idle/loading acceptance and verifies rejection until the
+real response reaches its explicit terminal unavailable-worker state.
+
+**Trade-offs and limits.** Waiting on semantic state adds a bounded read-settle wait but
+keeps transient evidence out of the handoff. No production UI, backend, provider, model
+default, storage or media contract changes.
+
+**Tag / target.** design, accessibility. Targets: `tests/visual/capture_settings.py`,
+`tests/visual/capture_workspace.py`, `tests/test_browser_settings.py`.
+
+### #295 deterministic Settings capture guard
+
+The regression guard holds the initial real `/api/processing-preferences` GET, which
+owns the form's loading state. It installs the entered/released server-side barrier
+after navigation reaches network idle and before Settings opens. The original section,
+panel, font-readiness and network-idle sequence then observes a genuinely pending form;
+the capture predicate must reject it. The test explicitly releases the read, verifies
+HTTP 200, and checks the ready clean form with its unavailable-worker warning and no
+form error. It also accepts the already-settled state. A `finally` release protects
+cleanup on failure. No DOM state, endpoint, production behavior or capture predicate
+is changed, and no arbitrary sleep coordinates the response.
+
+**Tag / target:** design, accessibility. Target: `tests/test_browser_settings.py`.
