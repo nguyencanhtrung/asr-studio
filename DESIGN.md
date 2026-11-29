@@ -339,16 +339,17 @@ mutation controls or draft state are introduced. Technical segment facts retain 
 closed disclosure. A generation change resets presentation selection; filtering selects a
 remaining visible row or shows the existing no-results message.
 
-On phones and narrower workspaces the same context disclosure starts closed above the list.
-Native summary activation retains keyboard focus. The notes speaker-naming link opens it
-before focusing the catalog heading. On desktop the panel starts open and can scroll within
-the viewport below the sticky player. Closing it is always available. Transcript rows retain
+On phones and narrower workspaces the same context disclosure is after the reading list and
+starts closed. Native summary activation retains keyboard focus. The notes speaker-naming link
+opens it before focusing the catalog heading. On desktop the panel starts open and scrolls within
+the remaining viewport area above the actual fixed bottom dock, including its measured gap.
+Closing it is always available. Transcript rows retain
 their existing timestamp/edit tab stops and keyboard save/cancel behavior. Playback, drafts,
 revision reads, source citations and source locks keep their existing owners and APIs. The
 portable evidence capture scrolls the nested speaker catalog into view before taking its
 context frame; it does not duplicate the controls or alter the base workspace measurements.
 
-The recording identity is one compact line above the unchanged native sticky player; its
+The recording identity stays in normal document flow, separate from the fixed bottom dock; its
 long instruction moves into processing details. Existing fonts, color tokens and centered
 Settings/GitHub footer are preserved. Implementation lives in `history.css`, `history.js`
 and the transcript section of `shell.html`; no Notes styling or framework changes apply.
@@ -365,7 +366,7 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 ### Speaker Chips
 
 - **Shape:** One compact button per speaker (30px minimum height, large radius, strong hairline, surface fill, 14px semibold name) in a wrapping row; hover shifts to the accent border and soft fill.
-- **Placement:** The catalog lives in the contextual **Chi tiết · Người nói** disclosure: beside the list on desktop and before it on narrow screens, where the native disclosure starts closed. The Notes naming link opens that disclosure before focusing its heading.
+- **Placement:** The catalog lives in the contextual **Chi tiết · Người nói** disclosure: beside the list on desktop and after it on narrow screens, where the native disclosure starts closed. The Notes naming link opens that disclosure before focusing its heading.
 - **Marks:** A speaker still carrying the system default name ("Speaker N") shows an outlined "đặt tên" mark in accent. A name typed and left unsaved shows "bản nháp". Marks are words, not color alone.
 - **Rename:** A chip click swaps only that chip for an inline form on its own line (name field, "Lưu tên", "Hủy", "Khôi phục tên mặc định"; the label is 12px). Enter saves, Esc cancels, one rename is open at a time, and focus returns to the chip. "Thêm người nói" stays below the chips.
 - **Disabled / read-only:** A locked source disables chips with muted ink and a plain hairline, tied to the lock reason like "Sửa". In a past transcript chips are plain text.
@@ -416,9 +417,9 @@ A chip belongs to a bullet only while the bullet's section heading and text equa
 
 ### Source Card
 
-Opening a chip, or a pasted link, shows **Nguồn đã lưu lúc tạo notes** in the Transcript tab as its own card between the sticky player and the transcript: hairline box on the surface fill with the medium radius, the serif title with **Đóng nguồn** beside it (the button drops under the title on a narrow screen), the standing line that this is the frozen snapshot, a three-cell mono block with the time, the speaker and the meeting date of the snapshot (**Chưa đặt ngày** when it had none; one column at 520px and below), the snapshot's text behind a one-pixel accent rule, and a polite status line. Whenever the card shows, whether from a chip, a pasted link or Back and Forward, focus moves to its title without scrolling. When the current transcript differs from the snapshot a bordered warning-soft note under the text says so in words (the segment text or speaker changed, the transcript is another run, or the meeting date was added, changed or cleared). **Tua bản ghi tới mốc này** seeks without playing.
+Opening a chip, or a pasted link, shows **Nguồn đã lưu lúc tạo notes** in the Transcript tab as its own normal-flow card before the transcript, separate from the fixed bottom dock: hairline box on the surface fill with the medium radius, the serif title with **Đóng nguồn** beside it (the button drops under the title on a narrow screen), the standing line that this is the frozen snapshot, a three-cell mono block with the time, the speaker and the meeting date of the snapshot (**Chưa đặt ngày** when it had none; one column at 520px and below), the snapshot's text behind a one-pixel accent rule, and a polite status line. Whenever the card shows, whether from a chip, a pasted link or Back and Forward, focus moves to its title without scrolling. When the current transcript differs from the snapshot a bordered warning-soft note under the text says so in words (the segment text or speaker changed, the transcript is another run, or the meeting date was added, changed or cleared). **Tua bản ghi tới mốc này** seeks without playing.
 
-The transcript row the source names carries a three-pixel accent bar, an accent border and the pill label **Nguồn của mục notes** (13px, accent on accent-soft, bordered), so the mark is text as well as colour and stays while playback moves on. If the segment ID is not in the transcript on screen, the row spanning its start time is marked. The row scrolls into view with the nearest scroll, below the player and clear of the card as far as that allows, and instantly when the reader asked for reduced motion.
+The transcript row the source names carries a three-pixel accent bar, an accent border and the pill label **Nguồn của mục notes** (13px, accent on accent-soft, bordered), so the mark is text as well as colour and stays while playback moves on. If the segment ID is not in the transcript on screen, the row spanning its start time is marked. Reveal uses the actual safe rectangle: the ceiling is page `scrollPaddingTop` plus the row's `scroll-margin-top`, and the floor is the viewport bottom reduced by the visible dock's 12px gap and, when fixed and visible, the phone footer's 8px gap. A row above the ceiling, below the floor, or taller than the safe area is moved with the corresponding `window.scrollBy` delta; an already-safe row is a no-op, and an oversized row aligns its start to the ceiling. Reduced motion uses instant scrolling. The card title focus does not scroll the page, while the row reveal remains clear of the actual dock/footer.
 
 ### Notes Empty State
 
