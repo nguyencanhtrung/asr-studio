@@ -107,6 +107,7 @@ def main() -> None:
         timeout=180,
     )
     assert len(list((out / "settings").glob("*.png"))) == 32
+    assert len(list((out / "settings").glob("processing-*.png"))) == 4
     files = sorted(out.rglob("*.png"))
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=checkout))
@@ -118,8 +119,9 @@ def main() -> None:
         "source_commit": head,
         "dirty": dirty,
         "scope": (
-            "Disposable synthetic fixtures. Settings uses display stubs; "
-            "no live auth/inference proof."
+            "Disposable synthetic fixtures. Settings uses connected provider display routes, "
+            "a real workflow row aligned to that recipe, and stub model files plus a synthetic "
+            "CUDA RuntimeProfile/worker heartbeat; no live auth, GPU weights or inference proof."
         ),
         "files": [
             {

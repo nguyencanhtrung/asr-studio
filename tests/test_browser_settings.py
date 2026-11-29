@@ -7,9 +7,10 @@ import re
 
 import pytest
 from notes_helpers import seed_completed_transcript
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
-from test_browser_connections import browser_runtime as browser_runtime  # noqa: F401
-from test_browser_connections import signed_in_page
+from test_browser_connections import MockProviderApi, signed_in_page  # noqa: F401
+from test_browser_connections import browser_runtime as browser_runtime
 from test_browser_history import _prepare_browser_asr_model, _prepare_browser_qwen_model
 from test_browser_history import live as live
 from test_browser_history import signed_in as signed_in
@@ -21,6 +22,7 @@ from test_browser_notes_provider import (
     mock_providers,
     save_preference,
 )
+from visual.capture_settings import wait_for_processing_capture_ready
 
 from asr_studio import __version__
 from asr_studio.runtime import RuntimeProfile, write_runtime_profile
@@ -1069,6 +1071,57 @@ def test_automatic_processing_provider_status_is_not_repeated(live, signed_in):
     expect(page.locator("#automatic-preferences-provider-help")).to_have_text(sentence)
     expect(page.locator("#automatic-preferences-notice")).to_have_text("")
     assert page.locator("#automatic-preferences-form").inner_text().count(sentence) == 1
+
+
+def test_visual_capture_rejects_the_existing_loading_processing_fixture(browser_runtime):
+    """Network idle and visible chrome are insufficient while the owner read is pending."""
+    live, browser = browser_runtime
+    api = MockProviderApi()
+    api.status = "connected"
+    api.antigravity_status = "connected"
+    api.preferences = {
+        "provider": "chatgpt",
+        "models": {"chatgpt": "gpt-6.1-sol"},
+        "reasoning_effort": "high",
+    }
+    context, page, _ = signed_in_page(
+        browser, live, api=api, color_scheme="light", viewport={"width": 1440, "height": 900}
+    )
+    try:
+        page.evaluate('(lang) => localStorage.setItem("asr-studio:lang",lang)', "vi")
+        page.reload()
+        page.locator("#settings-open").click()
+        for section in ("ai", "openai", "antigravity", "processing"):
+            if section in ("openai", "antigravity", "processing"):
+                page.locator("#settings-tab-ai").click()
+                page.locator(f"#provider-overview-list button[data-settings-tab={section}]").click()
+            else:
+                page.locator(f"#settings-tab-{section}").click()
+            panel = "ai" if section in ("ai", "openai", "antigravity") else section
+            expect(page.locator(f"#settings-panel-{panel}")).to_be_visible()
+            page.evaluate("document.fonts.ready")
+            page.wait_for_load_state("networkidle", timeout=10_000)
+            if section != "processing":
+                continue
+            form = page.locator("#automatic-preferences-form")
+            # These are exactly the old capture prerequisites: the panel is visible,
+            # fonts are ready and network idle has been observed, but the real ASR
+            # owner read has not yet rendered its terminal state.
+            expect(form).to_have_attribute("aria-busy", "true")
+            expect(page.locator("#automatic-preferences-asr-owner")).to_have_attribute(
+                "data-state", "loading"
+            )
+            expect(form.get_by_role("combobox")).to_have_count(3)
+            for control in form.get_by_role("combobox").all():
+                expect(control).to_be_disabled()
+            with pytest.raises(PlaywrightTimeoutError):
+                wait_for_processing_capture_ready(page, timeout=1)
+            # Once the real response is allowed to finish, the semantic predicate
+            # accepts the explicit unavailable-worker terminal message.
+            wait_for_processing_capture_ready(page)
+            break
+    finally:
+        context.close()
 
 
 def test_provider_overview_secondary_lines_share_one_line_height(live, signed_in):

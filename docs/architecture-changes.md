@@ -3361,3 +3361,28 @@ The canonical transcript guidance still had a few stale descriptions: mobile con
 **Evidence and limits.** The focused real-browser guards are `tests/test_browser_history.py::test_wordmark_home_preserves_unsaved_transcript_draft` and `::test_workspace_home_preserves_unsaved_notes_draft`: the old binding fails the two breadcrumb cases on `beforeunload`, while the shared handler passes all four wordmark/breadcrumb × Transcript/Notes cases. Logs are outside Git under `/tmp/asr-visual-correction/issue-295-r5-home-notes/writer/` (`red-breadcrumb-guard.*`, `green-home-four.*`). No performance, deployment, provider, backend or storage claim is made.
 
 **Tag / target.** architecture, design/accessibility. Targets: `src/asr_studio/web/history.js`, `src/asr_studio/web/shell.html`, `tests/test_browser_history.py`, `DESIGN.md`, `docs/frontend-design.md`.
+
+### #295 settled Automatic processing capture evidence
+
+**Problem and cause.** The Settings capture helper treated a visible panel, ready fonts
+and network idle as settled evidence. The existing disposable no-worker fixture could still
+show the real Automatic processing form's ASR owner as `Checking` with disabled workflow
+selectors; this was a capture-timing defect, not proof of a persistent product failure.
+
+**Change.** The helper now waits for `aria-busy="false"`, a non-loading ASR owner
+`data-state` with meaningful text, enabled workflow selectors and a clean disabled Save
+button before each processing screenshot. When a notes provider is configured, its owner
+summary must settle too. The fixture seeds the real workflow row to the same provider recipe
+returned by `MockProviderApi` and uses the existing disposable stub model files plus a
+synthetic CUDA `RuntimeProfile`/worker heartbeat. These are display fixtures only: they do
+not provide GPU weights, inference, live authentication or provider access. The workspace
+capture asserts that the processing profile outputs exist. The focused Settings browser
+guard reproduces the old network-idle/loading acceptance and verifies rejection until the
+real response reaches its explicit terminal unavailable-worker state.
+
+**Trade-offs and limits.** Waiting on semantic state adds a bounded read-settle wait but
+keeps transient evidence out of the handoff. No production UI, backend, provider, model
+default, storage or media contract changes.
+
+**Tag / target.** design, accessibility. Targets: `tests/visual/capture_settings.py`,
+`tests/visual/capture_workspace.py`, `tests/test_browser_settings.py`.
