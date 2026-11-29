@@ -252,14 +252,22 @@ def test_transcript_layout_and_real_audio_transport(
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
 
     audio = page.locator("#meeting-audio")
+    play_icon = page.locator(".audio-play-icon")
+    pause_icon = page.locator(".audio-pause-icon")
+    expect(play_icon).to_be_visible()
+    expect(pause_icon).to_be_hidden()
     duration = audio.evaluate("element => element.duration")
     assert duration > 0, duration
 
     page.locator("#audio-play-toggle").click()
     page.wait_for_function("() => !document.querySelector('#meeting-audio').paused")
+    expect(play_icon).to_be_hidden()
+    expect(pause_icon).to_be_visible()
     expect(page.locator("#audio-play-toggle")).to_have_attribute("aria-pressed", "true")
     page.locator("#audio-play-toggle").click()
     page.wait_for_function("() => document.querySelector('#meeting-audio').paused")
+    expect(play_icon).to_be_visible()
+    expect(pause_icon).to_be_hidden()
     expect(page.locator("#audio-play-toggle")).to_have_attribute("aria-pressed", "false")
 
     page.locator("#audio-seek").evaluate(

@@ -398,8 +398,8 @@ function renderAudioTransport() {
     const label = playing ? t("Tạm dừng bản ghi") : t("Phát bản ghi");
     playToggle.setAttribute("aria-label", label);
   }
-  if (playIcon) playIcon.hidden = playing;
-  if (pauseIcon) pauseIcon.hidden = !playing;
+  if (playIcon) playIcon.toggleAttribute("hidden", playing);
+  if (pauseIcon) pauseIcon.toggleAttribute("hidden", !playing);
   const rate = $("#audio-rate");
   if (rate) {
     const value = String(audio.playbackRate || 1);

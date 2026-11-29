@@ -3318,6 +3318,13 @@ The normative frontend-design sections now describe the bottom audio dock, safe 
 The audio transport treats a media error as stopped even when the browser still reports `paused=false`. The play action follows the same condition, so it attempts playback rather than pausing an already failed stream. Failure copy describes playback failure without assuming that the saved recording is invalid. The selected source, native controls and download remain available; no recording, provider, backend or storage contract changes.
 
 
+### #295 playback icon attribute synchronization
+
+The icons inside the custom Play/Pause button are SVG elements, so assigning their `hidden` property did not update the rendered `hidden` attributes during real media playback. The renderer now toggles those attributes from the existing media element state; the transport's media, pressed-state, seek, rate, volume, source and overflow behavior remain unchanged. The existing real-media browser scenario covers the initial, playing and paused rendered icon states.
+
+**Tag / target:** accessibility. Targets: `src/asr_studio/web/history.js`, `tests/test_browser_transcript_layout.py`.
+
+
 ### #295 guarded transcript reveal and phone reading rows
 
 **Problem.** A published transcript paired with a failed recording could measure the hidden player as a zero rectangle, then scroll review and citation targets above the viewport. At phone widths, the review control occupied the transcript's second grid row, leaving the reading text in a narrow column.
