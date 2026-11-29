@@ -2,10 +2,16 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from asr_studio import notes_runner
+from asr_studio.chatgpt import ChatGPTError
+from asr_studio.config import Settings
 from asr_studio.extension_auth import ExtensionSessionIdentity
 from asr_studio.extension_ingest import (
     ExtensionIngestError,
@@ -13,8 +19,10 @@ from asr_studio.extension_ingest import (
     publish_ready_derivative,
 )
 from asr_studio.processing import (
+    AutomaticProcessingScheduler,
     ProcessingError,
     _connect,
+    admit_automatic_notes,
     admit_automatic_transcription,
     apply_current_settings,
     processing_stage_policy,
@@ -22,6 +30,7 @@ from asr_studio.processing import (
     processing_state,
     reconcile_stage_policy_gate,
     retry_notes,
+    save_processing_preferences,
     set_processing_stage_gate,
     use_current_source,
 )
@@ -29,6 +38,8 @@ from asr_studio.storage import database_path, initialize
 from asr_studio.tasks import (
     accept_transcription_task,
     claim_next_task,
+    fail_task,
+    finish_canceled_task,
     finish_interrupted_task,
     publish_complete_generation,
     recover_abandoned_tasks,
@@ -244,6 +255,126 @@ def _add_notes_source_marker(data_dir, meeting_id):
         )
         connection.commit()
     return source_snapshot_id
+
+
+def _ready_capable_notes_workflow(tmp_path):
+    """Create a format-1 workflow with one real frozen Notes source."""
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=True
+    )
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    transcription = next(step for step in state["steps"] if step["kind"] == "transcription")
+    transcription_attempt = next(
+        attempt for attempt in state["attempts"] if attempt["step_id"] == transcription["id"]
+    )
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        admitted = admit_automatic_transcription(
+            connection,
+            workflow_id=state["id"],
+            epoch=state["epoch"],
+            request_id=transcription_attempt["request_id"],
+            request_hash="t" * 64,
+            model_path=Path("/models/whisper-small"),
+            asr_model="whisper-small",
+            language_hint="vi",
+            device="cpu",
+            compute_type="int8",
+            diarization_model_path=Path("/missing/community-1"),
+            duration_seconds=12.0,
+        )
+    assert admitted is not None
+    claimed = claim_next_task(data_dir, owner_id="stage-notes-transcription", role="transcription")
+    assert claimed is not None and claimed["id"] == admitted["task_id"]
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute("UPDATE tasks SET stage = 'publishing' WHERE id = ?", (claimed["id"],))
+    assert publish_complete_generation(
+        data_dir,
+        claimed["id"],
+        owner_id="stage-notes-transcription",
+        segments=[{"id": "a" * 32, "start_seconds": 0, "end_seconds": 1, "text": "Notes source."}],
+        alignment_policy=None,
+        diarization_model_name=None,
+        language_probability=None,
+        elapsed_seconds=0.1,
+    )
+
+    preferences = save_processing_preferences(
+        data_dir,
+        asr_choice="auto",
+        asr_language="vi",
+        notes_provider="chatgpt",
+        notes_model="stub-model",
+        notes_reasoning_effort="high",
+        notes_output_language="en",
+    )
+    adopted = apply_current_settings(
+        data_dir,
+        meeting_id,
+        expected_epoch=1,
+        expected_preferences_version=preferences["version"],
+        confirmed_pin={
+            "provider": "chatgpt",
+            "connection_version": 7,
+            "model": "stub-model",
+            "reasoning_effort": "high",
+        },
+    )
+    notes = next(step for step in adopted["steps"] if step["kind"] == "notes")
+    assert notes["source_snapshot_id"]
+    assert notes["waiting_reason"] is None
+    return data_dir, meeting_id, adopted
+
+
+def _admit_capable_notes(data_dir, meeting_id):
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    notes = next(step for step in state["steps"] if step["kind"] == "notes")
+    attempt = next(item for item in state["attempts"] if item["step_id"] == notes["id"])
+    pin = {
+        "provider": "chatgpt",
+        "connection_version": 7,
+        "model": "stub-model",
+        "reasoning_effort": "high",
+    }
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        return admit_automatic_notes(
+            connection,
+            workflow_id=state["id"],
+            epoch=state["epoch"],
+            request_id=attempt["request_id"],
+            request_hash="n" * 64,
+            pin=pin,
+        )
+
+
+def _notes_scheduler(data_dir, tmp_path, monkeypatch):
+    class AdmissionProvider:
+        def __init__(self):
+            self.store = SimpleNamespace(operation=lambda: nullcontext())
+
+        def assert_notes_acceptable(self):
+            return None
+
+        def notes_task_pin(self):
+            return {
+                "provider": "chatgpt",
+                "connection_version": 7,
+                "model": "stub-model",
+                "reasoning_effort": "high",
+            }
+
+    monkeypatch.setattr("asr_studio.processing.notes_service.is_ready", lambda _path: True)
+    provider = AdmissionProvider()
+    return AutomaticProcessingScheduler(
+        Settings(data_dir=data_dir, auth_dir=tmp_path / "auth"),
+        provider,
+        provider,
+        clock=lambda: 0.0,
+        sleep=lambda _seconds: None,
+    )
 
 
 def _assert_gate_rejected_actions(data_dir, meeting_id, state, source_snapshot_id, expected_reason):
@@ -1373,3 +1504,205 @@ def test_gate_reconcile_drains_accepted_or_running_capable_task(tmp_path, claim_
             assert connection.execute(
                 "SELECT active_task_id FROM processing_slot WHERE slot_id = 1"
             ).fetchone() == (None,)
+
+
+def test_started_notes_cutover_holds_for_explicit_retry_after_worker_settles(tmp_path, monkeypatch):
+    data_dir, meeting_id, before = _ready_capable_notes_workflow(tmp_path)
+    admitted = _admit_capable_notes(data_dir, meeting_id)
+    assert admitted is not None
+    task = claim_next_task(data_dir, owner_id="stage-notes-owner", role="notes")
+    assert task is not None and task["id"] == admitted["task_id"]
+
+    requests: list[dict[str, object]] = []
+    request_started = threading.Event()
+    release_request = threading.Event()
+
+    class RequestCountingProvider:
+        def __init__(self, _directory, *, callback_url):
+            assert callback_url == ""
+
+        def generate_notes_document(self, **kwargs):
+            requests.append(kwargs)
+            request_started.set()
+            assert release_request.wait(5)
+            raise ChatGPTError(503, "provider_unavailable", "Synthetic provider failure.")
+
+    monkeypatch.setenv("ASR_PROVIDER_DIR", str(tmp_path / "provider"))
+    monkeypatch.setattr(notes_runner, "ChatGPTProvider", RequestCountingProvider)
+    result: dict[str, int] = {}
+
+    def run_provider_request():
+        result["code"] = notes_runner.run_notes_task(data_dir, task["id"], "stage-notes-owner")
+
+    provider_thread = threading.Thread(target=run_provider_request)
+    provider_thread.start()
+    assert request_started.wait(5), "the provider request did not start"
+
+    set_processing_stage_gate(data_dir, admission="disabled", reason="notes-cutover")
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    fenced = processing_state(data_dir, meeting_id)
+    assert fenced is not None
+    fenced_notes = next(step for step in fenced["steps"] if step["kind"] == "notes")
+    assert fenced_notes["state"] == "needs_attention"
+    assert fenced_notes["waiting_reason"] == "stage_policy_admission_disabled"
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert (
+            connection.execute(
+                "SELECT started_at, status FROM tasks WHERE id = ?", (task["id"],)
+            ).fetchone()[0]
+            is not None
+        )
+        assert connection.execute(
+            "SELECT status FROM tasks WHERE id = ?", (task["id"],)
+        ).fetchone() == ("stopping",)
+
+    release_request.set()
+    provider_thread.join(timeout=5)
+    assert not provider_thread.is_alive()
+    assert result["code"] == 1
+    assert finish_canceled_task(
+        data_dir, task["id"], owner_id="stage-notes-owner", elapsed_seconds=0.1
+    )
+    assert processing_stage_policy_status(data_dir)["drained"] is True
+
+    set_processing_stage_gate(data_dir, admission="enabled")
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    held = processing_state(data_dir, meeting_id)
+    assert held is not None
+    held_notes = next(step for step in held["steps"] if step["kind"] == "notes")
+    assert held["state"] == "needs_attention"
+    assert held_notes["state"] == "needs_attention"
+    assert held_notes["waiting_reason"] == "canceled_by_operator"
+    assert (
+        held_notes["source_snapshot_id"]
+        == next(step for step in before["steps"] if step["kind"] == "notes")["source_snapshot_id"]
+    )
+    assert len(held["attempts"]) == len(before["attempts"])
+    assert held["actions"]["retry_notes"] is True
+
+    scheduler = _notes_scheduler(data_dir, tmp_path, monkeypatch)
+    assert scheduler.reconcile_once() == 0
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tasks WHERE processing_workflow_id = ? AND kind = 'notes'",
+            (held["id"],),
+        ).fetchone() == (1,)
+
+    source_snapshot_id = held_notes["source_snapshot_id"]
+    with pytest.raises(ProcessingError) as source_error:
+        retry_notes(
+            data_dir,
+            meeting_id,
+            request_id="notes-retry-wrong-source",
+            expected_epoch=held["epoch"],
+            source_snapshot_id="x" * 32,
+            confirmed_recipe_version=held_notes["recipe_version"],
+        )
+    assert source_error.value.code == "source_confirmation_required"
+    retried = retry_notes(
+        data_dir,
+        meeting_id,
+        request_id="notes-retry-after-cutover",
+        expected_epoch=held["epoch"],
+        source_snapshot_id=source_snapshot_id,
+        confirmed_recipe_version=held_notes["recipe_version"],
+    )
+    assert retried["epoch"] == held["epoch"] + 1
+    assert len(retried["attempts"]) == len(held["attempts"]) + 1
+    assert scheduler.reconcile_once() == 1
+    retry_task = claim_next_task(data_dir, owner_id="stage-notes-retry-owner", role="notes")
+    assert retry_task is not None
+    assert retry_task["id"] != task["id"]
+
+    # A second provider request exists only after the explicit retry admitted a new task.
+    assert notes_runner.run_notes_task(data_dir, retry_task["id"], "stage-notes-retry-owner") == 1
+    assert len(requests) == 2
+    assert fail_task(
+        data_dir,
+        retry_task["id"],
+        owner_id="stage-notes-retry-owner",
+        error_code="provider_unavailable",
+        message="Synthetic provider failure.",
+        elapsed_seconds=0.1,
+    )
+
+
+@pytest.mark.parametrize("settlement", ["failed", "interrupted"])
+def test_started_notes_terminal_attempts_remain_held_after_gate_reopens(tmp_path, settlement):
+    data_dir, meeting_id, before = _ready_capable_notes_workflow(tmp_path)
+    admitted = _admit_capable_notes(data_dir, meeting_id)
+    assert admitted is not None
+    task = claim_next_task(data_dir, owner_id="stage-notes-terminal-owner", role="notes")
+    assert task is not None and task["id"] == admitted["task_id"]
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute(
+            "UPDATE processing_cutover_gate SET admission = 'disabled', reason = 'notes-cutover' "
+            "WHERE id = 1"
+        )
+        connection.commit()
+
+    if settlement == "failed":
+        assert fail_task(
+            data_dir,
+            task["id"],
+            owner_id="stage-notes-terminal-owner",
+            error_code="provider_unavailable",
+            message="Synthetic provider failure.",
+            elapsed_seconds=0.1,
+        )
+    else:
+        assert recover_abandoned_tasks(data_dir, role="notes") == [task["id"]]
+
+    fenced = processing_state(data_dir, meeting_id)
+    assert fenced is not None
+    assert next(step for step in fenced["steps"] if step["kind"] == "notes")["waiting_reason"] == (
+        "stage_policy_admission_disabled"
+    )
+    set_processing_stage_gate(data_dir, admission="enabled")
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    held = processing_state(data_dir, meeting_id)
+    assert held is not None
+    notes = next(step for step in held["steps"] if step["kind"] == "notes")
+    assert held["state"] == "needs_attention"
+    assert notes["state"] == "needs_attention"
+    assert notes["waiting_reason"] == "canceled_by_operator"
+    assert (
+        notes["source_snapshot_id"]
+        == next(step for step in before["steps"] if step["kind"] == "notes")["source_snapshot_id"]
+    )
+    assert len(held["attempts"]) == len(before["attempts"])
+
+
+@pytest.mark.parametrize("admit_before_cutover", [False, True])
+def test_never_started_notes_reopen_after_cutover(tmp_path, monkeypatch, admit_before_cutover):
+    data_dir, meeting_id, _before = _ready_capable_notes_workflow(tmp_path)
+    if admit_before_cutover:
+        admitted = _admit_capable_notes(data_dir, meeting_id)
+        assert admitted is not None
+    set_processing_stage_gate(data_dir, admission="disabled", reason="notes-cutover")
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    set_processing_stage_gate(data_dir, admission="enabled")
+    reopened = processing_state(data_dir, meeting_id)
+    assert reopened is not None
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    reopened = processing_state(data_dir, meeting_id)
+    assert reopened is not None
+    notes = next(step for step in reopened["steps"] if step["kind"] == "notes")
+    assert reopened["state"] == "waiting"
+    assert notes["state"] == "waiting"
+    assert notes["waiting_reason"] is None
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        task_rows = connection.execute(
+            "SELECT status, started_at FROM tasks "
+            "WHERE processing_workflow_id = ? AND kind = 'notes'",
+            (reopened["id"],),
+        ).fetchall()
+    assert all(started_at is None for _status, started_at in task_rows)
+
+    scheduler = _notes_scheduler(data_dir, tmp_path, monkeypatch)
+    assert scheduler.reconcile_once() == 1
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tasks WHERE processing_workflow_id = ? AND kind = 'notes'",
+            (reopened["id"],),
+        ).fetchone() == (2 if admit_before_cutover else 1,)
