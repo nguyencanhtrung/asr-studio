@@ -58,8 +58,10 @@ def _hold_startup_probe(context, worker, control, requests, *, expected_admissio
                         if (!new URL(this.url).pathname.endsWith('/capabilities')) return result;
                         return result.then(text => {
                             const body = JSON.parse(text);
-                            if (expectedAdmission === null ||
-                                body?.features?.stage_policy?.admission?.state === expectedAdmission) {
+                            if (
+                                expectedAdmission === null ||
+                                body?.features?.stage_policy?.admission?.state === expectedAdmission
+                            ) {
                                 observed.bodyRead = true;
                             }
                             return text;
