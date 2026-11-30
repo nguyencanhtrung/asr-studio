@@ -2011,20 +2011,31 @@ def automatic_task_terminal_tx(
         "SELECT * FROM processing_workflows WHERE id = ?",
         (task["processing_workflow_id"],),
     ).fetchone()
+    connection.execute(
+        "UPDATE processing_attempts SET state = ?, error_code = ?, error_message = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (attempt_state, error_code, message, task["processing_attempt_id"]),
+    )
+    # Settle the attempt without undoing an explicit meeting cancellation.
+    if workflow is not None and workflow["state"] in {"canceled", "deleted"}:
+        return
     policy = _workflow_stage_policy(workflow) if workflow is not None else None
     stage_fence_reason = (
         _workflow_policy_attention_reason(workflow) or "unknown_stage_policy"
         if policy is None
         else _stage_policy_admission_reason(connection, workflow)
     )
+    # The gate may reopen before its stopping worker settles. The task's
+    # persisted cause still identifies cutover; it is not a meeting cancel.
+    if (
+        stage_fence_reason is None
+        and task["status"] == "stopping"
+        and task["error_code"] == "stage_policy_admission_disabled"
+    ):
+        stage_fence_reason = "stage_policy_admission_disabled"
     source_confirmation = (
         workflow is not None
         and workflow["state"] == "needs_attention"
         and error_code == "source_confirmation_required"
-    )
-    connection.execute(
-        "UPDATE processing_attempts SET state = ?, error_code = ?, error_message = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        (attempt_state, error_code, message, task["processing_attempt_id"]),
     )
     if stage_fence_reason is not None:
         _mark_stage_policy_attention(connection, task["processing_workflow_id"], stage_fence_reason)

@@ -26,6 +26,7 @@ from asr_studio.processing import (
     admit_automatic_notes,
     admit_automatic_transcription,
     apply_current_settings,
+    cancel_workflow,
     processing_stage_policy,
     processing_stage_policy_status,
     processing_state,
@@ -1588,7 +1589,10 @@ def test_gate_reconcile_drains_accepted_or_running_capable_task(tmp_path, claim_
             ).fetchone() == (None,)
 
 
-def test_started_notes_cutover_holds_for_explicit_retry_after_worker_settles(tmp_path, monkeypatch):
+@pytest.mark.parametrize("reopen_before_settlement", [False, True])
+def test_started_notes_cutover_holds_for_explicit_retry_after_worker_settles(
+    tmp_path, monkeypatch, reopen_before_settlement
+):
     data_dir, meeting_id, before = _ready_capable_notes_workflow(tmp_path)
     admitted = _admit_capable_notes(data_dir, meeting_id)
     assert admitted is not None
@@ -1639,6 +1643,10 @@ def test_started_notes_cutover_holds_for_explicit_retry_after_worker_settles(tmp
             "SELECT status FROM tasks WHERE id = ?", (task["id"],)
         ).fetchone() == ("stopping",)
 
+    if reopen_before_settlement:
+        set_processing_stage_gate(data_dir, admission="enabled")
+        assert reconcile_stage_policy_gate(data_dir) == 0
+
     release_request.set()
     provider_thread.join(timeout=5)
     assert not provider_thread.is_alive()
@@ -1648,7 +1656,8 @@ def test_started_notes_cutover_holds_for_explicit_retry_after_worker_settles(tmp
     )
     assert processing_stage_policy_status(data_dir)["drained"] is True
 
-    set_processing_stage_gate(data_dir, admission="enabled")
+    if not reopen_before_settlement:
+        set_processing_stage_gate(data_dir, admission="enabled")
     assert reconcile_stage_policy_gate(data_dir) == 1
     held = processing_state(data_dir, meeting_id)
     assert held is not None
@@ -2144,3 +2153,113 @@ def test_persisted_stage_intent_nonfinite_json_is_quarantined_without_response_n
     assert state is not None
     assert state["state"] == "needs_attention"
     assert state["action_blocked_reason"] == "unknown_stage_policy"
+
+
+def _running_stage_for_cutover_settlement(tmp_path, stage):
+    if stage == "notes":
+        data_dir, meeting_id, before = _ready_capable_notes_workflow(tmp_path)
+        admitted = _admit_capable_notes(data_dir, meeting_id)
+    else:
+        data_dir, meeting_id = _ready_capable_workflow(
+            tmp_path, asr=True, diarization=False, notes=False
+        )
+        before = processing_state(data_dir, meeting_id)
+        assert before is not None
+        step = next(step for step in before["steps"] if step["kind"] == stage)
+        attempt = next(a for a in before["attempts"] if a["step_id"] == step["id"])
+        with _connect(data_dir) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            admitted = admit_automatic_transcription(
+                connection,
+                workflow_id=before["id"],
+                epoch=before["epoch"],
+                request_id=attempt["request_id"],
+                request_hash="h" * 64,
+                model_path=Path("/models/whisper-small"),
+                asr_model="whisper-small",
+                language_hint="vi",
+                device="cpu",
+                compute_type="int8",
+                diarization_model_path=Path("/missing/community-1"),
+                duration_seconds=12.0,
+            )
+    assert admitted is not None
+    task = claim_next_task(data_dir, owner_id="settlement-owner", role=stage)
+    assert task is not None and task["id"] == admitted["task_id"]
+    return data_dir, meeting_id, before, task
+
+
+@pytest.mark.parametrize("stage", ["notes", "transcription"])
+@pytest.mark.parametrize("settlement", ["canceled", "interrupted", "failed", "restarted"])
+def test_cutover_settlement_after_reenable_preserves_workflow(tmp_path, stage, settlement):
+    data_dir, meeting_id, before, task = _running_stage_for_cutover_settlement(tmp_path, stage)
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        original_task_count = connection.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    set_processing_stage_gate(data_dir, admission="disabled", reason="maintenance")
+    set_processing_stage_gate(data_dir, admission="enabled")
+    assert reconcile_stage_policy_gate(data_dir) == 0
+    if settlement == "canceled":
+        assert finish_canceled_task(
+            data_dir, task["id"], owner_id="settlement-owner", elapsed_seconds=0.1
+        )
+    elif settlement == "interrupted":
+        assert finish_interrupted_task(
+            data_dir, task["id"], owner_id="settlement-owner", elapsed_seconds=0.1
+        )
+    elif settlement == "failed":
+        assert fail_task(
+            data_dir,
+            task["id"],
+            owner_id="settlement-owner",
+            error_code="synthetic_failure",
+            message="Synthetic runner failure.",
+            elapsed_seconds=0.1,
+        )
+    else:
+        assert recover_abandoned_tasks(data_dir, role=stage) == [task["id"]]
+    settled = processing_state(data_dir, meeting_id)
+    assert settled is not None
+    assert settled["epoch"] == before["epoch"]
+    assert settled["state"] == "needs_attention"
+    assert processing_stage_policy_status(data_dir)["drained"] is True
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    held = processing_state(data_dir, meeting_id)
+    assert held is not None and held["epoch"] == before["epoch"]
+    current = next(step for step in held["steps"] if step["kind"] == stage)
+    if stage == "notes":
+        pinned = next(step for step in before["steps"] if step["kind"] == "notes")
+        assert current["source_snapshot_id"] == pinned["source_snapshot_id"]
+        assert held["state"] == current["state"] == "needs_attention"
+        assert current["waiting_reason"] == "canceled_by_operator"
+        assert held["actions"]["retry_notes"] is True
+    else:
+        assert held["state"] == current["state"] == "waiting"
+        assert current["waiting_reason"] is None
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone() == (original_task_count,)
+
+
+@pytest.mark.parametrize("stage", ["notes", "transcription"])
+@pytest.mark.parametrize("reenable", [False, True])
+def test_explicit_workflow_cancel_wins_over_cutover_settlement(tmp_path, stage, reenable):
+    data_dir, meeting_id, before, task = _running_stage_for_cutover_settlement(tmp_path, stage)
+    set_processing_stage_gate(data_dir, admission="disabled", reason="maintenance")
+    if reenable:
+        set_processing_stage_gate(data_dir, admission="enabled")
+    canceled = cancel_workflow(
+        data_dir,
+        meeting_id,
+        request_id="explicit-cancel-during-cutover",
+        expected_epoch=before["epoch"],
+    )
+    assert canceled["state"] == "canceled"
+    assert finish_canceled_task(
+        data_dir, task["id"], owner_id="settlement-owner", elapsed_seconds=0.1
+    )
+    after = processing_state(data_dir, meeting_id)
+    assert after is not None
+    assert after["state"] == "canceled" and after["epoch"] == canceled["epoch"]
+    step = next(step for step in after["steps"] if step["kind"] == stage)
+    assert step["state"] == "canceled" and step["waiting_reason"] == "canceled_by_operator"
+    assert not any(after["actions"].values())
+    assert reconcile_stage_policy_gate(data_dir) == 0

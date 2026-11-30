@@ -127,6 +127,12 @@ pairing/token, or database schema field.
 
 ## Operator cutover, drain, and rollback
 
+Worker settlement retains the cutover cause recorded on a stopping task even if admission
+reopens first. Notes keeps its pinned source and requires explicit confirmation before
+another provider request; transcription remains resumable. Worker failure, interruption,
+and restart use the same durable cause. An explicit meeting cancellation takes precedence
+and remains canceled when the old worker settles.
+
 The persisted admission states are only `enabled` and `disabled`. `draining` is not a
 supported persisted mode: drain is the observed combination of active stage tasks and the
 processing slot, so an operator cannot accidentally leave a claimable half-draining gate.

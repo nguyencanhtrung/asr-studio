@@ -45,6 +45,12 @@ Recursive operator JSON is rejected as
 `invalid_json` with HTTP 400 and no preference revision change. This is a boundary-only
 correction: no UI preference, pairing/token, or database schema changes.
 
+**Settlement ordering.** A stopping task's persisted cutover cause survives re-enabling
+admission before worker settlement. Notes retains its source and confirmation path;
+transcription can resume. Normal worker exit, failure, interruption and restart share
+this boundary. Explicit meeting cancellation wins over late settlement without reopening
+steps. This reuses existing task metadata and adds no schema or deployment operation.
+
 **Evidence and trade-offs.** Maintained stage contract/runtime tests, client reducer/upload
 checks and rendered/native scenarios verify separate boundaries. Final measured commands and
 candidate/CI references belong in the PR verification summary; generated screenshots, logs and
