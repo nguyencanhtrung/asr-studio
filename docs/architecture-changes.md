@@ -49,7 +49,9 @@ correction: no UI preference, pairing/token, or database schema changes.
 admission before worker settlement. Notes retains its source and confirmation path;
 transcription can resume. Normal worker exit, failure, interruption and restart share
 this boundary. Explicit meeting cancellation wins over late settlement without reopening
-steps. This reuses existing task metadata and adds no schema or deployment operation.
+steps. A remaining running step is settled as canceled even without a preceding cutover;
+completed stages and the terminal workflow epoch are preserved. This reuses existing task
+metadata and adds no schema or deployment operation.
 
 **Evidence and trade-offs.** Maintained stage contract/runtime tests, client reducer/upload
 checks and rendered/native scenarios verify separate boundaries. Final measured commands and

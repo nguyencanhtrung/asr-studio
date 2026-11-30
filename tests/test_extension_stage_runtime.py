@@ -2263,3 +2263,62 @@ def test_explicit_workflow_cancel_wins_over_cutover_settlement(tmp_path, stage, 
     assert step["state"] == "canceled" and step["waiting_reason"] == "canceled_by_operator"
     assert not any(after["actions"].values())
     assert reconcile_stage_policy_gate(data_dir) == 0
+
+
+@pytest.mark.parametrize("stage", ["notes", "transcription"])
+@pytest.mark.parametrize("settlement", ["canceled", "interrupted", "failed", "restarted"])
+def test_normal_cancel_settles_running_step_without_changing_completed_stages(
+    tmp_path, stage, settlement
+):
+    data_dir, meeting_id, before, task = _running_stage_for_cutover_settlement(tmp_path, stage)
+    assert processing_stage_policy_status(data_dir)["admission"]["state"] == "enabled"
+    running = processing_state(data_dir, meeting_id)
+    assert running is not None
+    step_before = next(step for step in running["steps"] if step["kind"] == stage)
+    assert step_before["state"] == "running"
+    completed_before = {
+        step["id"]: step["state"]
+        for step in running["steps"]
+        if step["state"] in {"succeeded", "skipped"}
+    }
+    canceled = cancel_workflow(
+        data_dir,
+        meeting_id,
+        request_id="ordinary-cancel-no-cutover",
+        expected_epoch=before["epoch"],
+    )
+    if settlement == "canceled":
+        assert finish_canceled_task(
+            data_dir, task["id"], owner_id="settlement-owner", elapsed_seconds=0.1
+        )
+    elif settlement == "interrupted":
+        assert finish_interrupted_task(
+            data_dir, task["id"], owner_id="settlement-owner", elapsed_seconds=0.1
+        )
+    elif settlement == "failed":
+        assert fail_task(
+            data_dir,
+            task["id"],
+            owner_id="settlement-owner",
+            error_code="synthetic_failure",
+            message="Synthetic runner failure.",
+            elapsed_seconds=0.1,
+        )
+    else:
+        assert recover_abandoned_tasks(data_dir, role=stage) == [task["id"]]
+    after = processing_state(data_dir, meeting_id)
+    assert after is not None
+    assert after["state"] == "canceled" and after["epoch"] == canceled["epoch"]
+    step = next(step for step in after["steps"] if step["kind"] == stage)
+    assert step["state"] == "canceled" and step["waiting_reason"] == "canceled_by_operator"
+    assert step["source_snapshot_id"] == step_before["source_snapshot_id"]
+    assert {
+        s["id"]: s["state"] for s in after["steps"] if s["id"] in completed_before
+    } == completed_before
+    assert not any(after["actions"].values())
+    assert processing_stage_policy_status(data_dir)["drained"] is True
+    assert reconcile_stage_policy_gate(data_dir) == 0
+    assert recover_abandoned_tasks(data_dir, role=stage) == []
+    reloaded = processing_state(data_dir, meeting_id)
+    assert reloaded is not None
+    assert next(s for s in reloaded["steps"] if s["kind"] == stage)["state"] == "canceled"

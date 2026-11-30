@@ -2015,8 +2015,22 @@ def automatic_task_terminal_tx(
         "UPDATE processing_attempts SET state = ?, error_code = ?, error_message = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         (attempt_state, error_code, message, task["processing_attempt_id"]),
     )
-    # Settle the attempt without undoing an explicit meeting cancellation.
+    # A meeting cancellation can leave its active step running until the
+    # worker settles. Finish only that step; keep the terminal workflow epoch,
+    # completed stages and any already-recorded cancellation/deletion reason.
     if workflow is not None and workflow["state"] in {"canceled", "deleted"}:
+        connection.execute(
+            "UPDATE processing_steps SET state = 'canceled', "
+            "waiting_reason = COALESCE(waiting_reason, ?), "
+            "last_error_code = ?, last_error_message = ?, updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND state = 'running'",
+            (
+                workflow["last_error_code"] or "canceled_by_operator",
+                error_code,
+                message,
+                task["processing_step_id"],
+            ),
+        )
         return
     policy = _workflow_stage_policy(workflow) if workflow is not None else None
     stage_fence_reason = (
