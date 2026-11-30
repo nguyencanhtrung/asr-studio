@@ -1,5 +1,8 @@
 # Development checks
 
+`make help` lists shortcuts for the commands below (`make venv`, `make fast`,
+`make test-browser`, `make test-extension`, ...); the scripts stay authoritative.
+
 For changes to `.github/workflows/pipeline.yml`, include
 `tests/test_delivery_contract.py` in the work scope. Run the contract tests before
 handoff so assertions describe the intended workflow behavior:
