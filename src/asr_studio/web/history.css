@@ -1787,6 +1787,27 @@ button.speaker-chip:disabled .speaker-chip-mark {
   margin-top: 14px;
 }
 
+#selected-segment-seek,
+#selected-segment-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#selected-segment-seek::before,
+#selected-segment-review::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--context-action-icon) center / contain no-repeat;
+  mask: var(--context-action-icon) center / contain no-repeat;
+}
+
+#selected-segment-seek { --context-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 4l10 6-10 6z'/%3E%3C/svg%3E"); }
+#selected-segment-review { --context-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10.5l4 4 8-9'/%3E%3C/svg%3E"); }
+
 #selected-segment-review[aria-pressed="false"]:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent);
@@ -2339,7 +2360,8 @@ button.speaker-chip:disabled .speaker-chip-mark {
 #meeting-panel-transcript #audio-volume::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--line-strong);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 
 #meeting-panel-transcript #audio-seek::-webkit-slider-thumb,
@@ -2358,7 +2380,8 @@ button.speaker-chip:disabled .speaker-chip-mark {
 #meeting-panel-transcript #audio-volume::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--line-strong);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 
 #meeting-panel-transcript #audio-seek::-moz-range-thumb,
@@ -2480,3 +2503,6 @@ button.speaker-chip:disabled .speaker-chip-mark {
   }
 }
 /* ==== end tr-c ==== */
+
+/* The full calendar heading takes programmatic focus on open; only keyboard focus draws a ring. */
+#calendar-title:focus:not(:focus-visible) { outline: none; }

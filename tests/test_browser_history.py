@@ -1957,6 +1957,14 @@ def test_mini_calendar_opens_large_calendar_and_supports_keyboard(
     expect(page.locator("#day-panel-list a.day-open").nth(1)).to_have_attribute(
         "href", re.compile(r"/meetings/[^/#]+#transcript$")
     )
+    # Following one stays in the app (no page load) and opens the requested tab.
+    page.evaluate("window.__spaMarker = true")
+    page.locator("#day-panel-list a.day-open").nth(1).click()
+    expect(page.locator("#meeting-tab-transcript")).to_have_attribute("aria-selected", "true")
+    assert page.evaluate("window.__spaMarker === true")
+    assert page.url.endswith("#transcript")
+    page.locator("#meeting-open-calendar").click()
+    expect(calendar).to_be_visible()
     page.get_by_role("button", name="Quay lại notes").click()
     expect(calendar).to_be_hidden()
 

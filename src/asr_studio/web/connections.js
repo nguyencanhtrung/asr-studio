@@ -762,7 +762,7 @@ function renderStagePipeline(policy) {
   const section = document.querySelector("#processing-stage-pipeline");
   const list = document.querySelector("#processing-stage-pipeline-steps");
   const steps = policy
-    ? [t("Ghi âm / Import"), t("Server đã lưu audio"),
+    ? [t("Bản ghi Extension"), t("Server đã lưu audio"),
       ...(policy.asr ? [t("ASR"), ...(policy.diarization ? [t("Tách người nói")] : []), ...(policy.notes ? [t("Notes")] : [])] : [])]
     : [];
   setProp(section, "hidden", steps.length === 0);
@@ -972,8 +972,11 @@ function renderSettingsSection(section) {
     setProp(tab, "tabIndex", selected ? 0 : -1);
     const controls = selected && mobile ? activePanel : id === "processing" ? "settings-panel-processing" : settingsParent(id) === "ai" ? "settings-panel-ai" : `settings-panel-${id}`;
     setAttr(tab, "aria-controls", controls);
-    if (selected && mobile) tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (selected && mobile && settingsTabs.dataset.scrolledTab !== id) tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
+  // Scroll the phone tab row only when the selection changes, so polls do not undo a swipe.
+  if (mobile) settingsTabs.dataset.scrolledTab = selectedTab;
+  else delete settingsTabs.dataset.scrolledTab;
   for (const panel of settingsBody.querySelectorAll(":scope > .settings-panel")) setProp(panel, "hidden", panel.id !== activePanel);
   const activePanelElement = document.getElementById(activePanel);
   if (activePanelElement) setAttr(activePanelElement, "aria-labelledby", `settings-tab-${selectedTab}`);

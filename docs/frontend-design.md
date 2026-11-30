@@ -494,7 +494,7 @@ Store: `combine({ chatgpt, antigravity, launcher })`; mọi reducer thấy mọi
 
 The **AI Provider** overview is read-only: each provider row shows text status and the selected model; **OpenAI** and **Google Antigravity** open child pages, **Local AI** is disabled with **Coming later**, and **Automatic processing** opens its form. No one-shot scroll state or effect remains; each opener selects the child page directly.
 
-The Settings section state (`launcher.section`: `ai`, `openai`, `antigravity`, `processing`, `asr`, `devices`, `theme`, `about`; `local` is disabled) opens the overview, provider page or `action.section`, and clears `asr-studio:settings-section` when the language page reopens. `settings-section-selected` changes the page. On phones the tab row contains only the five top-level sections and child pages provide a back link; desktop keeps the sub-items in the same list and skips **Local AI** in arrow-key navigation. Provider pages place the status, model, **Reasoning effort**, **Save**, **Check with synthetic data** and an always-present account disclosure in order; the disclosure is closed in a steady connected state and open while disconnected or while sign-in, an error, confirmation or focus requires it. The account rows are hidden when no account data exists. Its marker rotates over 150 ms, with the existing reduced-motion override removing that transition. Language and display mode remain owned by `i18n.js` and `theme.js`, outside the store.
+The Settings section state (`launcher.section`: `ai`, `openai`, `antigravity`, `processing`, `asr`, `diarization`, `devices`, `extension`, `theme`, `about`; `local` is disabled) opens the overview, provider page or `action.section`, and clears `asr-studio:settings-section` when the language page reopens. `settings-section-selected` changes the page. On phones the tab row contains only the eight top-level sections (`ai`, `processing`, `asr`, `diarization`, `devices`, `extension`, `theme`, `about`) and child pages provide a back link; desktop keeps the sub-items in the same list and skips **Local AI** in arrow-key navigation. Provider pages place the status, model, **Reasoning effort**, **Save**, **Check with synthetic data** and an always-present account disclosure in order; the disclosure is closed in a steady connected state and open while disconnected or while sign-in, an error, confirmation or focus requires it. The account rows are hidden when no account data exists. Its marker rotates over 150 ms, with the existing reduced-motion override removing that transition. Language and display mode remain owned by `i18n.js` and `theme.js`, outside the store.
 
 Settings groups the desktop navigation into providers, models and processing,
 recording and connections, and application preferences (#284). Automatic
@@ -508,7 +508,9 @@ and provider overview links remain the navigation.
 
 | Từ | Sự kiện | Tới | Effect |
 | --- | --- | --- | --- |
-| đóng | `dialog-opened` | `open`, `status = loading`, xóa `notice` và `copy` | `fetch provider/asr-models` |
+| đóng | `dialog-opened` | `open`, `status = loading`, xóa `notice` và `copy`, `asr.diarization = null` | `fetch provider/asr-models`, `fetch provider/diarization` (`GET /api/diarization-capability`) |
+| bất kỳ | `diarization-loaded` | `asr.diarization` = `ready` hoặc `unavailable` theo `community_1.ready`; thiếu boolean thì `null` | Không |
+| bất kỳ | `diarization-failed` | `asr.diarization = null` | Không |
 | mở | `dialog-closed` | `open = false` | `cancel provider/asr-poll`, `call asr.settings-changed` |
 | mở, có job | `asr-poll` (hẹn 1 s) | tăng `request` | `fetch provider/asr-models` |
 | đóng | `asr-poll` | không đổi | |
@@ -761,7 +763,7 @@ Core `history-core.js` (`initialState`, `reduce`, các selector `selectHeading`,
 | bất kỳ | `booted {today}` | `calendar` ở hôm nay; địa chỉ có cuộc họp: như `meeting-requested`, không thì như `home-shown`; | `fetch` danh sách |
 | bất kỳ | `home-shown`, `home-clicked` (bấm logo; địa chỉ khác `/` thì đẩy một entry), `popped` không có cuộc họp trong địa chỉ | `view = home`, `loadId + 1` (hủy tải đang chạy), tab về `null`, `left` bump (view dừng poll task và hủy tua), `contextRev + 1`, sidebar theo query đang gõ | hủy timer tab; `call address.push /` nếu cần |
 | bất kỳ | `calendar-opened` (hoặc bấm một ngày/`Chưa đặt ngày` ở lịch nhỏ) | `view = calendar`, `loadId + 1`, `contextRev + 1`, focus tiêu đề lịch; đã ở lịch: không làm gì | `fetch` danh sách |
-| bất kỳ | `meeting-link-clicked {meetingId}` | như `meeting-requested`; địa chỉ khác thì đẩy một entry | `call address.push` |
+| bất kỳ | `meeting-link-clicked {meetingId, tab?}` | như `meeting-requested`; địa chỉ khác (hoặc `tab` hợp lệ khác hash hiện tại) thì đẩy một entry `/meetings/:id#tab`; `tab` lạ bị bỏ qua | `call address.push` |
 | bất kỳ | `popped` có cuộc họp, `hash-changed` | cuộc họp: như `meeting-requested` (cùng cuộc họp: vẽ luôn tab mà địa chỉ nêu); hash đổi khi đang xem cuộc họp: chọn lại tab theo địa chỉ | |
 
 **Tải một cuộc họp** (`meeting-requested {meetingId}`):
@@ -840,7 +842,7 @@ Core `history-core.js` (`initialState`, `reduce`, các selector `selectHeading`,
 
 Nút "Thử dọn tiếp" thay "Xóa cuộc họp" khi cuộc họp có dấu dọn dẹp (`deletion_status`) hoặc lần xóa vừa rồi báo dọn dẹp lỗi.
 
-**Cầu nối tới các lát khác**: `history.js` vẽ theo thứ tự cố định: đặt lại theo `left` (gửi `task/meeting-left`, với `switch` thêm `transcript/meeting-switched`, rồi `playback/meeting-left`); cuộc họp mới từ máy chủ (`installRev`: đối chiếu bản nháp transcript, vẽ phần transcript phụ thuộc khóa, báo notes.js); đầu cuộc họp và transcript (`paintRev`); phần task và transcript khi lát `task` đổi (`task.rev`) mà chưa vẽ ở hai bước trên; âm thanh; view và tiêu đề; tab; dòng khóa, editor, hộp thoại xóa; sidebar và lịch; tóm tắt; báo notes.js (`contextRev`); sẵn sàng (`readyRev`: gửi `task/meeting-ready`); focus; sau cùng lát `playback` (hàng đang phát, dấu nguồn notes, lệnh cuộn). Thanh bên chỉ vẽ lại khi id cuộc họp đang mở đổi (một câu trả lời của task thay object cuộc họp mỗi giây). Tin `channel/meeting-context` đọc view đang vẽ thật trên trang, nên lần báo giữa chừng của code transcript thấy view cũ như bản trước. `meetingHistory` (export của `history.js`, object đóng băng; thay `window.ASRMeetingHistory`) giữ nguyên tên hàm và giá trị trả về: `setNotesSummary`, `setNotesSourceLock`, `selectTab`, `showNotesSourceTab`, `refreshMeeting` dispatch action; `currentContext`, `defaultSpeakerNames`, `hasUnsavedTranscriptDrafts` đọc thẳng; `markNotesSource`, `seekNotesSource` dispatch action của lát `playback` (4d, xem 11.11); `playRecording` hỏi `canPlay` của core rồi gọi `audio.play()`; `focusSpeakerCatalog` mở context disclosure rồi focus (chuyển sang transcript hiện tại nếu đang xem bản cũ). `refreshMeeting` và `seekNotesSource` đợi lần tải xong (`true`) hoặc bị thay (`false`).
+**Cầu nối tới các lát khác**: `history.js` vẽ theo thứ tự cố định: đặt lại theo `left` (gửi `task/meeting-left`, với `switch` thêm `transcript/meeting-switched`, rồi `playback/meeting-left`); cuộc họp mới từ máy chủ (`installRev`: đối chiếu bản nháp transcript, vẽ phần transcript phụ thuộc khóa, báo notes.js); đầu cuộc họp và transcript (`paintRev`); phần task và transcript khi lát `task` đổi (`task.rev`) mà chưa vẽ ở hai bước trên; âm thanh; view và tiêu đề; tab; dòng khóa, editor, hộp thoại xóa; sidebar và lịch; tóm tắt; báo notes.js (`contextRev`); sẵn sàng (`readyRev`: gửi `task/meeting-ready`); focus; sau cùng lát `playback` (hàng đang phát, dấu nguồn notes, lệnh cuộn). Thanh bên chỉ vẽ lại khi id cuộc họp đang mở đổi (một câu trả lời của task thay object cuộc họp mỗi giây). Tin `channel/meeting-context` đọc view đang vẽ thật trên trang, nên lần báo giữa chừng của code transcript thấy view cũ như bản trước. `meetingHistory` (export của `history.js`, object đóng băng; thay `window.ASRMeetingHistory`) giữ nguyên tên hàm và giá trị trả về: `setNotesSummary`, `setNotesSourceLock`, `selectTab`, `showNotesSourceTab`, `refreshMeeting` dispatch action; `currentContext`, `defaultSpeakerNames`, `hasUnsavedTranscriptDrafts` đọc thẳng; `markNotesSource`, `seekNotesSource` dispatch action của lát `playback` (4d, xem 11.11); `playRecording` hỏi `canPlay` của core rồi gọi `audio.play()`; `focusSpeakerCatalog` chuyển context card sang chế độ người nói (`setContextMode("speakers")`) rồi focus (chuyển sang transcript hiện tại nếu đang xem bản cũ). `refreshMeeting` và `seekNotesSource` đợi lần tải xong (`true`) hoặc bị thay (`false`).
 
 **Khác bản trước pha 4a** (đầy đủ trong mục #128 của `architecture-changes.md`): lần làm mới danh sách mới nhất thắng (bản cũ: câu trả lời tới sau cùng thắng); câu hỏi tìm kiếm đang gõ bị hủy khi xóa hộp; lịch vẽ ngay khi danh sách về, còn sidebar chờ câu trả lời tìm kiếm; `aria-current` của sidebar theo view ngay; sửa metadata giữ chữ đang gõ trong state và lấy lại giá trị ô khi nộp; lỗi trong hộp thoại xóa hiện khi lần tải lại kết thúc hoặc bị thay, và nút xác nhận tắt tới lúc đó; focus trên link sidebar được giữ khi danh sách dựng lại; lần lưu cũ bị hủy khi lưu cuộc họp khác.
 
@@ -979,11 +981,13 @@ Chi tiết transcript dùng provenance của generation đang chọn. Generation
 | Sự kiện | State / lệnh vẽ | Effect |
 | --- | --- | --- |
 | `query-typed {value}` | đặt `query`, xóa `reviewCursor`, vẽ lại bộ lọc | Không |
-| `review-filter-changed {value}` | đặt `reviewOnly`, xóa `reviewCursor` | Không |
+| `review-filter-changed {value}` | đặt `reviewOnly`, xóa `reviewedOnly` và `reviewCursor` | Không |
+| `review-mode-changed {mode}` | `mode` là `flagged` / `reviewed` / `all`: đặt `reviewOnly` hoặc `reviewedOnly` (loại trừ nhau), xóa `reviewCursor` | Không |
+| `speaker-filter-changed {value}` | đặt `speaker` (speaker_id, rỗng là mọi người), xóa `reviewCursor`; `selectSegments` bỏ qua giá trị không còn trong generation | Không |
 | `review-stepped {direction}` | chọn cờ khớp từ khóa trước/tiếp, vòng qua đầu/cuối; `reveal-segment`; không có cờ thì giữ nguyên | Không |
-| `filters-cleared {segmentId?}` | xóa query/reviewOnly; chỉ `reveal-segment` nếu ID thuộc generation đang chọn | Không |
-| `generation-chosen` | giữ query/reviewOnly, bản nháp và editor theo generation; xóa cursor | Không |
-| `meeting-switched` | xóa bộ lọc/cursor cùng editor; bản nháp vẫn theo cơ chế recovery | Không |
+| `filters-cleared {segmentId?}` | xóa query/reviewOnly/reviewedOnly/speaker; chỉ `reveal-segment` nếu ID thuộc generation đang chọn | Không |
+| `generation-chosen` | giữ query/reviewOnly/reviewedOnly/speaker, bản nháp và editor theo generation; xóa cursor | Không |
+| `meeting-switched` | xóa bộ lọc (query, reviewOnly, reviewedOnly, speaker)/cursor cùng editor; bản nháp vẫn theo cơ chế recovery | Không |
 
 `selectSegments` suy ra hàng và cờ phù hợp từ bản đã lưu; `needsReview` dùng chung cho cue, tab count và filter. `searchTimestamp` giữ cùng định dạng với timestamp trên hàng. Không có endpoint hay kiểu effect mới.
 
@@ -1115,6 +1119,9 @@ Dấu và nhãn "Nguồn của mục notes" tô lại sau mỗi lần các hàng
 | `seek` đợi | `metadata-loaded` của `<audio>` cuộc họp khác | chỉ mẫu thời gian; tiếp tục đợi | |
 | `seek` đợi | `seek-timed-out {seekId}` của một id trong `ids` | id đó bỏ khỏi `ids` (lời hứa của nó trả `false`); hết id thì `seek = null`, `seekDone = {id, ids, false}` | |
 | `seek` (đợi hoặc `call` chưa được trả lời) | `audio-failed` (sự kiện `error` của `<audio>`) | `seek = null`, `seekDone = {id, ids, false}` | hủy hạn của mọi id |
+| bất kỳ | `skip-requested {ready, time, duration, delta}` | không đổi state; bỏ qua nếu `ready` sai hoặc không có đích hợp lệ (`skipTarget`, bước `SKIP_SECONDS` = 5) | `call playback.seek [target]` key `playback/skip` |
+| bất kỳ | `skip-applied` | câu trả lời là một mẫu thời gian như `sampled` | |
+| bất kỳ | `skip-failed` | không đổi | |
 | `seek` | `seek-applied` đúng id (`call` trả về) | `seekDone = {id, ids, true}`; câu trả lời là một mẫu thời gian nên hàng ở thời điểm mới đang phát và danh sách theo (nếu đủ điều kiện) | |
 | `seek` | `seek-failed` đúng id (đặt `currentTime` ném lỗi) | `seekDone = {id, ids, false}` | |
 | `seek` | `meeting-left` (rời cuộc họp, về trang chủ hoặc sang cuộc họp khác) | `seek = null`; lời hứa của `seekNotesSource` trả `false` | hủy hạn của mọi id |

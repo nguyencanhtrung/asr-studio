@@ -3819,6 +3819,12 @@ textarea:focus-visible {
   .meeting-status-bar .processing-details-slot { grid-column: 2; grid-row: 1; margin-left: 0; min-height: 30px; }
   .meeting-status-bar .meeting-count-pills { grid-column: 1 / -1; grid-row: 2; }
 }
+/* Desktop: status pills, count pills and the details button share one row; they wrap only when the width runs out. */
+@media (min-width: 1280px) {
+  .meeting-status-bar { display: flex; flex-wrap: wrap; justify-content: flex-start; }
+  .meeting-status-bar .meeting-status-strip { flex: 0 1 auto; }
+  .meeting-status-bar .processing-details-slot { margin-left: auto; }
+}
 
 /* Phones: the meeting header, details and status strip pack tightly so the notes are reached on the first screen. */
 @media (max-width: 680px) {

@@ -526,7 +526,11 @@ def test_phone_transcript_rows_keep_controls_above_full_width_text(
           const reviewGroup = row.querySelector(':scope > .segment-review-group');
           const review = rect(reviewGroup.querySelector('.segment-review-control'));
           const checkbox = rect(reviewGroup.querySelector('input[data-segment-review]'));
-          const topControls = [timestamp, head, review];
+          const selectButton = row.querySelector(
+            ':scope > .segment-head .segment-select-button');
+          const select = selectButton && selectButton.getClientRects().length
+            ? rect(selectButton) : null;
+          const topControls = [timestamp, head, edit, review, select].filter(Boolean);
           const text = rect(row.querySelector(':scope > .segment-text'));
           const overlaps = (left, right) => left.left < right.right - 0.5
             && right.left < left.right - 0.5
@@ -541,6 +545,7 @@ def test_phone_transcript_rows_keep_controls_above_full_width_text(
             edit,
             review,
             checkbox,
+            select,
             topControls,
             overlap: topControls.some((left, index) =>
               topControls.slice(index + 1).some(right => overlaps(left, right))),
@@ -610,10 +615,14 @@ def test_phone_review_status_keeps_controls_and_live_actions_reachable(
                 && right.left < left.right - 0.5
                 && left.top < right.bottom - 0.5
                 && right.top < left.bottom - 0.5;
-              const metadata = [timestamp, head, review];
+              const selectButton = row.querySelector(
+                ':scope > .segment-head .segment-select-button');
+              const select = selectButton && selectButton.getClientRects().length
+                ? rect(selectButton) : null;
+              const metadata = [timestamp, head, edit, review, select].filter(Boolean);
               const actions = [status, reload].filter(Boolean);
               return {
-                row: rect(row), timestamp, head, speaker, edit, review, checkbox,
+                row: rect(row), timestamp, head, speaker, edit, review, checkbox, select,
                 status, reload, text,
                 metadataOverlap: metadata.some((left, index) =>
                   metadata.slice(index + 1).some(right => overlaps(left, right))),
@@ -641,6 +650,9 @@ def test_phone_review_status_keeps_controls_and_live_actions_reachable(
                 geometry["timestamp"]["bottom"],
                 geometry["head"]["bottom"],
                 geometry["review"]["bottom"],
+                geometry["edit"]["bottom"],
+                geometry["checkbox"]["bottom"],
+                geometry["select"]["bottom"] if geometry["select"] else geometry["edit"]["bottom"],
                 geometry["status"]["bottom"],
                 geometry["reload"]["bottom"]
                 if geometry["reload"]

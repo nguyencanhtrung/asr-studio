@@ -286,7 +286,13 @@ def test_stage_switches_are_switches_and_rail_follows_saved_policy_not_draft(liv
             expect(stage).to_have_attribute("role", "switch")
         # The saved default has every stage on: five steps from the recording to the notes.
         expect(rail).to_have_text(
-            ["Recording / Import", "Server stored the audio", "ASR", "Speaker diarization", "Notes"]
+            [
+                "Extension recording",
+                "Server stored the audio",
+                "ASR",
+                "Speaker diarization",
+                "Notes",
+            ]
         )
         notes.focus()
         page.keyboard.press("Space")  # a draft edit: the switch moves, the saved rail does not

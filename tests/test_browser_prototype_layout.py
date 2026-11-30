@@ -142,6 +142,7 @@ def test_phone_sidebar_is_a_keyboard_accessible_drawer(live, signed_in):
     toggle.click()
     page.mouse.click(380, 400)  # the scrim, right of the drawer
     expect(sidebar).to_be_hidden()
+    expect(toggle).to_be_focused()
 
     toggle.click()
     page.locator("#recent-list a").first.click()

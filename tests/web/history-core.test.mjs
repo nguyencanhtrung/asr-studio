@@ -574,6 +574,15 @@ test("opening another meeting shows loading and drops the editor; the old meetin
   assert.equal(s.meeting.id, "m2");
 });
 
+test("a meeting link with a known tab pushes that hash in-app; an unknown tab is ignored", async () => {
+  const env = await booted("/meetings/m1", "m1");
+  env.dispatch("meeting-link-clicked", { meetingId: "m2", tab: "transcript" });
+  assert.deepEqual(env.calls.at(-1), ["address.push", "/meetings/m2#transcript", "transcript", null]);
+  await env.answer(GET("m2"), 200, meeting("m2"));
+  env.dispatch("meeting-link-clicked", { meetingId: "m3", tab: "bogus" });
+  assert.deepEqual(env.calls.at(-1), ["address.push", "/meetings/m3", null, null]);
+});
+
 test("a load that is overtaken by another meeting never paints", async () => {
   const env = await booted("/");
   env.dispatch("meeting-requested", { meetingId: "m1" });

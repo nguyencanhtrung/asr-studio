@@ -1143,6 +1143,22 @@ def test_the_transcript_label_has_no_counts_until_there_is_a_transcript(live, si
     expect(page.locator("#meeting-tab-count")).to_have_text("")
 
 
+def test_the_transcript_tab_drops_its_title_and_label_when_the_transcript_goes_away(
+    live, signed_in
+):
+    _context, page = signed_in()
+    meeting_id, _generation_id, _segments = seed_completed_transcript(live.settings.data_dir)
+    empty_id = seed_meeting(live.settings.data_dir, "Empty after")
+    open_meeting(page, live, meeting_id)
+    expect(page.locator(TRANSCRIPT_TAB)).to_have_attribute("title", re.compile("cần kiểm tra"))
+    page.locator("#history-search").fill("Empty after")
+    page.locator(f'#recent-list a[data-meeting-link="{empty_id}"]').click()
+    expect(page.locator("#meeting-title")).to_have_text("Empty after")
+    expect(page.locator("#meeting-tab-count")).to_have_text("")
+    expect(page.locator(TRANSCRIPT_TAB)).not_to_have_attribute("title", re.compile(".*"))
+    expect(page.locator(TRANSCRIPT_TAB)).not_to_have_attribute("aria-label", re.compile(".*"))
+
+
 def test_the_counts_follow_the_transcript_that_is_shown(live, signed_in):
     """Switching to a past transcript shows its own counts, the same ones its rows show."""
     _context, page = signed_in()

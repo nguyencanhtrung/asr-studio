@@ -199,6 +199,8 @@ def test_layout_matrix_and_keyboard_order(live, signed_in, tmp_path):
                     expect(page.locator("#sidebar-toggle")).to_have_attribute(
                         "aria-expanded", "true"
                     )
+                    # The drawer turns its contents visible a frame after opening; measure after.
+                    expect(page.locator(".brand-wordmark")).to_be_visible()
                 expect(page.locator("#recent-list a")).to_have_count(3)
                 expect(page.locator(".brand-wordmark")).to_have_text("ASR Studio")
                 expect(page.locator(".brand")).to_have_accessible_name("ASR Studio — về workspace")

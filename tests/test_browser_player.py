@@ -319,14 +319,23 @@ def test_player_bar_sticks_while_the_heading_and_hint_scroll_away(live, signed_i
     expect(page.locator("#audio-native-options > summary")).to_be_visible()
     assert rect(bar)["height"] <= MAX_BAR_HEIGHT
 
-    list_top = page.evaluate(
-        "document.querySelector('#transcript-segments').getBoundingClientRect().top + scrollY"
-    )
-    middle_top = segment(page, SEGMENT_COUNT // 2).evaluate(
-        "element => element.getBoundingClientRect().top + window.scrollY - 300"
-    )
+    # Measure each target only once fonts and late-filled run details have laid out; a slow
+    # runner otherwise measures the list before the content above it has its final height.
     # Stuck where the transcript list starts, over its middle, and at the very end of the page.
-    for y in (list_top, middle_top, page.evaluate("document.documentElement.scrollHeight")):
+    for target in ("list", "middle", "end"):
+        y = page.evaluate(
+            """async ([target, middle]) => {
+              await document.fonts.ready;
+              await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+              if (target === "end") return document.documentElement.scrollHeight;
+              const element = target === "list"
+                ? document.querySelector("#transcript-segments")
+                : document.querySelectorAll(".transcript-segment")[middle];
+              const offset = target === "middle" ? 300 : 0;
+              return element.getBoundingClientRect().top + scrollY - offset;
+            }""",
+            [target, SEGMENT_COUNT // 2],
+        )
         scroll_to(page, y)
         assert_pinned(page, viewport)
 

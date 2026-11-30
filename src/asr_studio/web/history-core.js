@@ -1112,8 +1112,12 @@ export function reduce(state, action) {
       return out(state);
     case "history/meeting-link-clicked": {
       const path = meetingPath(action.meetingId);
-      const moved = at.pathname !== path ? { ...at, pathname: path, search: "", hash: "", tab: null } : at; // the address once pushed
-      return then(out(state, at.pathname !== path ? [call("address.push", [path, null, null])] : []), (s) => requestMeeting(s, action.meetingId, moved));
+      const tab = MEETING_TABS.includes(action.tab) ? action.tab : null; // the day panel opens a meeting at a tab
+      const hash = tab ? `#${tab}` : "";
+      const push = at.pathname !== path || (tab !== null && at.hash !== hash);
+      const moved = push ? { ...at, pathname: path, search: "", hash, tab: null } : at; // the address once pushed
+      const effects = push ? [call("address.push", [`${path}${hash}`, tab, null])] : [];
+      return then(out(state, effects), (s) => requestMeeting(s, action.meetingId, moved));
     }
     case "history/meeting-loaded":
       return meetingLoaded(state, action);

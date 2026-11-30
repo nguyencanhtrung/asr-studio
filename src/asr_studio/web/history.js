@@ -648,6 +648,7 @@ function renderTabCounts(generation) {
   if (!segments) {
     count.textContent = "";
     tab.removeAttribute("aria-label");
+    tab.removeAttribute("title");
     pills.hidden = true;
     return;
   }
@@ -689,8 +690,6 @@ initProcessingDetailsToggle();
 
 // ---- sidebar ----
 
-const RECENT_LIMIT = 5;
-
 function renderSidebar(s) {
   const view = selectSidebar(s);
   setProp($("#recent-heading"), "textContent", tr(view.heading));
@@ -705,20 +704,11 @@ function renderSidebar(s) {
   // Rebuilding the list would drop keyboard focus from the link being followed; give it back to the same meeting.
   const focused = document.activeElement;
   const focusedId = focused && focused.closest("#recent-list") ? focused.dataset.meetingLink : null;
-  // Presentation only: more than RECENT_LIMIT rows fold behind "Xem tất cả"; search results always show in full.
-  const searching = view.heading !== t("Gần đây");
-  const toggle = $("#recent-toggle");
-  const recentExpanded = toggle.getAttribute("aria-expanded") === "true"; // the toggle itself holds the fold state
-  const folded = !searching && !recentExpanded && view.items.length > RECENT_LIMIT;
-  const shown = folded ? view.items.slice(0, RECENT_LIMIT) : view.items;
   const foot = $("#recent-foot");
   foot.hidden = view.items.length === 0;
   $("#recent-count").textContent = t("{count} cuộc họp", { count: view.items.length });
-  toggle.hidden = searching || view.items.length <= RECENT_LIMIT;
-  toggle.textContent = recentExpanded ? t("Thu gọn") : t("Xem tất cả");
-  toggle.setAttribute("aria-expanded", String(recentExpanded));
   $("#recent-list").replaceChildren(
-    ...shown.map((meeting) => {
+    ...view.items.map((meeting) => {
       const link = meetingLink(meeting, "recent-link");
       if (meeting.id === view.openId) link.setAttribute("aria-current", "page");
       const item = document.createElement("li");
@@ -925,6 +915,8 @@ function renderDayPanel(view) {
         open.href = `/meetings/${encodeURIComponent(meeting.id)}#${tab}`;
         open.textContent = label;
         open.setAttribute("aria-label", `${label}: ${meeting.title}`);
+        open.dataset.meetingLink = meeting.id;
+        open.dataset.meetingTab = tab;
         actions.append(open);
       }
       item.append(meetingLink(meeting, "day-meeting"), actions);
@@ -2057,8 +2049,9 @@ function renderSpeakerFilter(generation, chosen) {
     select.replaceChildren(new Option(t("Tất cả người nói"), ""),
       ...speakers.map((speaker) => new Option(speaker.display_name || speaker.speaker_id, speaker.speaker_id)));
   }
-  select.hidden = speakers.length < 2 && !chosen;
-  setProp(select, "value", speakers.some((speaker) => speaker.speaker_id === chosen) ? chosen : "");
+  const applies = speakers.some((speaker) => speaker.speaker_id === chosen);
+  select.hidden = speakers.length < 2 && !applies;
+  setProp(select, "value", applies ? chosen : "");
 }
 
 // Filtering only hides rows: typing, selection and an open editor survive each keystroke.
@@ -2088,7 +2081,8 @@ function renderTranscriptFilters() {
     ? t("{count}/{total} đoạn · {review} cần kiểm tra", { count: result.segments.length, total: result.total, review: result.review.length })
     : t("Không có đoạn phù hợp. Xóa hoặc đổi bộ lọc."));
   for (const id of ["prev", "next"]) $("#transcript-review-" + id).disabled = !result.review.length;
-  $("#transcript-clear-filters").hidden = !state.query && mode === "all" && !state.speaker;
+  const speakerApplies = (generation.speakers || []).some((speaker) => speaker.speaker_id === state.speaker);
+  $("#transcript-clear-filters").hidden = !state.query && mode === "all" && !speakerApplies;
   const target = generation.segments.find((segment) => segment.id === playback.target);
   const button = $("#transcript-reveal-target");
   button.hidden = !target || visible.has(target.id);
@@ -3715,7 +3709,10 @@ function syncSidebarHistory() {
 sidebarToggle.addEventListener("click", () => {
   setSidebarDrawer(!appFrame.classList.contains("is-sidebar-open"));
 });
-sidebarScrim.addEventListener("click", () => setSidebarDrawer(false));
+sidebarScrim.addEventListener("click", () => {
+  setSidebarDrawer(false);
+  sidebarToggle.focus();
+});
 sidebar.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && appFrame.classList.contains("is-sidebar-open") && !event.defaultPrevented) {
     event.preventDefault();
@@ -3773,16 +3770,11 @@ document.addEventListener("click", (event) => {
   const link = event.target.closest("a[data-meeting-link]");
   if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  dispatch({ type: "history/meeting-link-clicked", meetingId: link.dataset.meetingLink });
+  dispatch({ type: "history/meeting-link-clicked", meetingId: link.dataset.meetingLink, tab: link.dataset.meetingTab || null });
 });
 $("#open-calendar").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
 $("#meeting-open-calendar").addEventListener("click", openCalendarAtMeeting);
 $("#open-calendar-large").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
-$("#recent-toggle").addEventListener("click", () => {
-  const toggle = $("#recent-toggle");
-  toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
-  renderSidebar(nav());
-});
 $("#cancel-dialog").addEventListener("click", () => $("#close-dialog").click());
 // "Ghi bằng Extension" only points to Settings > Thiết bị (pairing); recording happens in the Extension itself.
 $("#new-meeting-extension").addEventListener("click", () => {
