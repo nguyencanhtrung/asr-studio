@@ -25,3 +25,6 @@ docs/evidence/
 # Generated Settings verification images stay in external artifact storage.
 /docs/assets/frontend/issue-284/before/
 /docs/assets/frontend/issue-284/after/
+
+docs/handoff
+/HUB.md

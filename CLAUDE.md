@@ -37,6 +37,6 @@ Before changing a workflow, the OMP adapter, or running tests in a restricted en
 <!-- studio-hub:start -->
 ## Studio hub: asr-studio
 
-Read and follow `/home/mars/workspace/studio/hub-apps/PROJECT.md` before project work.
+If `HUB.md` exists in this repository root, read and follow it before project work; otherwise continue with this repository's own instructions.
 Keep this repository's applicable instructions above shared hub defaults.
 <!-- studio-hub:end -->
