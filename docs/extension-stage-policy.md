@@ -150,8 +150,12 @@ python -m asr_studio.cli stage-policy enable --acknowledge-old-processes-stopped
 python -m asr_studio.cli stage-policy rollback --reason incompatible-rollback --json
 ```
 
-`status` reports `accepted`, `running`, and `stopping` stage tasks, the task occupying the
-processing slot and whether that slot belongs to stage-policy work, plus `drained`. `disable`
+`status` reads the gate, tasks and slot from one SQLite read snapshot. It reports `accepted`,
+`running`, and `stopping` workflow tasks, the task occupying the processing slot and whether
+that slot belongs to stage-policy work, plus `drained`. Each task carries `stage_policy_owned`
+(text output: `stage_policy_owned=yes|no`). A task of a genuine legacy format-zero workflow
+reports `no`, and so does the slot it or a manual task occupies: the gate does not settle that
+work, so it still blocks `drained`. `disable`
 persists the fence before reconciling accepted/running work: accepted work is canceled and its
 own slot is released; running work is asked to stop and remains visible as `stopping` until the
 worker settles it. The command never reports `drained: true` while a stage task or occupied slot
@@ -167,8 +171,8 @@ pre-policy binary has no gate command; a gate cannot stop an already running old
 
 For maintenance or rollback after the gate exists, pause new captures, disable the gate while
 the compatible workers are still running, and observe status until they settle requested
-cancellations. If legacy or manual work owns the slot, settle it through its existing controls
-too. Stop the app, scheduler and workers only after the reported drain, then replace them with
+cancellations. If a task or the slot reports `stage_policy_owned=no` / `Own slot: no`, legacy or
+manual work holds it; settle it through its existing controls too. Stop the app, scheduler and workers only after the reported drain, then replace them with
 a schema-compatible build and keep admission disabled during maintenance. Stopping the workers
 before they settle running tasks cannot make a drain complete.
 
@@ -323,18 +327,22 @@ The current persisted gate is `disabled` with reason
 `execution_not_ready`.
 
 Rollback is a scheduling contract, not an attention label. Before replacing binaries,
-disable new non-all-on writes and ready admission, stop scheduler/requeue/source-adoption
-paths from creating or rearming incompatible work, and fence non-all-on claim/publication
-on both app and worker. Drain or cancel accepted/running work with epoch/attempt fences;
-release only its slot. A compatible rollback build keeps the additive schema, snapshots,
-terminal reasons, format knowledge, and persisted gate, and schedules known all-on work
-only. A pre-migration binary that rejects the newer schema is not a rollback target.
+fence non-all-on execution: ready admission, scheduler/requeue/source-adoption paths that
+create or rearm incompatible work, and claim/publication on both app and worker. Saving
+future stage Preferences and accepting format-1 recording sessions and archives stay
+allowed; neither starts work or changes an existing snapshot. Drain or cancel
+accepted/running work with epoch/attempt fences; release only its slot. A compatible
+rollback build keeps the additive schema, snapshots, terminal reasons, format knowledge,
+and persisted gate, and schedules known all-on work only. A pre-migration binary that
+rejects the newer schema is not a rollback target.
 
 The disposable migration evidence names the current-source compatible maintenance runtime
-`asr-studio-stage-policy-maintenance-v1`: it opens a v24-shaped copy, upgrades it to v25,
-retains v1 format knowledge, and leaves admission `disabled / execution_not_ready`. This
-name is not an old released binary and does not claim that one can open the newer schema;
-the old-source refusal is tested separately after the upgrade.
+`asr-studio-stage-policy-maintenance-v1`: it opens a seeded v24-shaped copy with
+pre-policy sessions and an in-flight workflow, upgrades it to v25, retains v1 format
+knowledge, and leaves admission `disabled / execution_not_ready`. Legacy rows read as
+format 0 all-on with unchanged ids, source references and create replay. This name is
+not an old released binary. No predecessor binary is run; a separate test proves only
+that the candidate's schema guard refuses a newer schema.
 
 ## Compatibility fixtures and evidence limits
 

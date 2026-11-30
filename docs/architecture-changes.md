@@ -26,9 +26,10 @@ cancel-and-wait rollback. Source confirmation and interrupted-capture holds are 
 of that fence; reopening it must not grant consent, rerun a completed stage or change a
 pinned recipe. Actual supported operator commands and process ordering belong in
 [Extension stage policy](extension-stage-policy.md). An already running old binary must be
-stopped/upgraded; the fence cannot patch it. Fixtures exercise additive upgrade and old-source
-refusal on disposable copies. No live data, credentials or deployment volume is changed by
-these tests.
+stopped/upgraded; the fence cannot patch it. A disposable seeded v24 copy proves the additive
+upgrade keeps legacy rows all-on; a separate test proves only the candidate's newer-schema
+guard. No predecessor binary is run. No live data, credentials or deployment volume is
+changed by these tests.
 Disable commits the gate and its affected workflow/task fences atomically; late scheduler
 diagnostics compare the observed state, workflow epoch, and current attempt before writing.
 

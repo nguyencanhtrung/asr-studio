@@ -313,8 +313,10 @@ def test_internal_extension_artifact_requires_native_capture_gate():
     assert upload["uses"] == "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
     assert upload["with"]["if-no-files-found"] == "error"
     assert upload["with"]["path"].endswith("asr-studio-extension.zip*")
-    assert names.index(native["name"]) < names.index(matrix["name"])
-    assert steps.index(matrix) < steps.index(pairing) < steps.index(bundle) < steps.index(upload)
+    # Each native suite gates the bundle; order between independent suites is irrelevant.
+    for suite in (native, matrix, pairing):
+        assert steps.index(suite) < steps.index(bundle)
+    assert steps.index(bundle) < steps.index(upload)
     assert all("if" not in step for step in (native, matrix, pairing, bundle, upload))
     assert all(
         not step.get("continue-on-error", False)

@@ -20,6 +20,8 @@ const STAGE_HOLD_REASONS = new Set([
   "diarization_rollback_fence",
 ]);
 const MUTATING_ACTIONS = new Set(["retry_notes", "apply_current_settings", "use_current_source"]);
+// Step reasons that older projections (without attention_reason) used for a confirmation hold.
+const LEGACY_ATTENTION_STEP_REASONS = new Set(["interrupted_recording", "source_confirmation_required"]);
 const POLL_DELAY = 1000;
 const POLL_ERROR_DELAY = 2000;
 
@@ -73,6 +75,9 @@ export function normalizeWorkflow(payload) {
     action_blocked_reason_present: actionBlockedReasonPresent,
     action_blocked_reason: actionBlockedReasonPresent && typeof source.action_blocked_reason === "string"
       ? source.action_blocked_reason
+      : null,
+    attention_reason: typeof source.attention_reason === "string" && source.attention_reason
+      ? source.attention_reason
       : null,
     actions: {
       cancel: source.actions.cancel === true,
@@ -258,11 +263,32 @@ function sourceValues(workflow) {
     : null;
 }
 
+// The preflight read ends the action without a POST: install the fresh workflow so the
+// operator sees what changed, and require a new click against the values now displayed.
+function stopAfterRead(state, workflow, error) {
+  const next = { ...state, workflow, action: null, pollPending: false, error, notice: null };
+  return done(next, pollAgain(next));
+}
+
+function sameSource(left, right) {
+  return Boolean(left) && Boolean(right)
+    && left.generation_id === right.generation_id
+    && left.source_version === right.source_version
+    && left.metadata_version === right.metadata_version
+    && left.notes_source_version === right.notes_source_version;
+}
+
 function postReadAction(state, workflow) {
   const action = state.action;
   const epoch = Number(workflow?.epoch);
   if (!action || !workflow || !Number.isSafeInteger(epoch)) return done({ ...state, action: null, error: { code: "invalid_response", text: t("Máy chủ trả về trạng thái xử lý không hợp lệ.") } });
   if (workflow.meeting_id !== state.meetingId || !workflow.actions) return done({ ...state, action: null, error: { code: "meeting_changed", text: t("Cuộc họp đã thay đổi. Hãy tải lại trạng thái rồi thử lại.") } });
+  if (!workflow.actions[action.kind] || isMutationBlocked(workflow, action.kind)) {
+    return stopAfterRead(state, workflow, {
+      code: "action_unavailable",
+      text: t("Workflow đã thay đổi nên thao tác này không còn khả dụng; chưa gửi yêu cầu. Hãy xem trạng thái mới."),
+    });
+  }
   if (action.kind === "apply_current_settings") {
     const nextAction = { ...action, phase: "reading-preferences", epoch };
     return done(
@@ -273,6 +299,14 @@ function postReadAction(state, workflow) {
   if (action.kind === "use_current_source") {
     const source = sourceValues(workflow);
     if (!source) return done({ ...state, workflow, action: null, error: { code: "source_changed", text: t("Chưa có transcript nguồn mới để áp dụng.") } });
+    // Confirm only what the operator saw: the POST carries the click-time source, never a
+    // newer one substituted by this read. The epoch is a concurrency token, not displayed.
+    if (!sameSource(action.intended, source)) {
+      return stopAfterRead(state, workflow, {
+        code: "source_changed_after_click",
+        text: t("Nguồn đang hiển thị đã thay đổi sau khi bạn bấm nên chưa gửi yêu cầu. Hãy xem nguồn mới rồi bấm lại."),
+      });
+    }
     const nextAction = { ...action, phase: "sending", epoch, intended: { ...source } };
     return done(
       { ...state, workflow, action: nextAction },
@@ -284,6 +318,12 @@ function postReadAction(state, workflow) {
     const snapshot = notes && typeof notes.source_snapshot_id === "string" ? notes.source_snapshot_id : null;
     const recipe = Number(notes?.recipe_version);
     if (!snapshot || !Number.isSafeInteger(recipe)) return done({ ...state, workflow, action: null, error: { code: "source_changed", text: t("Nguồn notes đã thay đổi. Hãy tải lại trạng thái rồi thử lại.") } });
+    if (action.intended?.source_snapshot_id !== snapshot || Number(action.intended?.recipe_version) !== recipe) {
+      return stopAfterRead(state, workflow, {
+        code: "source_changed_after_click",
+        text: t("Nguồn notes hoặc phiên bản cài đặt đã thay đổi sau khi bạn bấm nên chưa gửi yêu cầu. Hãy xem trạng thái mới rồi bấm lại."),
+      });
+    }
     const nextAction = { ...action, phase: "sending", epoch, intended: { source_snapshot_id: snapshot, recipe_version: recipe } };
     return done(
       { ...state, workflow, action: nextAction },
@@ -314,7 +354,9 @@ function actionSucceeded(state, action) {
     ? t("Đã yêu cầu thử lại notes từ nguồn transcript hiện tại. Transcript không chạy lại.")
     : kind === "use_current_source"
       ? state.action.intended?.generation_id
-        ? t("Đã áp dụng nguồn transcript đang hiển thị. Notes sẽ dùng phiên bản đã xác nhận.")
+        ? stageEnabled(workflow, "notes")
+          ? t("Đã áp dụng nguồn transcript đang hiển thị. Notes sẽ dùng phiên bản đã xác nhận.")
+          : t("Đã áp dụng nguồn transcript đang hiển thị. Notes đang tắt nên workflow hoàn tất mà không tạo notes.")
         : stageEnabled(workflow, "asr")
           ? stageEnabled(workflow, "notes")
             ? t("Đã xác nhận thông tin cuộc họp. ASR tự động sẽ chép lời bản ghi gốc.")
@@ -446,6 +488,8 @@ const WAITING_REASONS = {
   transcript_required: t("Đang chờ transcript trước khi tạo notes."),
   canceled_by_operator: t("Đã hủy bởi người dùng."),
   stage_disabled: t("Stage này được tắt trong recipe của workflow."),
+  skipped_asr_disabled: t("ASR đang tắt trong recipe của workflow nên không chép lời."),
+  skipped_notes_disabled: t("Notes đang tắt trong recipe của workflow."),
   stage_policy_admission_disabled: t("Máy chủ chưa cho phép tự động xử lý. Kiểm tra cấu hình rồi tải lại trạng thái; ứng dụng không tự thử lại."),
   unknown_stage_policy: t("Máy chủ chưa nhận diện được cấu hình xử lý nên workflow đang được giữ lại. Kiểm tra cấu hình rồi tải lại trạng thái."),
   unknown_stage_policy_format: t("Định dạng cấu hình xử lý không được hỗ trợ nên workflow đang được giữ lại. Cập nhật cấu hình rồi tải lại trạng thái."),
@@ -510,15 +554,53 @@ function stageSkipped(workflow, kind) {
   return !stageEnabled(workflow, kind) || stepOf(workflow, kind)?.state === "skipped";
 }
 
-function stepView(step, waitingReason = step?.waiting_reason) {
+// The workflow's own reason for a confirmation hold. A skipped stage keeps its skip reason,
+// so an ASR-off interrupted prefix is only identifiable from attention_reason; projections
+// without that field still expose the reason on a held step.
+function attentionReason(workflow) {
+  if (workflow?.state !== "needs_attention") return null;
+  if (workflow.attention_reason) return workflow.attention_reason;
+  for (const kind of ["transcription", "notes"]) {
+    const reason = stepOf(workflow, kind)?.waiting_reason;
+    if (LEGACY_ATTENTION_STEP_REASONS.has(reason)) return reason;
+  }
+  return null;
+}
+
+// A skipped row names its real cause. Notes skipped because ASR is off is an unmet
+// dependency, not a Notes-off setting: the saved Notes choice may still be on.
+function skipReason(workflow, step, waitingReason) {
+  const policy = workflow?.stage_policy;
+  const known = isObject(policy) && policy.format_version === 1 && typeof policy.asr === "boolean" && typeof policy.notes === "boolean";
+  if (step.kind === "transcription") {
+    return waitingReason === "skipped_asr_disabled" || (known && !policy.asr)
+      ? WAITING_REASONS.skipped_asr_disabled
+      : WAITING_REASONS.stage_disabled;
+  }
+  if (waitingReason === "skipped_asr_disabled" || (known && !policy.asr)) {
+    return t("Notes cần transcript từ ASR, nhưng ASR đang tắt trong recipe của workflow.");
+  }
+  return waitingReason === "skipped_notes_disabled" || (known && !policy.notes)
+    ? WAITING_REASONS.skipped_notes_disabled
+    : WAITING_REASONS.stage_disabled;
+}
+
+function stepView(step, waitingReason = step?.waiting_reason, { workflow = null, retryNotes = false } = {}) {
   if (!step) return { state: "idle", value: t("Chưa bắt đầu"), reason: null };
   if (["accepted", "running", "stopping"].includes(step.state)) {
     return { state: "active", value: step.state === "stopping" ? t("Đang dừng") : t("Đang xử lý"), reason: null };
   }
-  if (step.state === "skipped") return { state: "skipped", value: t("Đã bỏ qua"), reason: WAITING_REASONS[waitingReason] || WAITING_REASONS.stage_disabled };
+  if (step.state === "skipped") return { state: "skipped", value: t("Đã bỏ qua"), reason: skipReason(workflow, step, waitingReason) };
   if (step.state === "succeeded") return { state: "done", value: t("Hoàn tất"), reason: null };
   if (step.kind === "notes" && step.state === "needs_attention" && waitingReason === "canceled_by_operator") {
-    return { state: "problem", value: t("Cần xử lý"), reason: t("Chọn Thử lại notes trước khi gửi yêu cầu mới.") };
+    // Prescribe the button only while it is shown; a blocked or busy workflow hides it.
+    return {
+      state: "problem",
+      value: t("Cần xử lý"),
+      reason: retryNotes
+        ? t("Chọn Thử lại notes trước khi gửi yêu cầu mới.")
+        : t("Lần gửi Notes trước đã dừng. Khi máy chủ cho phép xử lý, cần xác nhận lại trước khi gửi Notes lần nữa."),
+    };
   }
   if (["failed", "needs_attention"].includes(step.state)) return { state: "problem", value: t("Cần xử lý"), reason: WAITING_REASONS[waitingReason] || t("Workflow cần bạn kiểm tra.") };
   if (step.state === "canceled") return { state: "warning", value: t("Đã hủy"), reason: WAITING_REASONS[waitingReason] || null };
@@ -591,15 +673,18 @@ export function selectProcessing(state) {
   const globalHoldReason = actionBlockedReason(workflow);
   const transcriptStep = stepOf(workflow, "transcription");
   const notesStep = stepOf(workflow, "notes");
-  const transcript = stepView(transcriptStep, stepReasonFor(workflow, transcriptStep));
-  const notes = stepView(notesStep, stepReasonFor(workflow, notesStep));
+  const canRetryNotes = !globalHoldReason && workflow.actions.retry_notes === true;
+  const transcript = stepView(transcriptStep, stepReasonFor(workflow, transcriptStep), { workflow });
+  const notes = stepView(notesStep, stepReasonFor(workflow, notesStep), { workflow, retryNotes: canRetryNotes });
   const canUseSource = !globalHoldReason && workflow.actions.use_current_source === true;
   const source = sourceText(workflow.current_source, workflow, {
     holdReason: globalHoldReason,
     canConfirm: canUseSource,
   });
-  const interruptedStart = canUseSource && !holdReason && workflow.state === "needs_attention" &&
-    stepOf(workflow, "transcription")?.waiting_reason === "interrupted_recording";
+  const interruptedStart = canUseSource && !holdReason && attentionReason(workflow) === "interrupted_recording";
+  // Adopting an existing generation never reruns ASR, so only a source without one is transcribed.
+  const hasGeneration = typeof workflow.current_source?.generation_id === "string";
+  const transcribesPrefix = asrEnabled && !hasGeneration;
   const intended = globalHoldReason
     ? null
     : action?.kind === "apply_current_settings" && intent?.asr
@@ -632,17 +717,21 @@ export function selectProcessing(state) {
     message: holdReason
       ? holdText(holdReason)
       : interruptedStart
-      ? asrEnabled
-        ? notesEnabled
-          ? t("Bản ghi bị gián đoạn nên chưa tự xử lý. Bấm Chép lời phần đã ghi để bắt đầu chép lời và tạo notes.")
-          : t("Bản ghi bị gián đoạn nên chưa tự xử lý. Bấm Chép lời phần đã ghi để bắt đầu chép lời. Notes đang tắt.")
-        : t("Bản ghi bị gián đoạn. ASR và Notes đang tắt cho workflow này; xác nhận để giữ phần đã ghi.")
+      ? !asrEnabled
+        ? t("Bản ghi bị gián đoạn. ASR và Notes đang tắt cho workflow này; xác nhận để giữ phần đã ghi.")
+        : transcribesPrefix
+          ? notesEnabled
+            ? t("Bản ghi bị gián đoạn nên chưa tự xử lý. Bấm Chép lời phần đã ghi để bắt đầu chép lời và tạo notes.")
+            : t("Bản ghi bị gián đoạn nên chưa tự xử lý. Bấm Chép lời phần đã ghi để bắt đầu chép lời. Notes đang tắt.")
+          : notesEnabled
+            ? t("Bản ghi bị gián đoạn nên chưa tự xử lý. Đã có transcript; bấm Xác nhận phần đã ghi để dùng transcript đang hiển thị cho notes. ASR không chạy lại.")
+            : t("Bản ghi bị gián đoạn nên chưa tự xử lý. Đã có transcript; bấm Xác nhận phần đã ghi để dùng transcript đang hiển thị. ASR không chạy lại; Notes đang tắt nên workflow sẽ hoàn tất.")
       : overallText(workflow, holdReason),
     source,
     sourceActionLabel: !canUseSource
       ? null
       : interruptedStart
-      ? asrEnabled ? t("Chép lời phần đã ghi") : t("Xác nhận phần đã ghi")
+      ? transcribesPrefix ? t("Chép lời phần đã ghi") : t("Xác nhận phần đã ghi")
       : workflow.current_source?.generation_id === null && workflow.current_source?.source_version === null
         ? t("Xác nhận thông tin cuộc họp")
         : t("Dùng nguồn đang hiển thị"),

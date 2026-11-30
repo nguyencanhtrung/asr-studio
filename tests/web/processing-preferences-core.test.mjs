@@ -62,7 +62,7 @@ test("automatic preference reads preserve the server version and explain an unse
     meta: { request: opened.state.request },
     response: { body: PREFS },
   }).state;
-  const view = selectPreferences(loaded, CATALOGS);
+  const view = selectPreferences(loaded, { ...CATALOGS, stagePolicy: { asr: true, diarization: true, notes: true } });
   assert.equal(view.version, 4);
   assert.equal(view.waiting, true);
   assert.match(view.providerStatus.text, /Transcript/);
@@ -1181,4 +1181,42 @@ test("settled provider read failures are explicit and do not invent an owner pai
   assert.equal(pendingFirstRead.notesOwner.ownerConfigured, false);
   assert.doesNotMatch(JSON.stringify(pendingFirstRead.notesOwner.text), /kết nối lại|chưa có model/);
   assert.match(JSON.stringify(pendingFirstRead.providerStatus), /Đang kiểm tra/);
+});
+
+test("an unset provider promises waiting Notes only while the committed stage policy runs Notes", () => {
+  const opened = reduce(initialState, { type: "provider/dialog-opened" });
+  const loaded = reduce(opened.state, {
+    type: "provider/processing-preferences-loaded",
+    meta: { request: opened.state.request },
+    response: { body: PREFS },
+  }).state;
+  const text = (stagePolicy) => {
+    const view = selectPreferences(loaded, { ...CATALOGS, stagePolicy });
+    assert.deepEqual(view.message, view.providerStatus);
+    return { text: view.providerStatus.text, waiting: view.waiting };
+  };
+  const allOn = text({ asr: true, diarization: true, notes: true });
+  assert.equal(allOn.text, "Không chọn provider notes. Transcript có thể hoàn tất; notes sẽ chờ đến khi bạn chọn provider.");
+  assert.equal(allOn.waiting, true);
+  for (const policy of [
+    { asr: true, diarization: true, notes: false },
+    { asr: false, diarization: true, notes: true },
+    { asr: false, diarization: false, notes: false },
+  ]) {
+    const view = text(policy);
+    assert.doesNotMatch(view.text, /sẽ chờ/, JSON.stringify(policy));
+    assert.match(view.text, /bỏ qua/, JSON.stringify(policy));
+    assert.equal(view.waiting, false);
+  }
+  assert.doesNotMatch(text({ asr: false, diarization: false, notes: true }).text, /Transcript có thể hoàn tất/);
+  // Before the stage policy is known the copy states its condition instead of a promise.
+  const unknown = text(null);
+  assert.match(unknown.text, /Khi ASR và Notes đều bật/);
+
+  // Account status for a chosen provider is independent of the stage policy.
+  const chosen = reduce(loaded, { type: "provider/processing-preference-edited", field: "notes_provider", value: "antigravity" }).state;
+  for (const stagePolicy of [null, { asr: true, diarization: true, notes: true }, { asr: false, diarization: false, notes: false }]) {
+    const view = selectPreferences(chosen, { ...CATALOGS, stagePolicy });
+    assert.equal(view.providerStatus.text, "Google Antigravity chưa được kết nối. Không tự chuyển sang provider khác.");
+  }
 });

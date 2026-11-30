@@ -1574,7 +1574,7 @@ export function selectProviderOverview(state) {
     overviewProvider(CHATGPT, state.chatgpt, "openai"),
     overviewProvider(ANTIGRAVITY, state.antigravity, "antigravity"),
     { id: "local", name: "Local AI", status: t("Sắp hỗ trợ"), model: null, disabled: true },
-    { id: "processing", name: t("Xử lý tự động"), status: t("Chọn ngôn ngữ transcript và provider notes cho các bản ghi mới từ extension. Model ASR và model/effort notes lấy từ panel sở hữu. Không chọn provider nghĩa là transcript vẫn có thể hoàn tất nhưng notes sẽ chờ."), model: null, disabled: false },
+    { id: "processing", name: t("Xử lý tự động"), status: t("Chọn ngôn ngữ transcript và provider notes cho các bản ghi mới từ extension. Model ASR và model/effort notes lấy từ panel sở hữu. Khi ASR và Notes đều bật trong công tắc đã lưu, không chọn provider nghĩa là transcript vẫn có thể hoàn tất nhưng notes sẽ chờ. Khi một trong hai tắt, Notes bị bỏ qua thay vì chờ."), model: null, disabled: false },
   ];
 }
 

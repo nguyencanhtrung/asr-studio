@@ -1,4 +1,4 @@
-import { initialState, isPending, reduce, sessionsRenderKey, visibleSessions } from "./control-core.js";
+import { initialState, isPending, reduce, sessionsRenderKey, uploadAttention, visibleSessions } from "./control-core.js";
 import { canRetryUpload } from "./upload-core.js";
 import { MIME_TYPE, normalizeServerUrl, permissionPattern } from "./protocol.js";
 import { recordedDurationLabel } from "./capture-core.js";
@@ -202,6 +202,7 @@ function uploadText(upload, capture) {
   if (upload?.state === "failed") return t("gửi thất bại");
   if (upload?.state === "finalizing" || upload?.state === "finalize_pending") return t("chờ xác nhận");
   if (upload?.state === "retryable") return t("sẽ thử lại");
+  if (upload?.state === "needs_attention") return t(uploadAttention(upload).label);
   if (upload?.state === "needs_reconnect" || upload?.state === "auth_required") return t("cần kết nối lại");
   if (upload?.state === "server_failed" || upload?.state === "receipt_mismatch") return t("lỗi xác nhận");
   if (upload?.state === "receiving") return capture?.status === "recording" ? t("đang gửi trong khi ghi") : t("đang gửi");
@@ -258,7 +259,8 @@ function renderSessionRow(session) {
   if (session.upload.error) {
     const error = document.createElement("p");
     error.className = "error";
-    error.textContent = localizedError(session.upload.error);
+    const attention = uploadAttention(session.upload);
+    error.textContent = attention ? t(attention.message) : localizedError(session.upload.error);
     copy.append(error);
   }
   if (session.upload.awaitingChoice) {

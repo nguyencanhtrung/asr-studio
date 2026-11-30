@@ -80,6 +80,20 @@ DIARIZATION_ROLLBACK_FENCE_REASON = "diarization_rollback_fence"
 DIARIZATION_ROLLBACK_FENCE_MESSAGE = (
     "Automatic diarization-off admission is paused while the rollback fence is active."
 )
+# SQL twin of an executable format-1 workflow policy with diarization off.  The
+# scheduler excludes these rows while the rollback fence is active, so they cannot
+# fill its bounded FIFO window ahead of admissible work.
+_FENCED_DIARIZATION_OFF_SQL = (
+    "workflows.stage_policy_quarantine_format IS NULL "
+    "AND typeof(workflows.stage_policy_format) = 'integer' "
+    f"AND workflows.stage_policy_format = {STAGE_POLICY_FORMAT_VERSION} "
+    "AND typeof(workflows.stage_asr_enabled) = 'integer' "
+    "AND workflows.stage_asr_enabled IN (0, 1) "
+    "AND typeof(workflows.stage_notes_enabled) = 'integer' "
+    "AND workflows.stage_notes_enabled IN (0, 1) "
+    "AND typeof(workflows.stage_diarization_enabled) = 'integer' "
+    "AND workflows.stage_diarization_enabled = 0"
+)
 
 
 def _same_epoch(left: object, right: object) -> bool:
@@ -236,14 +250,25 @@ def processing_stage_capabilities(data_dir: Path) -> dict[str, object]:
 STAGE_POLICY_MAINTENANCE_RUNTIME = "asr-studio-stage-policy-maintenance-v1"
 
 
+def _stage_policy_owns_task(task: sqlite3.Row) -> bool:
+    """A workflow task belongs to the gate unless its workflow is genuine legacy work."""
+    return task["processing_workflow_id"] is not None and not _is_genuine_legacy_workflow(task)
+
+
 def _stage_policy_status(connection: sqlite3.Connection) -> dict[str, object]:
     gate = _stage_policy_gate(connection)
     admission = admission_from_row(gate)
+    # Genuine legacy format-zero workflows stay outside the gate: they count toward the
+    # conservative drain result, but the gate does not own or settle them.
     active_tasks = connection.execute(
-        "SELECT id, kind, status, processing_workflow_id, processing_step_id "
-        "FROM tasks WHERE processing_workflow_id IS NOT NULL "
-        "AND status IN ('accepted', 'running', 'stopping') "
-        "ORDER BY accepted_at, id"
+        "SELECT tasks.id, tasks.kind, tasks.status, tasks.processing_workflow_id, "
+        "tasks.processing_step_id, workflows.stage_policy_format, "
+        "workflows.stage_policy_quarantine_format "
+        "FROM tasks LEFT JOIN processing_workflows AS workflows "
+        "ON workflows.id = tasks.processing_workflow_id "
+        "WHERE tasks.processing_workflow_id IS NOT NULL "
+        "AND tasks.status IN ('accepted', 'running', 'stopping') "
+        "ORDER BY tasks.accepted_at, tasks.id"
     ).fetchall()
     active_by_status = {
         status: sum(1 for task in active_tasks if task["status"] == status)
@@ -255,15 +280,17 @@ def _stage_policy_status(connection: sqlite3.Connection) -> dict[str, object]:
     active_task_id = slot["active_task_id"] if slot is not None else None
     slot_task = (
         connection.execute(
-            "SELECT processing_workflow_id FROM tasks WHERE id = ?", (active_task_id,)
+            "SELECT tasks.processing_workflow_id, workflows.stage_policy_format, "
+            "workflows.stage_policy_quarantine_format FROM tasks "
+            "LEFT JOIN processing_workflows AS workflows "
+            "ON workflows.id = tasks.processing_workflow_id WHERE tasks.id = ?",
+            (active_task_id,),
         ).fetchone()
         if active_task_id is not None
         else None
     )
     slot_is_free = active_task_id is None
-    slot_owned_by_stage_policy = bool(
-        slot_task is not None and slot_task["processing_workflow_id"] is not None
-    )
+    slot_owned_by_stage_policy = slot_task is not None and _stage_policy_owns_task(slot_task)
     return {
         "runtime_mode": STAGE_POLICY_MAINTENANCE_RUNTIME,
         "format_version": admission["format_version"],
@@ -282,6 +309,7 @@ def _stage_policy_status(connection: sqlite3.Connection) -> dict[str, object]:
                     "status": task["status"],
                     "workflow_id": task["processing_workflow_id"],
                     "step_id": task["processing_step_id"],
+                    "stage_policy_owned": _stage_policy_owns_task(task),
                 }
                 for task in active_tasks
             ],
@@ -298,7 +326,12 @@ def _stage_policy_status(connection: sqlite3.Connection) -> dict[str, object]:
 def processing_stage_policy_status(data_dir: Path) -> dict[str, object]:
     """Read the persisted gate and its actual drain state without initializing storage."""
     with _connect_read_only(data_dir) as connection:
-        return _stage_policy_status(connection)
+        # One snapshot: the gate, tasks and slot must describe the same committed state.
+        connection.execute("BEGIN")
+        try:
+            return _stage_policy_status(connection)
+        finally:
+            connection.rollback()
 
 
 def _operator_gate_reason(value: object, *, default: str | None = None) -> str | None:
@@ -682,6 +715,19 @@ def _stage_is_enabled(policy: dict[str, object], kind: str) -> bool:
     raise ValueError(f"Unknown processing stage: {kind}")
 
 
+def _disabled_stage_reason(policy: dict[str, object]) -> str:
+    """Name why a disabled stage is skipped: ASR off also disables its Notes dependency."""
+    return "skipped_asr_disabled" if not bool(policy["asr"]) else "skipped_notes_disabled"
+
+
+def workflow_notes_stage_enabled(data_dir: Path, meeting_id: str) -> bool:
+    """Return whether the meeting's immutable workflow policy can run Notes."""
+    with _connect(data_dir) as connection:
+        workflow = _workflow_row(connection, meeting_id)
+    policy = _workflow_stage_policy(workflow) if workflow is not None else None
+    return policy is not None and _stage_is_enabled(policy, "notes")
+
+
 def _stage_policy_admission_reason(
     connection: sqlite3.Connection, workflow: sqlite3.Row
 ) -> str | None:
@@ -884,9 +930,7 @@ def ready_handoff_tx(connection: sqlite3.Connection, session_id: str) -> str | N
         step_id = _new_id()
         stage_is_skipped = policy is not None and not _stage_is_enabled(policy, kind)
         if stage_is_skipped:
-            waiting_reason = (
-                "skipped_asr_disabled" if not bool(policy["asr"]) else "skipped_notes_disabled"
-            )
+            waiting_reason = _disabled_stage_reason(policy)
             step_state = "succeeded"
         elif state == "needs_attention":
             waiting_reason = attention_reason
@@ -989,6 +1033,16 @@ def processing_state(data_dir: Path, meeting_id: str) -> dict[str, object] | Non
             (meeting_id,),
         ).fetchone()
         action_blocked_reason = _stage_policy_admission_reason(connection, workflow)
+        # Mutation actions wait until a started or stopping task settles; cancel does not.
+        task_active = (
+            connection.execute(
+                "SELECT 1 FROM tasks WHERE processing_workflow_id = ? "
+                "AND status IN ('accepted', 'running', 'stopping') LIMIT 1",
+                (workflow["id"],),
+            ).fetchone()
+            is not None
+        )
+    mutation_allowed = action_blocked_reason is None and not task_active
     stage_policy = _workflow_stage_policy(workflow)
     stage_policy_view = (
         {
@@ -1016,6 +1070,9 @@ def processing_state(data_dir: Path, meeting_id: str) -> dict[str, object] | Non
         "id": workflow["id"],
         "meeting_id": meeting_id,
         "state": workflow["state"],
+        "attention_reason": (
+            workflow["last_error_code"] if workflow["state"] == "needs_attention" else None
+        ),
         "epoch": workflow["epoch"],
         "execution_epoch": workflow["epoch"],
         "ready_sequence": workflow["ready_sequence"],
@@ -1075,13 +1132,12 @@ def processing_state(data_dir: Path, meeting_id: str) -> dict[str, object] | Non
         "action_blocked_reason": action_blocked_reason,
         "actions": {
             "cancel": workflow["state"] not in {"canceled", "deleted", "succeeded"},
-            "retry_notes": action_blocked_reason is None
+            "retry_notes": mutation_allowed
             and workflow["state"] not in {"canceled", "deleted"}
             and any(step["kind"] == "notes" and step["source_snapshot_id"] for step in steps),
-            "apply_current_settings": action_blocked_reason is None
+            "apply_current_settings": mutation_allowed
             and workflow["state"] in {"waiting", "needs_attention"},
-            "use_current_source": action_blocked_reason is None
-            and workflow["state"] == "needs_attention",
+            "use_current_source": mutation_allowed and workflow["state"] == "needs_attention",
         },
     }
 
@@ -1236,7 +1292,7 @@ def _mark_stage_policy_attention(
             _skip_stage(
                 connection,
                 step["id"],
-                "skipped_asr_disabled" if not bool(policy["asr"]) else "skipped_notes_disabled",
+                _disabled_stage_reason(policy),
             )
             continue
         connection.execute(
@@ -2309,19 +2365,24 @@ def apply_current_settings(
                 "preferences_changed",
                 "Processing preferences changed; reload and confirm them.",
             )
-        if prefs["notes_provider"] is not None and (
-            confirmed_pin is None
-            or any(
-                confirmed_pin.get(key) != prefs[column]
-                for key, column in (
-                    ("provider", "notes_provider"),
-                    ("model", "notes_model"),
+        # A Notes-off workflow never runs the selected provider, so it needs no pin.
+        if (
+            prefs["notes_provider"] is not None
+            and _stage_is_enabled(policy, "notes")
+            and (
+                confirmed_pin is None
+                or any(
+                    confirmed_pin.get(key) != prefs[column]
+                    for key, column in (
+                        ("provider", "notes_provider"),
+                        ("model", "notes_model"),
+                    )
                 )
-            )
-            or not _notes_effort_matches(
-                prefs["notes_provider"],
-                prefs["notes_reasoning_effort"],
-                confirmed_pin.get("reasoning_effort"),
+                or not _notes_effort_matches(
+                    prefs["notes_provider"],
+                    prefs["notes_reasoning_effort"],
+                    confirmed_pin.get("reasoning_effort"),
+                )
             )
         ):
             raise ProcessingError(
@@ -2340,8 +2401,13 @@ def apply_current_settings(
             else "waiting"
         )
         new_epoch = expected_epoch + 1
+        # A workflow that stays held keeps its cause: gate reconciliation and the public
+        # attention_reason both read it.  Only leaving needs_attention clears it.
         connection.execute(
-            "UPDATE processing_workflows SET epoch = ?, state = ?, asr_choice = ?, asr_language = ?, notes_provider = ?, notes_model = ?, notes_reasoning_effort = ?, notes_output_language = ?, preferences_version = ?, last_error_code = NULL, last_error_message = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            "UPDATE processing_workflows SET epoch = ?, state = ?, asr_choice = ?, asr_language = ?, notes_provider = ?, notes_model = ?, notes_reasoning_effort = ?, notes_output_language = ?, preferences_version = ?, "
+            "last_error_code = CASE WHEN ? = 'needs_attention' THEN last_error_code END, "
+            "last_error_message = CASE WHEN ? = 'needs_attention' THEN last_error_message END, "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
             (
                 new_epoch,
                 next_state,
@@ -2352,6 +2418,8 @@ def apply_current_settings(
                 prefs["notes_reasoning_effort"],
                 prefs["notes_output_language"],
                 prefs["version"],
+                next_state,
+                next_state,
                 workflow["id"],
             ),
         )
@@ -2566,7 +2634,7 @@ def use_current_source(
                 _skip_stage(
                     connection,
                     notes["id"],
-                    "skipped_asr_disabled" if not bool(policy["asr"]) else "skipped_notes_disabled",
+                    _disabled_stage_reason(policy),
                 )
             transcription = connection.execute(
                 "SELECT * FROM processing_steps WHERE id = ?", (transcription["id"],)
@@ -2653,7 +2721,7 @@ def use_current_source(
                     request_hash=_hash(meeting_id, "source", snapshot_id, new_epoch),
                 )
             else:
-                _skip_stage(connection, step["id"], "skipped_notes_disabled")
+                _skip_stage(connection, step["id"], _disabled_stage_reason(policy))
     return processing_state(data_dir, meeting_id) or {}
 
 
@@ -2747,9 +2815,7 @@ def _reconcile_stage_policy_gate_tx(connection: sqlite3.Connection) -> int:
                     _skip_stage(
                         connection,
                         step["id"],
-                        "skipped_asr_disabled"
-                        if not bool(policy["asr"])
-                        else "skipped_notes_disabled",
+                        _disabled_stage_reason(policy),
                     )
                     continue
                 if _notes_attempt_started(connection, step, workflow_epoch=workflow["epoch"]):
@@ -2981,13 +3047,17 @@ class AutomaticProcessingScheduler:
             return 0
         admitted = 0
         grace_pending = False
+        fence_enabled = _diarization_rollback_fence_enabled()
+        if fence_enabled:
+            self._mark_diarization_fenced_steps()
         with _connect(self.settings.data_dir) as connection:
             rows = connection.execute(
                 "SELECT workflows.*, steps.id AS step_id, steps.state AS step_state, steps.waiting_reason, steps.current_attempt_id, steps.attempt_number, steps.source_snapshot_id, "
                 "(SELECT request_id FROM processing_attempts WHERE id = steps.current_attempt_id) AS attempt_request_id "
                 "FROM processing_workflows AS workflows JOIN processing_steps AS steps ON steps.workflow_id = workflows.id "
                 "WHERE workflows.state IN ('waiting', 'needs_attention') AND steps.kind = 'transcription' AND steps.state = 'waiting' AND steps.next_eligible_at <= ? "
-                "ORDER BY workflows.ready_sequence, workflows.id LIMIT ?",
+                + (f"AND NOT ({_FENCED_DIARIZATION_OFF_SQL}) " if fence_enabled else "")
+                + "ORDER BY workflows.ready_sequence, workflows.id LIMIT ?",
                 (self.clock(), MAX_WORKFLOWS),
             ).fetchall()
         for row in rows:
@@ -3110,6 +3180,42 @@ class AutomaticProcessingScheduler:
         admitted += self._admit_notes()
         return admitted
 
+    def _mark_diarization_fenced_steps(self) -> None:
+        """Record the rollback-fence diagnostic on a bounded batch of fenced waiting steps.
+
+        One statement observes and writes each row, so the compare-and-set matches the
+        per-row diagnostic: only still-waiting steps change and source holds are kept.
+        """
+        with _connect(self.settings.data_dir) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            gate = _stage_policy_gate(connection)
+            if (
+                persisted_format_version(gate["format_version"]) != STAGE_POLICY_FORMAT_VERSION
+                or gate["admission"] != "enabled"
+            ):
+                return
+            kept_reasons = (*sorted(ATTENTION_REASONS), DIARIZATION_ROLLBACK_FENCE_REASON)
+            connection.execute(
+                "UPDATE processing_steps SET waiting_reason = ?, last_error_message = ?, "
+                "updated_at = CURRENT_TIMESTAMP WHERE state = 'waiting' AND id IN ("
+                "SELECT steps.id FROM processing_workflows AS workflows "
+                "JOIN processing_steps AS steps ON steps.workflow_id = workflows.id "
+                "WHERE workflows.state IN ('waiting', 'needs_attention') "
+                "AND steps.kind = 'transcription' AND steps.state = 'waiting' "
+                "AND steps.next_eligible_at <= ? "
+                f"AND (steps.waiting_reason IS NULL OR steps.waiting_reason NOT IN "
+                f"({', '.join('?' for _ in kept_reasons)})) "
+                f"AND {_FENCED_DIARIZATION_OFF_SQL} "
+                "ORDER BY workflows.ready_sequence, workflows.id LIMIT ?)",
+                (
+                    DIARIZATION_ROLLBACK_FENCE_REASON,
+                    DIARIZATION_ROLLBACK_FENCE_MESSAGE,
+                    self.clock(),
+                    *kept_reasons,
+                    MAX_WORKFLOWS,
+                ),
+            )
+
     def _admit_notes(self) -> int:
         admitted = 0
         with _connect(self.settings.data_dir) as connection:
@@ -3199,7 +3305,19 @@ class AutomaticProcessingScheduler:
                 (MAX_STEPS,),
             ).fetchall()
             for step in failed:
-                if step["attempt_number"] >= MAX_RETRIES:
+                # Attempt numbers stay immutable history.  A gate cutover that canceled an
+                # attempt before its task started is not an execution failure, so it does
+                # not consume the retry budget or lengthen the backoff.
+                never_started_cutovers = connection.execute(
+                    "SELECT COUNT(*) FROM processing_attempts AS attempts "
+                    "JOIN tasks ON tasks.id = attempts.task_id "
+                    "WHERE attempts.step_id = ? AND attempts.state = 'canceled' "
+                    "AND attempts.error_code = 'stage_policy_admission_disabled' "
+                    "AND tasks.started_at IS NULL",
+                    (step["id"],),
+                ).fetchone()[0]
+                executions = step["attempt_number"] - never_started_cutovers
+                if executions >= MAX_RETRIES:
                     continue
                 workflow = connection.execute(
                     "SELECT * FROM processing_workflows WHERE id = ?", (step["workflow_id"],)
@@ -3216,9 +3334,7 @@ class AutomaticProcessingScheduler:
                     _skip_stage(
                         connection,
                         step["id"],
-                        "skipped_asr_disabled"
-                        if not bool(policy["asr"])
-                        else "skipped_notes_disabled",
+                        _disabled_stage_reason(policy),
                     )
                     continue
                 admission_reason = _stage_policy_admission_reason(connection, workflow)
@@ -3245,7 +3361,7 @@ class AutomaticProcessingScheduler:
                         "next_eligible_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                         (
                             step["last_error_code"] or "retry",
-                            self.clock() + RETRY_BASE_SECONDS * attempt_number,
+                            self.clock() + RETRY_BASE_SECONDS * (executions + 1),
                             step["id"],
                         ),
                     )

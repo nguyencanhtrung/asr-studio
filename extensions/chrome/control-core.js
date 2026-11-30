@@ -86,6 +86,20 @@ export function reduce(state, action) {
   }
 }
 
+// The worker never retries these by itself; each message names who can act.
+// The recording stays on this device in every case.
+const STORED_INTENT_ATTENTION = "Không thể tự động gửi lại bản ghi này vì thông tin yêu cầu tạo phiên đã lưu bị thiếu hoặc không khớp. Bản ghi vẫn được giữ trên máy này; hãy liên hệ người vận hành ASR Studio trước khi bỏ bản ghi.";
+const UPLOAD_ATTENTION = Object.freeze({
+  stage_policy_not_ready: "Server chưa bật chế độ xử lý tương thích với tiện ích này. Bản ghi vẫn được giữ trên máy này; hãy nhờ quản trị viên server bật chế độ đó rồi bấm Thử gửi lại.",
+  intent_missing: STORED_INTENT_ATTENTION,
+  invalid_create_intent: STORED_INTENT_ATTENTION
+});
+
+export function uploadAttention(upload) {
+  if (upload?.state !== "needs_attention") return null;
+  return { label: "cần xử lý", message: UPLOAD_ATTENTION[upload.error?.code] || STORED_INTENT_ATTENTION };
+}
+
 export function isPending(state, kind) {
   return Object.values(state.pending).includes(kind);
 }

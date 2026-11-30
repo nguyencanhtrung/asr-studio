@@ -3,14 +3,18 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+import asr_studio.processing as processing_module
 from asr_studio import notes_runner
 from asr_studio.chatgpt import ChatGPTError
+from asr_studio.cli import main as cli_main
 from asr_studio.config import Settings
 from asr_studio.extension_auth import ExtensionSessionIdentity
 from asr_studio.extension_ingest import (
@@ -27,6 +31,7 @@ from asr_studio.processing import (
     admit_automatic_transcription,
     apply_current_settings,
     cancel_workflow,
+    processing_preferences,
     processing_stage_policy,
     processing_stage_policy_status,
     processing_state,
@@ -36,6 +41,7 @@ from asr_studio.processing import (
     set_processing_stage_gate,
     use_current_source,
 )
+from asr_studio.processing_routes import install_processing_routes
 from asr_studio.storage import database_path, initialize
 from asr_studio.tasks import (
     accept_transcription_task,
@@ -2322,3 +2328,469 @@ def test_normal_cancel_settles_running_step_without_changing_completed_stages(
     reloaded = processing_state(data_dir, meeting_id)
     assert reloaded is not None
     assert next(s for s in reloaded["steps"] if s["kind"] == stage)["state"] == "canceled"
+
+
+class _DisconnectedNotesProvider:
+    """Offline provider whose pin read fails like a disconnected ChatGPT account."""
+
+    def __init__(self):
+        self.store = SimpleNamespace(operation=lambda: nullcontext())
+        self.pin_reads = 0
+
+    def notes_task_pin(self):
+        self.pin_reads += 1
+        raise ChatGPTError(409, "provider_disconnected", "Connect ChatGPT before creating notes.")
+
+
+def _apply_settings_client(data_dir, tmp_path, provider):
+    app = FastAPI()
+    install_processing_routes(
+        app, Settings(data_dir=data_dir, auth_dir=tmp_path / "auth"), provider, provider
+    )
+    return TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.mark.parametrize("diarization", [False, True])
+def test_notes_off_apply_settings_does_not_need_a_connected_notes_provider(tmp_path, diarization):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=diarization, notes=False
+    )
+    preferences = save_processing_preferences(
+        data_dir,
+        asr_choice="auto",
+        asr_language="en",
+        notes_provider="chatgpt",
+        notes_model="offline",
+        notes_reasoning_effort="high",
+        notes_output_language="vi",
+    )
+    provider = _DisconnectedNotesProvider()
+    response = _apply_settings_client(data_dir, tmp_path, provider).post(
+        f"/api/meetings/{meeting_id}/processing/apply-current-settings",
+        json={
+            "expected_pipeline_epoch": 1,
+            "expected_preferences_version": preferences["version"],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert provider.pin_reads == 0
+    applied = response.json()
+    assert applied["epoch"] == 2
+    assert applied["pinned"]["asr_language"] == "en"
+    assert applied["preferences_version"] == preferences["version"]
+    assert next(s for s in applied["steps"] if s["kind"] == "notes")["state"] == "skipped"
+
+
+def test_notes_on_apply_settings_maps_disconnected_provider_to_its_safe_error(tmp_path):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=True
+    )
+    preferences = save_processing_preferences(
+        data_dir,
+        asr_choice="auto",
+        asr_language="en",
+        notes_provider="chatgpt",
+        notes_model="offline",
+        notes_reasoning_effort="high",
+        notes_output_language="vi",
+    )
+    provider = _DisconnectedNotesProvider()
+    response = _apply_settings_client(data_dir, tmp_path, provider).post(
+        f"/api/meetings/{meeting_id}/processing/apply-current-settings",
+        json={
+            "expected_pipeline_epoch": 1,
+            "expected_preferences_version": preferences["version"],
+        },
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "provider_disconnected"
+    assert provider.pin_reads == 1
+    unchanged = processing_state(data_dir, meeting_id)
+    assert unchanged is not None
+    assert unchanged["epoch"] == 1 and unchanged["pinned"]["asr_language"] == "vi"
+
+
+def test_apply_in_reopen_interval_keeps_media_only_gate_hold_until_reconcile(tmp_path):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=False, diarization=True, notes=True, gate_admission="disabled"
+    )
+    set_processing_stage_gate(data_dir, admission="enabled")
+    reopened = processing_state(data_dir, meeting_id)
+    assert reopened is not None
+    assert reopened["state"] == "needs_attention"
+    assert reopened["actions"]["apply_current_settings"] is True
+
+    applied = apply_current_settings(
+        data_dir,
+        meeting_id,
+        expected_epoch=reopened["epoch"],
+        expected_preferences_version=processing_preferences(data_dir)["version"],
+    )
+    assert applied["state"] == "needs_attention"
+
+    reconcile_stage_policy_gate(data_dir)
+    settled = processing_state(data_dir, meeting_id)
+    assert settled is not None
+    assert settled["state"] == "succeeded"
+    assert [(s["kind"], s["state"], s["waiting_reason"]) for s in settled["steps"]] == [
+        ("notes", "skipped", "skipped_asr_disabled"),
+        ("transcription", "skipped", "skipped_asr_disabled"),
+    ]
+    assert applied["attention_reason"] == "stage_policy_admission_disabled"
+    assert settled["attention_reason"] is None
+
+
+def test_apply_in_reopen_interval_keeps_asr_gate_hold_until_reconcile_reopens(tmp_path):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=False, gate_admission="disabled"
+    )
+    set_processing_stage_gate(data_dir, admission="enabled")
+    reopened = processing_state(data_dir, meeting_id)
+    assert reopened is not None and reopened["state"] == "needs_attention"
+
+    applied = apply_current_settings(
+        data_dir,
+        meeting_id,
+        expected_epoch=reopened["epoch"],
+        expected_preferences_version=processing_preferences(data_dir)["version"],
+    )
+
+    reconcile_stage_policy_gate(data_dir)
+    settled = processing_state(data_dir, meeting_id)
+    assert settled is not None
+    transcription = next(s for s in settled["steps"] if s["kind"] == "transcription")
+    assert transcription["state"] == "waiting" and transcription["waiting_reason"] is None
+    assert settled["state"] == "waiting"
+    assert applied["attention_reason"] == "stage_policy_admission_disabled"
+    assert settled["attention_reason"] is None
+
+
+def test_interrupted_asr_off_projects_its_attention_reason(tmp_path):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=False, diarization=False, notes=True, finalize_capture_complete=False
+    )
+    held = processing_state(data_dir, meeting_id)
+    assert held is not None
+    assert held["state"] == "needs_attention"
+    assert held["action_blocked_reason"] is None
+    assert [s["waiting_reason"] for s in held["steps"]] == ["skipped_asr_disabled"] * 2
+    assert held["attention_reason"] == "interrupted_recording"
+
+
+def test_interrupted_asr_off_manual_adoption_keeps_asr_dependency(tmp_path, monkeypatch):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=False, diarization=False, notes=True, finalize_capture_complete=False
+    )
+    monkeypatch.setattr("asr_studio.tasks.prepared_engine_directory", lambda *_args: None)
+    monkeypatch.setattr("asr_studio.tasks.prepared_diarization_directory", lambda path: path)
+    accepted = accept_transcription_task(
+        data_dir,
+        meeting_id=meeting_id,
+        request_id="manual-after-off-01",
+        model_path=Path("/models/whisper-small"),
+        language_hint="vi",
+        device="cpu",
+        compute_type="int8",
+        worker_ready=True,
+        asr_model="whisper-small",
+        asr_choice="whisper-small",
+    )
+    claimed = claim_next_task(data_dir, owner_id="manual-owner", role="transcription")
+    assert claimed is not None and claimed["id"] == accepted["id"]
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute("UPDATE tasks SET stage = 'publishing' WHERE id = ?", (claimed["id"],))
+    assert publish_complete_generation(
+        data_dir,
+        claimed["id"],
+        owner_id="manual-owner",
+        segments=[{"id": "c" * 32, "start_seconds": 0, "end_seconds": 1, "text": "Manual."}],
+        language_probability=None,
+        elapsed_seconds=0.1,
+    )
+    current = processing_state(data_dir, meeting_id)
+    assert current is not None
+    adopted = use_current_source(
+        data_dir,
+        meeting_id,
+        expected_epoch=current["epoch"],
+        **{f"expected_{key}": value for key, value in current["current_source"].items()},
+    )
+    assert adopted["state"] == "succeeded"
+    assert [(s["kind"], s["state"], s["waiting_reason"]) for s in adopted["steps"]] == [
+        ("notes", "skipped", "skipped_asr_disabled"),
+        ("transcription", "skipped", "skipped_asr_disabled"),
+    ]
+    assert adopted["attention_reason"] is None
+
+
+def test_diarization_rollback_fence_does_not_starve_later_community_work(tmp_path, monkeypatch):
+    data_dir, first_meeting = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=False
+    )
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        for index in range(2, 34):
+            meeting_id = f"fence-meeting-{index}"
+            session_id = f"{index:032x}"
+            connection.execute(
+                "INSERT INTO meetings(id, title, language_hint) VALUES (?, 'Fence', 'vi')",
+                (meeting_id,),
+            )
+            connection.execute(
+                "INSERT INTO extension_recording_sessions(id, owner_id, client_recording_id, "
+                "capture_epoch, payload_fingerprint, language_hint, language_hint_omitted, "
+                "mime_type, state, epoch, next_sequence, next_offset, stage_policy_format, "
+                "stage_policy_intent_json, finalize_capture_complete) "
+                "VALUES (?, ?, ?, ?, ?, 'vi', 1, 'audio/webm;codecs=opus', 'archived', 1, 0, 0, "
+                "1, '{\"format_version\":1}', 1)",
+                (session_id, "o" * 16, f"client-{session_id}", f"capture-{session_id}", "f" * 64),
+            )
+            connection.execute(
+                "INSERT INTO recordings(id, meeting_id, extension_session_id, storage_key, "
+                "content_type, duration_seconds) VALUES (?, ?, ?, NULL, NULL, NULL)",
+                (f"recording-{session_id}", meeting_id, session_id),
+            )
+            if index == 33:
+                connection.execute(
+                    "UPDATE processing_preferences SET stage_diarization_enabled = 1 WHERE id = 1"
+                )
+            assert publish_ready_derivative(
+                connection,
+                session_id,
+                derivative_key=f"recordings/{session_id}.m4a",
+                duration_seconds=12.0,
+            )
+    community_meeting = "fence-meeting-33"
+    monkeypatch.setenv("ASR_DIARIZATION_ROLLBACK_FENCE", "1")
+    monkeypatch.setattr("asr_studio.worker.is_healthy", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr("asr_studio.runtime.read_runtime_profile", lambda *_args: object())
+    monkeypatch.setattr(
+        "asr_studio.processing.resolve_run",
+        lambda *_args: {
+            "asr_model": "whisper-small",
+            "model_path": "/models/whisper-small",
+            "device": "cpu",
+            "compute_type": "int8",
+        },
+    )
+    monkeypatch.setattr("asr_studio.processing.prepared_engine_directory", lambda *_args: None)
+    monkeypatch.setattr("asr_studio.processing.prepared_diarization_directory", lambda path: path)
+    scheduler = AutomaticProcessingScheduler(
+        Settings(data_dir=data_dir, auth_dir=tmp_path / "auth"),
+        None,
+        None,
+        sleep=lambda _seconds: None,
+    )
+
+    assert scheduler.reconcile_once() == 1
+    community = processing_state(data_dir, community_meeting)
+    assert community is not None
+    transcription = next(s for s in community["steps"] if s["kind"] == "transcription")
+    assert transcription["task_id"] is not None
+    for meeting_id in [first_meeting, *(f"fence-meeting-{i}" for i in range(2, 33))]:
+        fenced = processing_state(data_dir, meeting_id)
+        assert fenced is not None
+        step = next(s for s in fenced["steps"] if s["kind"] == "transcription")
+        assert step["state"] == "waiting" and step["task_id"] is None
+        assert step["waiting_reason"] == "diarization_rollback_fence"
+
+
+def _admit_current_transcription(data_dir, meeting_id):
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    step = next(s for s in state["steps"] if s["kind"] == "transcription")
+    attempt = next(
+        a
+        for a in state["attempts"]
+        if a["step_id"] == step["id"] and a["attempt_number"] == step["attempt_number"]
+    )
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        admitted = admit_automatic_transcription(
+            connection,
+            workflow_id=state["id"],
+            epoch=state["epoch"],
+            request_id=attempt["request_id"],
+            request_hash="r" * 64,
+            model_path=Path("/models/whisper-small"),
+            asr_model="whisper-small",
+            language_hint="vi",
+            device="cpu",
+            compute_type="int8",
+            diarization_model_path=Path("/missing/community-1"),
+            duration_seconds=12.0,
+        )
+    assert admitted is not None
+    return admitted
+
+
+def _fail_claimed_transcription(data_dir, admitted):
+    claimed = claim_next_task(data_dir, owner_id="retry-owner", role="transcription")
+    assert claimed is not None and claimed["id"] == admitted["task_id"]
+    assert fail_task(
+        data_dir,
+        claimed["id"],
+        owner_id="retry-owner",
+        error_code="transient_model",
+        message="Synthetic transient failure.",
+        elapsed_seconds=0.1,
+    )
+
+
+def _retry_scheduler(data_dir, tmp_path):
+    return AutomaticProcessingScheduler(
+        Settings(data_dir=data_dir, auth_dir=tmp_path / "auth"),
+        None,
+        None,
+        clock=lambda: 0.0,
+        sleep=lambda _seconds: None,
+    )
+
+
+def test_never_started_cutover_cancellations_do_not_consume_failure_budget(tmp_path):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=False
+    )
+    for _ in range(5):
+        _admit_current_transcription(data_dir, meeting_id)
+        set_processing_stage_gate(data_dir, admission="disabled")
+        set_processing_stage_gate(data_dir, admission="enabled")
+        reconcile_stage_policy_gate(data_dir)
+    _fail_claimed_transcription(data_dir, _admit_current_transcription(data_dir, meeting_id))
+
+    _retry_scheduler(data_dir, tmp_path)._requeue_failed_steps()
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    transcription = next(s for s in state["steps"] if s["kind"] == "transcription")
+    assert transcription["state"] == "waiting"
+    assert [(a["attempt_number"], a["state"]) for a in state["attempts"]] == [
+        *((number, "canceled") for number in range(1, 6)),
+        (6, "failed"),
+        (7, "waiting"),
+    ]
+
+
+def test_genuine_failures_still_exhaust_the_failure_budget(tmp_path):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=False
+    )
+    scheduler = _retry_scheduler(data_dir, tmp_path)
+    for _ in range(6):
+        _fail_claimed_transcription(data_dir, _admit_current_transcription(data_dir, meeting_id))
+        scheduler._requeue_failed_steps()
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    transcription = next(s for s in state["steps"] if s["kind"] == "transcription")
+    assert transcription["state"] == "failed"
+    assert [(a["attempt_number"], a["state"]) for a in state["attempts"]] == [
+        (number, "failed") for number in range(1, 7)
+    ]
+
+
+@pytest.mark.parametrize("stage", ["notes", "transcription"])
+def test_reopened_gate_withholds_mutation_actions_until_worker_settles(tmp_path, stage):
+    data_dir, meeting_id, _before, task = _running_stage_for_cutover_settlement(tmp_path, stage)
+    set_processing_stage_gate(data_dir, admission="disabled")
+    set_processing_stage_gate(data_dir, admission="enabled")
+    draining = processing_state(data_dir, meeting_id)
+    assert draining is not None
+    assert draining["actions"] == {
+        "cancel": True,
+        "retry_notes": False,
+        "apply_current_settings": False,
+        "use_current_source": False,
+    }
+
+    assert finish_canceled_task(
+        data_dir, task["id"], owner_id="settlement-owner", elapsed_seconds=0.1
+    )
+    settled = processing_state(data_dir, meeting_id)
+    assert settled is not None
+    assert settled["actions"]["cancel"] is True
+    assert any(
+        settled["actions"][name]
+        for name in ("retry_notes", "apply_current_settings", "use_current_source")
+    )
+
+
+def test_stage_policy_status_reads_gate_tasks_and_slot_from_one_snapshot(tmp_path, monkeypatch):
+    data_dir, _meeting_id, _before, task = _running_stage_for_cutover_settlement(
+        tmp_path, "transcription"
+    )
+    set_processing_stage_gate(data_dir, admission="disabled")
+    before = processing_stage_policy_status(data_dir)
+    assert (before["admission"]["state"], before["drained"]) == ("disabled", False)
+    original = processing_module._connect_read_only
+
+    class InterleavingConnection:
+        def __init__(self, connection):
+            self._connection = connection
+            self._interleaved = False
+
+        def __getattr__(self, name):
+            return getattr(self._connection, name)
+
+        def execute(self, sql, *args):
+            # Commit the other writers after the gate read, before the first task read.
+            if "FROM tasks" in sql and not self._interleaved:
+                self._interleaved = True
+                set_processing_stage_gate(data_dir, admission="enabled")
+                assert finish_canceled_task(
+                    data_dir, task["id"], owner_id="settlement-owner", elapsed_seconds=0.1
+                )
+            return self._connection.execute(sql, *args)
+
+    @contextmanager
+    def interleaving(path):
+        with original(path) as connection:
+            yield InterleavingConnection(connection)
+
+    monkeypatch.setattr(processing_module, "_connect_read_only", interleaving)
+    reported = processing_stage_policy_status(data_dir)
+    monkeypatch.setattr(processing_module, "_connect_read_only", original)
+    after = processing_stage_policy_status(data_dir)
+
+    assert (after["admission"]["state"], after["drained"]) == ("enabled", True)
+    # Committed sequence: disabled/busy -> enabled/busy -> enabled/drained.
+    assert (reported["admission"]["state"], reported["drained"]) == ("disabled", False)
+    assert reported["slot"]["active_task_id"] == task["id"]
+
+
+def test_stage_policy_status_does_not_claim_genuine_legacy_work(tmp_path, monkeypatch, capsys):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=True, notes=True, session_format=0
+    )
+    admitted = _admit_current_transcription(data_dir, meeting_id)
+    status = set_processing_stage_gate(data_dir, admission="disabled")
+    assert status["active"]["accepted"] == 1
+    assert status["active"]["tasks"][0]["id"] == admitted["task_id"]
+    assert status["active"]["tasks"][0]["stage_policy_owned"] is False
+    assert status["slot"]["active_task_id"] == admitted["task_id"]
+    assert status["slot"]["owned_by_stage_policy"] is False
+    assert status["drained"] is False
+
+    monkeypatch.setenv("ASR_DATA_DIR", str(data_dir))
+    assert cli_main(["stage-policy", "status"]) == 0
+    output = capsys.readouterr().out
+    assert "Own slot: no" in output
+    assert f"Task {admitted['task_id']}: transcription accepted stage_policy_owned=no" in output
+
+
+def test_stage_policy_status_marks_capable_work_as_stage_policy_owned(
+    tmp_path, monkeypatch, capsys
+):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=False
+    )
+    admitted = _admit_current_transcription(data_dir, meeting_id)
+    status = processing_stage_policy_status(data_dir)
+    assert status["active"]["tasks"][0]["stage_policy_owned"] is True
+    assert status["slot"]["owned_by_stage_policy"] is True
+
+    monkeypatch.setenv("ASR_DATA_DIR", str(data_dir))
+    assert cli_main(["stage-policy", "status"]) == 0
+    output = capsys.readouterr().out
+    assert "Own slot: yes" in output
+    assert f"Task {admitted['task_id']}: transcription accepted stage_policy_owned=yes" in output

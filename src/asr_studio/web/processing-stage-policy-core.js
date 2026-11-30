@@ -25,6 +25,7 @@ export const initialState = {
   status: "idle", // idle | loading | ready | saving | paused | unsupported | error | conflict
   request: 0,
   mutation: 0,
+  revalidating: false, // a background GET from section entry is in flight
   refreshVersion: 0,
   saved: null,
   draft: null,
@@ -83,7 +84,7 @@ function dirty(state) {
   return Boolean(state.saved && state.draft && !samePolicy(state.saved.policy, state.draft));
 }
 
-function readEffect(request, reconcile = false) {
+function readEffect(request, reconcile = false, revalidate = false) {
   return {
     type: "fetch",
     key: "provider/processing-stage-policy",
@@ -91,7 +92,7 @@ function readEffect(request, reconcile = false) {
     init: GET,
     ok: "provider/processing-stage-policy-loaded",
     error: "provider/processing-stage-policy-failed",
-    meta: { request, reconcile },
+    meta: revalidate ? { request, reconcile, revalidate } : { request, reconcile },
   };
 }
 
@@ -160,7 +161,21 @@ function acknowledgesSave(saved, meta) {
 function startRead(state, reconcile = false) {
   if (!state.open) return done(state);
   const request = state.request + 1;
-  return done({ ...state, status: "loading", request, refreshVersion: 0, error: null, notice: null }, [readEffect(request, reconcile)]);
+  return done({ ...state, status: "loading", request, revalidating: false, refreshVersion: 0, error: null, notice: null }, [readEffect(request, reconcile)]);
+}
+
+// An operator gate command changes admission without bumping the shared
+// preference version, so entering the section re-reads server truth. A settled
+// form reads in the background: status, controls, focus and draft stay; the
+// reply merges touched fields like any reconcile read. A pending open/reload
+// read is superseded. A PUT owns the slice (its ACK carries fresh admission),
+// and error/conflict/unsupported keep their explicit Reload recovery.
+function revalidateOnEntry(state, action) {
+  if (!state.open || action.section !== "processing" || action.previousSection === "processing") return done(state);
+  if (state.status === "loading") return startRead(state, Boolean(state.saved));
+  if (!["ready", "paused"].includes(state.status)) return done(state);
+  const request = state.request + 1;
+  return done({ ...state, request, revalidating: true }, [readEffect(request, true, true)]);
 }
 
 // The workflow form shares the server's preference version, but not these
@@ -192,35 +207,39 @@ export function reduce(state, action) {
   switch (action.type) {
     case "provider/dialog-opened": {
       const request = state.request + 1;
-      return done({ ...state, open: true, status: "loading", request, refreshVersion: 0, saved: null, draft: null, error: null, notice: null }, [readEffect(request)]);
+      return done({ ...state, open: true, status: "loading", request, revalidating: false, refreshVersion: 0, saved: null, draft: null, error: null, notice: null }, [readEffect(request)]);
     }
     case "provider/dialog-closed":
       return done({ ...initialState, request: state.request + 1, mutation: state.mutation + 1 }, [cancelRead, cancelSave]);
     case "provider/processing-stage-policy-reload-requested":
       return startRead(state, true);
+    case "provider/settings-section-selected":
+      return revalidateOnEntry(state, action);
     case "provider/processing-preferences-loaded":
     case "provider/processing-preferences-saved":
       return observeWorkflowVersion(state, action);
     case "provider/processing-stage-policy-loaded": {
       if (!state.open || action.meta?.request !== state.request) return done(state);
+      const current = { ...state, revalidating: false };
       const saved = normalizeStagePolicy(action.response?.body);
       if (!saved) {
         if (unsupportedVersion(action.response?.body)) {
-          return done({ ...state, status: "unsupported", error: unsupportedError(), notice: null });
+          return done({ ...current, status: "unsupported", error: unsupportedError(), notice: null });
         }
-        return invalidResponse(state);
+        return invalidResponse(current);
       }
       const draft = action.meta?.reconcile === true
         ? reconciledDraft(saved, state.draft, state.saved)
         : cloneDraft(saved.policy);
       const confirmed = {
-        ...state,
+        ...current,
         status: statusFor(saved),
         saved,
         draft,
         refreshVersion: 0,
         error: null,
-        notice: null,
+        // A background revalidation does not retract an earlier acknowledged save.
+        notice: action.meta?.revalidate === true ? state.notice : null,
       };
       // A workflow response may arrive while this older read is in flight.
       // Consume that observation once; never poll or retry a failed save.
@@ -230,7 +249,7 @@ export function reduce(state, action) {
     case "provider/processing-stage-policy-failed": {
       if (!state.open || action.meta?.request !== state.request) return done(state);
       const error = errorFor(action.error);
-      return done({ ...state, status: error.code === "unsupported" ? "unsupported" : error.code === "conflict" ? "conflict" : "error", error, notice: null });
+      return done({ ...state, revalidating: false, status: error.code === "unsupported" ? "unsupported" : error.code === "conflict" ? "conflict" : "error", error, notice: null });
     }
     case "provider/processing-stage-policy-edited": {
       if (!state.draft || state.status === "saving" || !STAGES.includes(action.field) || typeof action.value !== "boolean") return done(state);
@@ -239,6 +258,11 @@ export function reduce(state, action) {
     case "provider/processing-stage-policy-save-requested": {
       if (!state.open || !state.saved || !state.draft || !dirty(state) || !["ready", "paused"].includes(state.status)) return done(state);
       const mutation = state.mutation + 1;
+      // A background section-entry read must not settle this PUT's status.
+      if (state.revalidating) {
+        const request = state.request + 1;
+        return done({ ...state, status: "saving", request, revalidating: false, mutation, error: null, notice: null }, [cancelRead, saveEffect(state, mutation)]);
+      }
       return done({ ...state, status: "saving", mutation, error: null, notice: null }, [saveEffect(state, mutation)]);
     }
     case "provider/processing-stage-policy-saved": {

@@ -24,21 +24,30 @@ from asr_studio.extension_ingest import (
     create_recording_session,
     finalize_recording_session,
     publish_ready_derivative,
+    record_recording_interruption,
 )
+from asr_studio.processing import (
+    cancel_workflow,
+    processing_stage_policy,
+    save_processing_stage_policy,
+    set_processing_stage_gate,
+)
+from asr_studio.recordings import update_meeting
 from asr_studio.storage import database_path, initialize
 
 pytestmark = pytest.mark.browser
 RUN_RENDERED = Path(os.environ.get("ASR_STAGE_HOLDS_RENDERED", "/tmp/asr-stage-holds-rendered"))
 
 
-def _manifest(content: bytes) -> dict[str, object]:
+def _manifest(content: bytes, *, interrupted: bool = False) -> dict[str, object]:
     digest = hashlib.sha256(content).hexdigest()
     lines = f"v1\n0:0:{len(content)}:{digest}\n".encode()
     return {
         "finalize_id": "stage-hold-finalize",
         "capture_epoch": "stage-hold-capture",
         "epoch": 1,
-        "capture_complete": True,
+        "capture_complete": not interrupted,
+        **({"interruption_code": "source_ended"} if interrupted else {}),
         "total_bytes": len(content),
         "chunk_count": 1,
         "manifest_hash": hashlib.sha256(lines).hexdigest(),
@@ -46,10 +55,33 @@ def _manifest(content: bytes) -> dict[str, object]:
     }
 
 
-def _create_ready_format1_workflow(live, client_id: str) -> str:
-    """Use the real extension receipt/handoff boundary with disposable test bytes."""
+def _create_ready_format1_workflow(
+    live,
+    client_id: str,
+    *,
+    interrupted: bool = False,
+    policy: tuple[bool, bool, bool] | None = None,
+    admission: str | None = None,
+) -> str:
+    """Use the real extension receipt/handoff boundary with disposable test bytes.
+
+    ``policy`` (ASR, diarization, Notes) and ``admission`` are committed through the real
+    operator/preference functions before the ready handoff reads them.
+    """
     data_dir = live.settings.data_dir
     initialize(data_dir)
+    if admission is not None:
+        set_processing_stage_gate(data_dir, admission=admission)
+    if policy is not None:
+        asr, diarization, notes = policy
+        save_processing_stage_policy(
+            data_dir,
+            expected_preference_version=processing_stage_policy(data_dir)["preference_version"],
+            format_version=1,
+            asr=asr,
+            diarization=diarization,
+            notes=notes,
+        )
     identity = ExtensionSessionIdentity(
         device_record_id=f"device-{client_id}",
         owner_id=f"owner-{client_id}",
@@ -90,11 +122,21 @@ def _create_ready_format1_workflow(live, client_id: str) -> str:
     )
     lease.write(content)
     assert lease.commit()["next_offset"] == len(content)
+    if interrupted:
+        record_recording_interruption(
+            data_dir,
+            identity=identity,
+            session_id=session_id,
+            epoch=1,
+            interruption_code="source_ended",
+            backend_id="s" * 32,
+            settings=live.settings,
+        )
     finalized = finalize_recording_session(
         data_dir,
         identity=identity,
         session_id=session_id,
-        payload=_manifest(content),
+        payload=_manifest(content, interrupted=interrupted),
         backend_id="s" * 32,
         settings=live.settings,
     )
@@ -193,5 +235,171 @@ def test_default_disabled_format1_hold_has_guidance_and_only_cancel_is_keyboard_
         expect(page.locator("#automatic-processing-message")).to_contain_text(
             "Đã hủy xử lý tự động" if language == "vi" else "Automatic processing was canceled"
         )
+    finally:
+        context.close()
+
+
+def _track_mutation_posts(page) -> list[str]:
+    posts: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            posts.append(request.url)
+            if request.method == "POST" and "/processing/" in request.url
+            else None
+        ),
+    )
+    return posts
+
+
+@pytest.mark.parametrize("language", ["vi", "en"])
+def test_asr_off_interrupted_prefix_explains_interruption_and_confirms_recorded_part(
+    live, signed_in, language
+):
+    context, _bootstrap = signed_in(viewport={"width": 1024, "height": 900})
+    try:
+        context.add_init_script(f"localStorage.setItem('asr-studio:lang', {language!r})")
+        meeting_id = _create_ready_format1_workflow(
+            live,
+            f"asr-off-{language}-{uuid.uuid4().hex}",
+            interrupted=True,
+            policy=(False, False, True),
+            admission="enabled",
+        )
+        page = open_page(context, live, f"/meetings/{meeting_id}")
+        workflow = _processing_request(page, f"/api/meetings/{meeting_id}/processing")
+        assert workflow["state"] == "needs_attention"
+        assert workflow["attention_reason"] == "interrupted_recording"
+        assert {step["waiting_reason"] for step in workflow["steps"]} == {"skipped_asr_disabled"}
+        posts = _track_mutation_posts(page)
+        vi = language == "vi"
+        expect(page.locator("#automatic-processing-message")).to_have_text(
+            "Bản ghi bị gián đoạn. ASR và Notes đang tắt cho workflow này; "
+            "xác nhận để giữ phần đã ghi."
+            if vi
+            else "The recording was interrupted. ASR and Notes are off for this workflow; "
+            "confirm to keep the recorded part."
+        )
+        steps = page.locator("#automatic-processing-steps .automatic-processing-step-reason")
+        expect(steps.nth(0)).to_have_text(
+            "ASR đang tắt trong recipe của workflow nên không chép lời."
+            if vi
+            else "ASR is off in the workflow recipe, so no transcription runs."
+        )
+        expect(steps.nth(1)).to_have_text(
+            "Notes cần transcript từ ASR, nhưng ASR đang tắt trong recipe của workflow."
+            if vi
+            else "Notes needs a transcript from ASR, but ASR is off in the workflow recipe."
+        )
+        source = page.locator("#automatic-processing-use-source")
+        expect(source).to_have_text("Xác nhận phần đã ghi" if vi else "Confirm recorded part")
+        source.focus()
+        source.press("Enter")
+        expect(page.locator("#automatic-processing-notice")).to_have_text(
+            "Đã xác nhận thông tin cuộc họp. ASR và Notes đang tắt; bản ghi sẽ giữ nguyên."
+            if vi
+            else "Meeting information confirmed. ASR and Notes are off; "
+            "the recording will stay unchanged."
+        )
+        expect(page.locator("#automatic-processing-title")).to_be_focused()
+        expect(page.locator("#automatic-processing-panel")).to_have_attribute("aria-busy", "false")
+        assert [url.rsplit("/", 1)[-1] for url in posts] == ["use-current-source"]
+    finally:
+        context.close()
+
+
+def test_preflight_with_changed_source_sends_nothing_until_a_new_click(live, signed_in):
+    context, _bootstrap = signed_in(viewport={"width": 1024, "height": 900})
+    try:
+        meeting_id = _create_ready_format1_workflow(
+            live,
+            f"changed-{uuid.uuid4().hex}",
+            interrupted=True,
+            policy=(True, False, True),
+            admission="enabled",
+        )
+        page = open_page(context, live, f"/meetings/{meeting_id}")
+        posts = _track_mutation_posts(page)
+        source = page.locator("#automatic-processing-use-source")
+        expect(source).to_have_text("Chép lời phần đã ghi")
+        expect(page.locator("#automatic-processing-source")).to_contain_text("phiên bản 1")
+        # The change lands on the server between the click and its preflight read. Polls
+        # (1 s) use the same URL, so arm only immediately before the click.
+        armed = {"value": False}
+
+        def change_metadata_before_read(route):
+            if armed["value"] and route.request.method == "GET":
+                armed["value"] = False
+                update_meeting(
+                    live.settings.data_dir,
+                    meeting_id,
+                    expected_version=1,
+                    fields={"title": "Renamed after the click"},
+                )
+            route.continue_()
+
+        page.route(f"{live.url}/api/meetings/{meeting_id}/processing", change_metadata_before_read)
+        source.focus()
+        armed["value"] = True
+        source.click()
+        expect(page.locator("#automatic-processing-error")).to_have_text(
+            "Nguồn đang hiển thị đã thay đổi sau khi bạn bấm nên chưa gửi yêu cầu. "
+            "Hãy xem nguồn mới rồi bấm lại."
+        )
+        expect(page.locator("#automatic-processing-source")).to_contain_text("phiên bản 2")
+        expect(source).to_be_focused()
+        expect(page.locator("#automatic-processing-panel")).to_have_attribute("aria-busy", "false")
+        assert posts == []
+
+        source.click()
+        expect(page.locator("#automatic-processing-notice")).to_have_text(
+            "Đã xác nhận thông tin cuộc họp. ASR tự động sẽ chép lời bản ghi gốc."
+        )
+        expect(page.locator("#automatic-processing-error")).to_be_hidden()
+        assert [url.rsplit("/", 1)[-1] for url in posts] == ["use-current-source"]
+    finally:
+        context.close()
+
+
+def test_preflight_that_revokes_the_action_sends_nothing_and_moves_focus(live, signed_in):
+    context, _bootstrap = signed_in(viewport={"width": 1024, "height": 900})
+    try:
+        meeting_id = _create_ready_format1_workflow(
+            live,
+            f"revoked-{uuid.uuid4().hex}",
+            interrupted=True,
+            policy=(True, False, True),
+            admission="enabled",
+        )
+        page = open_page(context, live, f"/meetings/{meeting_id}")
+        posts = _track_mutation_posts(page)
+        source = page.locator("#automatic-processing-use-source")
+        expect(source).to_have_text("Chép lời phần đã ghi")
+        armed = {"value": False}
+
+        def cancel_before_read(route):
+            if armed["value"] and route.request.method == "GET":
+                armed["value"] = False
+                cancel_workflow(
+                    live.settings.data_dir,
+                    meeting_id,
+                    request_id="browser-revoke-cancel",
+                    expected_epoch=1,
+                )
+            route.continue_()
+
+        page.route(f"{live.url}/api/meetings/{meeting_id}/processing", cancel_before_read)
+        source.focus()
+        armed["value"] = True
+        source.click()
+        expect(page.locator("#automatic-processing-error")).to_have_text(
+            "Workflow đã thay đổi nên thao tác này không còn khả dụng; chưa gửi yêu cầu. "
+            "Hãy xem trạng thái mới."
+        )
+        expect(page.locator("#automatic-processing-state")).to_have_text("Đã hủy")
+        expect(source).to_be_hidden()
+        expect(page.locator("#automatic-processing-title")).to_be_focused()
+        expect(page.locator("#automatic-processing-panel")).to_have_attribute("aria-busy", "false")
+        assert posts == []
     finally:
         context.close()

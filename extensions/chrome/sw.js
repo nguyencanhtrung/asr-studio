@@ -909,7 +909,10 @@ async function prepareCreateSession(session, context, timeoutMs, deadlineAt) {
   try {
     createPayloadForSession(session);
   } catch (error) {
-    if (!["intent_missing", "invalid_create_intent", "stage_policy_not_ready"].includes(error?.code)) {
+    // A pre-intent body that contradicts its row cannot be rebuilt by any
+    // capability; it fails before the attempt marker.
+    if (isLegacyCaptureRow(session)
+      || !["intent_missing", "invalid_create_intent", "stage_policy_not_ready"].includes(error?.code)) {
       throw error;
     }
     payloadError = error;

@@ -348,6 +348,11 @@ def _print_stage_policy_status(status: dict[str, object], *, json_output: bool) 
         "Active stage work: "
         f"accepted={active['accepted']} running={active['running']} stopping={active['stopping']}"
     )
+    for task in active["tasks"]:
+        print(
+            f"Task {task['id']}: {task['kind']} {task['status']} "
+            f"stage_policy_owned={'yes' if task['stage_policy_owned'] else 'no'}"
+        )
     print(
         f"Own slot: {'yes' if slot['owned_by_stage_policy'] else 'no'} "
         f"(active_task_id={slot['active_task_id'] or '-'})"

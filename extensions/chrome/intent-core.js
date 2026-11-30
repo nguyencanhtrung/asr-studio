@@ -41,17 +41,30 @@ function exactCreateJson(createJson, stagePolicy) {
   return exact;
 }
 
-function replayableCreatePayload(session) {
-  // Only pre-intent rows are legacy rows. A new row with a null or corrupt
-  // intent has no proven first body and must fail closed after createAttempted.
-  if (!isLegacyCaptureRow(session)) return null;
+// A legacy body is the only record of its wire contract, so it must name the
+// row's own recording: the indexed client id always, and the capture epoch
+// whenever the row stored one beside it.
+function legacyIdentityMatches(session) {
   const payload = session?.capture?.createPayload;
   const clientRecordingId = session?.clientRecordingId;
   const captureEpoch = session?.capture?.captureEpoch;
-  if (session?.upload?.createAttempted !== true || !isObject(payload) || !validIdentity(clientRecordingId)
-    || payload.client_recording_id !== clientRecordingId) return null;
-  if (captureEpoch !== undefined && (!validIdentity(captureEpoch) || payload.capture_epoch !== captureEpoch)) return null;
-  return payload;
+  if (!isObject(payload) || !validIdentity(clientRecordingId) || payload.client_recording_id !== clientRecordingId) return false;
+  return captureEpoch === undefined || (validIdentity(captureEpoch) && payload.capture_epoch === captureEpoch);
+}
+
+function legacyCreatePayload(session) {
+  // Contradictory recovery data stays stored for the operator; it is never sent.
+  if (!legacyIdentityMatches(session)) {
+    throw makeError("invalid_create_intent", "The stored create request does not match its recording identity.");
+  }
+  return session.capture.createPayload;
+}
+
+function replayableCreatePayload(session) {
+  // Only pre-intent rows are legacy rows. A new row with a null or corrupt
+  // intent has no proven first body and must fail closed after createAttempted.
+  if (!isLegacyCaptureRow(session) || session?.upload?.createAttempted !== true || !legacyIdentityMatches(session)) return null;
+  return session.capture.createPayload;
 }
 
 function validStoredIntent(intent, session) {
@@ -147,7 +160,7 @@ export function createCaptureIntentForSession(session, stagePolicy) {
 
 export function createPayloadForSession(session) {
   const capture = session?.capture || {};
-  if (isLegacyCaptureRow(session)) return capture.createPayload;
+  if (isLegacyCaptureRow(session)) return legacyCreatePayload(session);
   const intent = capture.createIntent;
   if (!intent) return replayOrThrow(session, "intent_missing", "The durable capture intent is missing.");
   if (!validStoredIntent(intent, session)) {
@@ -160,7 +173,10 @@ export function createPayloadForSession(session) {
 }
 
 export function validateCreateResponseForSession(response, session) {
-  if (isLegacyCaptureRow(session)) return validateCreateResponse(response, { format_version: "legacy" });
+  if (isLegacyCaptureRow(session)) {
+    legacyCreatePayload(session);
+    return validateCreateResponse(response, { format_version: "legacy" });
+  }
   if (session?.upload?.createAttempted === true && !session?.capture?.createIntent) {
     return validateCreateResponse(response, replayIntentForSession(session));
   }

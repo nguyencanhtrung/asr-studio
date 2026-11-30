@@ -223,3 +223,167 @@ test("only a validated stage save notifies the other Settings form", () => {
   assert.equal(stale.state, valid.state);
   assert.deepEqual(stale.effects, []);
 });
+
+// Section-entry revalidation. An operator gate command changes admission
+// without bumping the shared preference version, so entering Automatic
+// processing must read server truth even when the version is unchanged.
+const enterProcessing = (state, previousSection = "ai") => reduce(state, {
+  type: "provider/settings-section-selected", section: "processing", previousSection,
+});
+
+for (const [from, to, settled] of [["enabled", "disabled", "paused"], ["disabled", "enabled", "ready"]]) {
+  test(`entering Automatic processing revalidates admission ${from} -> ${to} at an unchanged version and keeps dirty edits`, () => {
+    let state = loadState(policyResponse({ admission: { state: from, format_version: 1, reason: from === "disabled" ? "operator_disabled" : null } }));
+    state = reduce(state, { type: "provider/processing-stage-policy-edited", field: "notes", value: false }).state;
+    const before = selectStagePolicy(state);
+    const entered = enterProcessing(state);
+    assert.equal(entered.effects.length, 1);
+    assert.equal(entered.effects[0].init.method, "GET");
+    assert.equal(entered.effects[0].url, "/api/processing-stage-policy/v1");
+    assert.equal(entered.effects[0].meta.request, state.request + 1);
+    // A background read: the controls stay usable and keep the focused field.
+    assert.equal(entered.state.status, state.status);
+    assert.deepEqual(selectStagePolicy(entered.state).controls, before.controls);
+    assert.equal(selectStagePolicy(entered.state).loading, false);
+    // The user may keep editing while the read is in flight.
+    const edited = reduce(entered.state, { type: "provider/processing-stage-policy-edited", field: "diarization", value: true }).state;
+    const reply = reduce(edited, {
+      type: "provider/processing-stage-policy-loaded",
+      meta: entered.effects[0].meta,
+      response: { body: policyResponse({ admission: { state: to, format_version: 1, reason: to === "disabled" ? "operator_disabled" : null } }) },
+    });
+    assert.deepEqual(reply.effects, []);
+    assert.equal(reply.state.status, settled);
+    assert.equal(reply.state.saved.admission.state, to);
+    assert.equal(reply.state.saved.preferenceVersion, 7);
+    assert.deepEqual(reply.state.draft, { asr: true, diarization: true, notes: false });
+    assert.equal(selectStagePolicy(reply.state).canSave, true);
+  });
+}
+
+test("section-entry revalidation adopts a newer server baseline and merges only touched fields", () => {
+  let state = reduce(loadState(), { type: "provider/processing-stage-policy-edited", field: "asr", value: false }).state;
+  const entered = enterProcessing(state);
+  const reply = reduce(entered.state, {
+    type: "provider/processing-stage-policy-loaded",
+    meta: entered.effects[0].meta,
+    response: { body: policyResponse({ preference_version: 8, policy: { asr: true, diarization: true, notes: true } }) },
+  });
+  assert.equal(reply.state.saved.preferenceVersion, 8);
+  assert.deepEqual(reply.state.draft, { asr: false, diarization: true, notes: true });
+});
+
+test("section-entry revalidation ignores navigation that does not enter the section", () => {
+  const state = loadState();
+  for (const action of [
+    { type: "provider/settings-section-selected", section: "processing", previousSection: "processing" },
+    { type: "provider/settings-section-selected", section: "asr", previousSection: "processing" },
+  ]) {
+    const result = reduce(state, action);
+    assert.equal(result.state, state);
+    assert.deepEqual(result.effects, []);
+  }
+  const closed = enterProcessing(initialState);
+  assert.equal(closed.state, initialState);
+  assert.deepEqual(closed.effects, []);
+});
+
+test("a stale section-entry reply cannot overwrite a newer read or a reopened dialog", () => {
+  const state = loadState();
+  const first = enterProcessing(state);
+  const second = enterProcessing(reduce(first.state, { type: "provider/settings-section-selected", section: "asr", previousSection: "processing" }).state, "asr");
+  assert.notEqual(second.effects[0].meta.request, first.effects[0].meta.request);
+  const stale = reduce(second.state, {
+    type: "provider/processing-stage-policy-loaded",
+    meta: first.effects[0].meta,
+    response: { body: policyResponse({ admission: { state: "disabled", format_version: 1, reason: "old" } }) },
+  });
+  assert.equal(stale.state, second.state);
+  const closed = reduce(second.state, { type: "provider/dialog-closed" }).state;
+  const late = reduce(closed, {
+    type: "provider/processing-stage-policy-loaded",
+    meta: second.effects[0].meta,
+    response: { body: policyResponse() },
+  });
+  assert.equal(late.state, closed);
+});
+
+test("section entry during the open read supersedes it with a fresh GET", () => {
+  const opened = reduce(initialState, { type: "provider/dialog-opened" });
+  const entered = enterProcessing(opened.state);
+  assert.equal(entered.effects.length, 1);
+  assert.equal(entered.effects[0].init.method, "GET");
+  assert.equal(entered.state.status, "loading");
+  const stale = reduce(entered.state, {
+    type: "provider/processing-stage-policy-loaded",
+    meta: opened.effects[0].meta,
+    response: { body: policyResponse({ admission: { state: "disabled", format_version: 1, reason: "old" } }) },
+  });
+  assert.equal(stale.state, entered.state);
+  const fresh = reduce(entered.state, {
+    type: "provider/processing-stage-policy-loaded",
+    meta: entered.effects[0].meta,
+    response: { body: policyResponse() },
+  });
+  assert.equal(fresh.state.status, "ready");
+  assert.deepEqual(fresh.state.draft, { asr: true, diarization: false, notes: true });
+});
+
+test("section entry never clobbers an in-flight PUT; a later save cancels the background read", () => {
+  let state = reduce(loadState(), { type: "provider/processing-stage-policy-edited", field: "asr", value: false }).state;
+  const saving = reduce(state, { type: "provider/processing-stage-policy-save-requested" });
+  const during = enterProcessing(saving.state);
+  assert.equal(during.state, saving.state);
+  assert.deepEqual(during.effects, []);
+
+  // Revalidation first, then Save: the save owns the slice and the read reply is stale.
+  const entered = enterProcessing(state);
+  const saved = reduce(entered.state, { type: "provider/processing-stage-policy-save-requested" });
+  assert.equal(saved.state.status, "saving");
+  assert.deepEqual(saved.effects.map((effect) => effect.type), ["cancel", "fetch"]);
+  assert.equal(saved.effects[1].init.method, "PUT");
+  const late = reduce(saved.state, {
+    type: "provider/processing-stage-policy-loaded",
+    meta: entered.effects[0].meta,
+    response: { body: policyResponse({ admission: { state: "disabled", format_version: 1, reason: "late" } }) },
+  });
+  assert.equal(late.state, saved.state);
+});
+
+test("a failed section-entry read reports unverified switches and keeps the draft", () => {
+  let state = reduce(loadState(), { type: "provider/processing-stage-policy-edited", field: "notes", value: false }).state;
+  const entered = enterProcessing(state);
+  const failed = reduce(entered.state, {
+    type: "provider/processing-stage-policy-failed",
+    meta: entered.effects[0].meta,
+    error: { status: 0, message: "offline" },
+  });
+  assert.equal(failed.state.status, "error");
+  assert.equal(failed.state.error.code, "network_error");
+  assert.equal(failed.state.draft.notes, false);
+});
+
+test("section entry does not auto-clear a conflict; Reload stays explicit", () => {
+  let state = reduce(loadState(), { type: "provider/processing-stage-policy-edited", field: "asr", value: false }).state;
+  const saving = reduce(state, { type: "provider/processing-stage-policy-save-requested" });
+  const conflict = reduce(saving.state, { type: "provider/processing-stage-policy-save-failed",
+    meta: saving.effects[0].meta, error: { status: 409 } }).state;
+  const entered = enterProcessing(conflict);
+  assert.equal(entered.state, conflict);
+  assert.deepEqual(entered.effects, []);
+});
+
+test("a background revalidation keeps the acknowledged save notice", () => {
+  let state = reduce(loadState(), { type: "provider/processing-stage-policy-edited", field: "asr", value: false }).state;
+  const saving = reduce(state, { type: "provider/processing-stage-policy-save-requested" });
+  state = reduce(saving.state, { type: "provider/processing-stage-policy-saved", meta: saving.effects[0].meta,
+    response: { body: policyResponse({ preference_version: 8, policy: { asr: false, diarization: false, notes: true } }) } }).state;
+  const notice = state.notice;
+  assert.ok(notice);
+  const entered = enterProcessing(state, "asr");
+  const reply = reduce(entered.state, { type: "provider/processing-stage-policy-loaded", meta: entered.effects[0].meta,
+    response: { body: policyResponse({ preference_version: 8, policy: { asr: false, diarization: false, notes: true },
+      admission: { state: "disabled", format_version: 1, reason: "operator_disabled" } }) } });
+  assert.equal(reply.state.notice, notice);
+  assert.equal(reply.state.status, "paused");
+});

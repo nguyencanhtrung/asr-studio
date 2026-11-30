@@ -236,7 +236,10 @@ const { t, getLocale, onLanguageChange } = (() => {
     "chờ dừng ghi": "waiting for recording to stop",
     "gửi thất bại": "upload failed",
     "chờ xác nhận": "awaiting receipt",
-    "chưa gửi": "not uploaded"
+    "chưa gửi": "not uploaded",
+    "cần xử lý": "needs attention",
+    "Server chưa bật chế độ xử lý tương thích với tiện ích này. Bản ghi vẫn được giữ trên máy này; hãy nhờ quản trị viên server bật chế độ đó rồi bấm Thử gửi lại.": "The server has not enabled processing compatible with this extension. The recording is kept on this device; ask the server administrator to enable it, then select Retry upload.",
+    "Không thể tự động gửi lại bản ghi này vì thông tin yêu cầu tạo phiên đã lưu bị thiếu hoặc không khớp. Bản ghi vẫn được giữ trên máy này; hãy liên hệ người vận hành ASR Studio trước khi bỏ bản ghi.": "This recording cannot be retried automatically because its stored create request is missing or does not match. The recording is kept on this device; contact your ASR Studio operator before discarding it."
 };
 
   function t(text, params = {}) {

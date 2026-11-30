@@ -641,6 +641,9 @@ function processingCatalogs(state) {
   const chatgptOwner = ownerView("chatgpt", state.chatgpt);
   const antigravityOwner = ownerView("antigravity", state.antigravity);
   return {
+    // Committed (saved) stage policy only: an unsaved switch must not change
+    // what the server will do with Notes at ready handoff.
+    stagePolicy: state.processingStagePolicy?.saved?.policy || null,
     asr: {
       status: state.asr.summaryStatus || state.asr.status,
       models: state.asr.models,

@@ -1,13 +1,21 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import sqlite3
 
 import pytest
 
 from asr_studio import storage as storage_module
+from asr_studio.extension_auth import ExtensionSessionIdentity
+from asr_studio.extension_ingest import ExtensionIngestError, create_recording_session
 from asr_studio.notes import get_note, notes_state
-from asr_studio.processing import processing_stage_capabilities
+from asr_studio.processing import (
+    processing_stage_capabilities,
+    processing_state,
+    ready_handoff_tx,
+)
 from asr_studio.storage import (
     SCHEMA_VERSION,
     _migrate_v2,
@@ -19,7 +27,6 @@ from asr_studio.storage import (
     _migrate_v8,
     _migrate_v9,
     _migrate_v10,
-    database_path,
     initialize,
 )
 
@@ -398,35 +405,232 @@ def test_schema_v24_failure_rolls_back_lifecycle_install_and_retries(tmp_path, m
         ).fetchone() == (2,)
 
 
-def test_schema_v24_fixture_keeps_format_knowledge_and_refuses_old_source(tmp_path, monkeypatch):
-    """A reconstructed v24-shaped disposable copy upgrades additively and stays fenced."""
-    data_dir = tmp_path / "v24-stage-policy-data"
-    initialize(data_dir)
-    database = database_path(data_dir)
+_V24_OWNER = "legacy-owner-000000001"
+_V24_RECEIVING = "a" * 32
+_V24_READY = "b" * 32
+_V24_WORKFLOW = "c" * 32
+_V24_ASR_STEP = "d" * 32
+_V24_NOTES_STEP = "e" * 32
+_V24_ASR_ATTEMPT = "f" * 32
+_V24_NOTES_ATTEMPT = "0" * 32
+_V24_PRESERVED_TABLES = (
+    "meetings",
+    "recordings",
+    "extension_recording_sessions",
+    "processing_workflows",
+    "processing_steps",
+    "processing_attempts",
+    "tasks",
+    "transcript_generations",
+    "notes_sources",
+    "processing_slot",
+    "processing_preferences",
+)
+
+
+def _legacy_create_body(client_recording_id: str) -> dict[str, object]:
+    return {
+        "client_recording_id": client_recording_id,
+        "capture_epoch": f"epoch-{client_recording_id}",
+        "mime_type": "audio/webm;codecs=opus",
+        "title": f"Legacy {client_recording_id}",
+        "metadata": {},
+        "language_hint": "en",
+    }
+
+
+def _legacy_create_fingerprint(body: dict[str, object]) -> str:
+    """The predecessor's create fingerprint: no stage-policy field existed."""
+    immutable = {
+        "client_recording_id": body["client_recording_id"],
+        "capture_epoch": body["capture_epoch"],
+        "mime_type": body["mime_type"],
+        "title": body["title"],
+        "metadata": body["metadata"],
+        "language_hint": body["language_hint"],
+        "language_hint_omitted": False,
+    }
+    encoded = json.dumps(immutable, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _create_v24_database(data_dir, monkeypatch):
+    """Run the unchanged v1-v24 migration chain; v25 is withheld for this build only."""
+    with monkeypatch.context() as patch:
+        patch.setattr(storage_module, "_migrate_v25", lambda connection: None)
+        database = initialize(data_dir)
     with sqlite3.connect(database) as connection:
-        for table, column in (
-            ("processing_preferences", "stage_policy_format"),
-            ("processing_preferences", "stage_asr_enabled"),
-            ("processing_preferences", "stage_diarization_enabled"),
-            ("processing_preferences", "stage_notes_enabled"),
-            ("processing_workflows", "stage_policy_format"),
-            ("processing_workflows", "stage_policy_quarantine_format"),
-            ("processing_workflows", "stage_asr_enabled"),
-            ("processing_workflows", "stage_diarization_enabled"),
-            ("processing_workflows", "stage_notes_enabled"),
-            ("extension_recording_sessions", "stage_policy_format"),
-            ("extension_recording_sessions", "stage_policy_intent_json"),
-        ):
-            connection.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
-        connection.execute("DROP TABLE processing_cutover_gate")
         connection.execute("DELETE FROM schema_migrations WHERE version = 25")
-        connection.commit()
+    return database
+
+
+def _seed_v24_pre_policy_rows(database) -> None:
+    """Seed a receiving extension capture and a ready capture with an in-flight workflow."""
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        for session_id, client_id, state in (
+            (_V24_RECEIVING, "legacy-receiving", "receiving"),
+            (_V24_READY, "legacy-ready", "archived"),
+        ):
+            body = _legacy_create_body(client_id)
+            connection.execute(
+                "INSERT INTO extension_recording_sessions(id, owner_id, client_recording_id, "
+                "capture_epoch, payload_fingerprint, language_hint, language_hint_omitted, "
+                "mime_type, state, epoch, next_sequence, next_offset, finalize_capture_complete) "
+                "VALUES (?, ?, ?, ?, ?, 'en', 0, ?, ?, 1, 0, 0, ?)",
+                (
+                    session_id,
+                    _V24_OWNER,
+                    client_id,
+                    body["capture_epoch"],
+                    _legacy_create_fingerprint(body),
+                    body["mime_type"],
+                    state,
+                    None if state == "receiving" else 1,
+                ),
+            )
+            connection.execute(
+                "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+                "VALUES (?, ?, '2026-11-26', 'en')",
+                (f"meeting-{client_id}", body["title"]),
+            )
+            connection.execute(
+                "INSERT INTO recordings(id, meeting_id, extension_session_id, content_type) "
+                "VALUES (?, ?, ?, NULL)",
+                (f"recording-{client_id}", f"meeting-{client_id}", session_id),
+            )
+        connection.execute(
+            "UPDATE recordings SET storage_key = 'recordings/legacy-ready.m4a', "
+            "content_type = 'audio/mp4', duration_seconds = 12 WHERE id = 'recording-legacy-ready'"
+        )
+        connection.execute(
+            "UPDATE extension_recording_sessions SET state = 'ready' WHERE id = ?", (_V24_READY,)
+        )
+        connection.execute(
+            "INSERT INTO processing_workflows(id, meeting_id, recording_id, extension_session_id, "
+            "state, ready_sequence, asr_language, notes_provider, notes_model, "
+            "notes_reasoning_effort, notes_output_language) VALUES "
+            "(?, 'meeting-legacy-ready', 'recording-legacy-ready', ?, 'running', 1, 'en', "
+            "'chatgpt', 'gpt-notes', 'standard', 'en')",
+            (_V24_WORKFLOW, _V24_READY),
+        )
+        connection.execute(
+            "INSERT INTO processing_steps(id, workflow_id, kind, state, attempt_number, task_id, "
+            "current_attempt_id) VALUES (?, ?, 'transcription', 'succeeded', 1, "
+            "'legacy-transcription-task', ?)",
+            (_V24_ASR_STEP, _V24_WORKFLOW, _V24_ASR_ATTEMPT),
+        )
+        connection.execute(
+            "INSERT INTO tasks(id, request_id, request_hash, meeting_id, kind, model_path, "
+            "model_name, device, compute_type, language_hint, status, stage, result_scope, "
+            "audio_duration_seconds, transcript_end_seconds, segment_count, owner_role, "
+            "processing_workflow_id, processing_step_id, processing_attempt_id, "
+            "processing_epoch) VALUES ('legacy-transcription-task', 'legacy-asr-request', "
+            "'legacy-asr-hash', 'meeting-legacy-ready', 'transcription', '/models/whisper-small', "
+            "'whisper-small', 'cpu', 'int8', 'en', 'succeeded', 'complete', 'transcript_only', "
+            "12.0, 12.0, 1, 'transcription', ?, ?, ?, 1)",
+            (_V24_WORKFLOW, _V24_ASR_STEP, _V24_ASR_ATTEMPT),
+        )
+        connection.execute(
+            "INSERT INTO processing_attempts(id, step_id, attempt_number, request_id, "
+            "request_hash, workflow_epoch, state, task_id) VALUES "
+            "(?, ?, 1, 'legacy-asr-request', 'legacy-asr-hash', 1, 'succeeded', "
+            "'legacy-transcription-task')",
+            (_V24_ASR_ATTEMPT, _V24_ASR_STEP),
+        )
+        connection.execute(
+            "INSERT INTO transcript_generations(id, meeting_id, task_id, generation_number, "
+            "status, language_hint, model_name, uncertainty_policy, segment_count) VALUES "
+            "('legacy-generation', 'meeting-legacy-ready', 'legacy-transcription-task', 1, "
+            "'complete', 'en', 'whisper-small', 'legacy-policy', 1)"
+        )
+        connection.execute(
+            "UPDATE meetings SET current_generation_id = 'legacy-generation' "
+            "WHERE id = 'meeting-legacy-ready'"
+        )
+        connection.execute(
+            "INSERT INTO notes_sources(id, meeting_id, generation_id, source_version, "
+            "notes_source_version, meeting_date, snapshot_json) VALUES ('legacy-source', "
+            "'meeting-legacy-ready', 'legacy-generation', 1, 1, '2026-11-26', '{\"segments\":[]}')"
+        )
+        connection.execute(
+            "INSERT INTO processing_steps(id, workflow_id, kind, state, attempt_number, task_id, "
+            "current_attempt_id, source_snapshot_id, source_generation_id, source_version, "
+            "notes_source_version, metadata_version, notes_provider, notes_model, "
+            "notes_reasoning_effort, notes_output_language) VALUES (?, ?, 'notes', 'running', 1, "
+            "'legacy-notes-task', ?, 'legacy-source', 'legacy-generation', 1, 1, 1, 'chatgpt', "
+            "'gpt-notes', 'standard', 'en')",
+            (_V24_NOTES_STEP, _V24_WORKFLOW, _V24_NOTES_ATTEMPT),
+        )
+        connection.execute(
+            "INSERT INTO tasks(id, request_id, request_hash, meeting_id, kind, model_path, "
+            "model_name, device, compute_type, language_hint, status, stage, result_scope, "
+            "audio_duration_seconds, notes_provider, notes_connection_version, notes_model, "
+            "notes_reasoning_effort, notes_prompt_version, notes_schema_version, "
+            "notes_source_id, notes_output_language, owner_role, processing_workflow_id, "
+            "processing_step_id, processing_attempt_id, processing_epoch) VALUES "
+            "('legacy-notes-task', 'legacy-notes-request', 'legacy-notes-hash', "
+            "'meeting-legacy-ready', 'notes', '', 'gpt-notes', 'auto', 'provider', 'en', "
+            "'running', 'generating', 'notes_only', 12.0, 'chatgpt', 1, 'gpt-notes', "
+            "'standard', 'notes-v24', 1, 'legacy-source', 'en', 'notes', ?, ?, ?, 1)",
+            (_V24_WORKFLOW, _V24_NOTES_STEP, _V24_NOTES_ATTEMPT),
+        )
+        connection.execute(
+            "INSERT INTO processing_attempts(id, step_id, attempt_number, request_id, "
+            "request_hash, workflow_epoch, state, task_id) VALUES "
+            "(?, ?, 1, 'legacy-notes-request', 'legacy-notes-hash', 1, 'running', "
+            "'legacy-notes-task')",
+            (_V24_NOTES_ATTEMPT, _V24_NOTES_STEP),
+        )
+        connection.execute(
+            "UPDATE processing_slot SET active_task_id = 'legacy-notes-task' WHERE slot_id = 1"
+        )
+
+
+def _v24_rows(database, columns: dict[str, list[str]]) -> dict[str, list[dict[str, object]]]:
+    """Read every seeded table through the column set the v24 shape owns."""
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        return {
+            table: [
+                dict(row)
+                for row in connection.execute(
+                    f"SELECT {', '.join(table_columns)} FROM {table} ORDER BY rowid"
+                )
+            ]
+            for table, table_columns in columns.items()
+        }
+
+
+def test_seeded_v24_database_migrates_pre_policy_work_as_legacy_all_on(settings, monkeypatch):
+    """Representative v24 rows keep identity, sources and all-on meaning after v25."""
+    data_dir = settings.data_dir
+    database = _create_v24_database(data_dir, monkeypatch)
+    _seed_v24_pre_policy_rows(database)
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone() == (24,)
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        assert "processing_cutover_gate" not in tables
+        v24_columns = {
+            table: [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
+            for table in _V24_PRESERVED_TABLES
+        }
+    assert not any(
+        column.startswith("stage_") for columns in v24_columns.values() for column in columns
+    )
+    before = _v24_rows(database, v24_columns)
 
     initialize(data_dir)
+
+    assert _v24_rows(database, v24_columns) == before
     with sqlite3.connect(database) as connection:
         assert connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone() == (
             SCHEMA_VERSION,
         )
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         assert connection.execute(
             "SELECT stage_policy_format, stage_asr_enabled, stage_diarization_enabled, "
             "stage_notes_enabled FROM processing_preferences WHERE id = 1"
@@ -434,9 +638,16 @@ def test_schema_v24_fixture_keeps_format_knowledge_and_refuses_old_source(tmp_pa
         assert connection.execute(
             "SELECT format_version, admission, reason FROM processing_cutover_gate WHERE id = 1"
         ).fetchone() == (1, "disabled", "execution_not_ready")
+        # Format zero with an SQL NULL intent is the only legacy all-on session shape.
+        assert connection.execute(
+            "SELECT id, stage_policy_format, stage_policy_intent_json "
+            "FROM extension_recording_sessions ORDER BY id"
+        ).fetchall() == [(_V24_RECEIVING, 0, None), (_V24_READY, 0, None)]
+        assert connection.execute(
+            "SELECT stage_policy_format, stage_policy_quarantine_format, stage_asr_enabled, "
+            "stage_diarization_enabled, stage_notes_enabled FROM processing_workflows"
+        ).fetchall() == [(0, None, 1, 1, 1)]
 
-    # The current source is the explicitly named compatible maintenance runtime: it knows the
-    # v1 format, but its persisted gate keeps execution disabled until a capable worker ships.
     assert processing_stage_capabilities(data_dir) == {
         "contract_version": 1,
         "format_version": 1,
@@ -447,8 +658,97 @@ def test_schema_v24_fixture_keeps_format_knowledge_and_refuses_old_source(tmp_pa
             "format_version": 1,
         },
     }
+    in_flight = processing_state(data_dir, "meeting-legacy-ready")
+    assert in_flight is not None
+    assert in_flight["id"] == _V24_WORKFLOW
+    assert in_flight["state"] == "running"
+    assert in_flight["stage_policy"] == {
+        "format_version": 0,
+        "asr": True,
+        "diarization": True,
+        "notes": True,
+    }
+    # The disabled gate fences format-one work only; legacy all-on work stays actionable.
+    assert in_flight["action_blocked_reason"] is None
+    assert in_flight["current_source"]["generation_id"] == "legacy-generation"
+    notes_step = next(step for step in in_flight["steps"] if step["kind"] == "notes")
+    assert notes_step["source_snapshot_id"] == "legacy-source"
+    assert notes_step["source_generation_id"] == "legacy-generation"
+    assert {attempt["request_id"] for attempt in in_flight["attempts"]} == {
+        "legacy-asr-request",
+        "legacy-notes-request",
+    }
 
-    monkeypatch.setattr(storage_module, "SCHEMA_VERSION", 24)
+    # Replaying the predecessor's create body returns the same session and records no intent.
+    identity = ExtensionSessionIdentity(
+        device_record_id="legacy-device",
+        owner_id=_V24_OWNER,
+        device_id="legacy-device-id",
+        server_url=settings.public_url,
+        generation=1,
+        scope="ingest",
+    )
+    for session_id, client_id in (
+        (_V24_RECEIVING, "legacy-receiving"),
+        (_V24_READY, "legacy-ready"),
+    ):
+        replay, status = create_recording_session(
+            data_dir,
+            identity=identity,
+            payload=_legacy_create_body(client_id),
+            backend_id="1" * 32,
+            settings=settings,
+        )
+        assert status == 200
+        assert replay["id"] == session_id
+        assert "stage_policy" not in replay
+        with pytest.raises(ExtensionIngestError) as conflict:
+            create_recording_session(
+                data_dir,
+                identity=identity,
+                payload={**_legacy_create_body(client_id), "stage_policy": {"format_version": 1}},
+                backend_id="1" * 32,
+                settings=settings,
+            )
+        assert conflict.value.code == "idempotency_conflict"
+    assert _v24_rows(database, v24_columns) == before
+
+    # A legacy capture that becomes ready after the upgrade is admitted as all-on.
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(
+            "UPDATE recordings SET storage_key = 'recordings/legacy-receiving.m4a', "
+            "content_type = 'audio/mp4', duration_seconds = 9 "
+            "WHERE id = 'recording-legacy-receiving'"
+        )
+        connection.execute(
+            "UPDATE extension_recording_sessions SET state = 'ready', "
+            "finalize_capture_complete = 1 WHERE id = ?",
+            (_V24_RECEIVING,),
+        )
+        connection.commit()
+        connection.row_factory = sqlite3.Row
+        connection.execute("BEGIN IMMEDIATE")
+        assert ready_handoff_tx(connection, _V24_RECEIVING) is not None
+        connection.commit()
+    handed_off = processing_state(data_dir, "meeting-legacy-receiving")
+    assert handed_off is not None
+    assert handed_off["state"] == "waiting"
+    assert handed_off["action_blocked_reason"] is None
+    assert handed_off["stage_policy"] == {
+        "format_version": 0,
+        "asr": True,
+        "diarization": True,
+        "notes": True,
+    }
+
+
+def test_candidate_schema_guard_refuses_a_database_newer_than_its_version(tmp_path, monkeypatch):
+    """This proves the candidate's newer-schema guard; no predecessor binary is run."""
+    data_dir = tmp_path / "schema-guard-data"
+    initialize(data_dir)
+
+    monkeypatch.setattr(storage_module, "SCHEMA_VERSION", SCHEMA_VERSION - 1)
     with pytest.raises(RuntimeError, match="schema is newer"):
         initialize(data_dir)
 

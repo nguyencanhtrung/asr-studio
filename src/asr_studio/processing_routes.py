@@ -23,6 +23,7 @@ from asr_studio.processing import (
     save_workflow_preferences,
     use_current_source,
     validate_processing_preferences,
+    workflow_notes_stage_enabled,
 )
 
 
@@ -230,9 +231,14 @@ def install_processing_routes(
         try:
             preferences = await run_in_threadpool(processing_preferences, settings.data_dir)
             provider_id = preferences["notes"]["provider"]
+            # The workflow policy is immutable, so a Notes-off workflow never needs a pin;
+            # apply_current_settings re-checks the policy inside its transaction.
+            notes_enabled = await run_in_threadpool(
+                workflow_notes_stage_enabled, settings.data_dir, meeting_id
+            )
             selected = (
                 (chatgpt_provider if provider_id == "chatgpt" else antigravity_provider)
-                if provider_id is not None
+                if provider_id is not None and notes_enabled
                 else None
             )
             if selected is None:
@@ -253,7 +259,7 @@ def install_processing_routes(
                     expected_preferences_version=payload["expected_preferences_version"],
                     confirmed_pin=pin,
                 )
-        except ProcessingError as error:
+        except (ProcessingError, ChatGPTError, AntigravityError) as error:
             _raise(error)
 
     @app.post("/api/meetings/{meeting_id}/processing/use-current-source")

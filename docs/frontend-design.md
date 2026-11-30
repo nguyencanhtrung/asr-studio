@@ -1195,6 +1195,14 @@ Workflow có trạng thái riêng từ server; core không tự suy ra đã lưu
 `skipped` là trạng thái riêng, lấy từ recipe và step durable. Khi stage bị tắt, copy không được
 khẳng định output tương ứng đã được tạo.
 Với recipe tắt stage, dải trạng thái hiện **Đã bỏ qua**, không hiện **Đang chờ**, **Cần xử lý** hoặc **Đã hủy**. Nếu ASR tắt, nội dung và nút xác nhận chỉ giữ phần đã ghi; UI không hứa tạo transcript hoặc Notes. Nếu Notes tắt, transcript vẫn có thể hoàn tất và UI nêu rõ Notes không chạy.
+Dòng bị bỏ qua nêu đúng nguyên nhân: `skipped_asr_disabled` là ASR tắt (ở dòng Notes là phụ thuộc
+transcript từ ASR), `skipped_notes_disabled` là Notes tắt trong recipe.
+Lý do giữ workflow lấy từ `attention_reason`; projection cũ thiếu trường này thì dùng lý do trên step.
+Nhờ vậy bản ghi gián đoạn với ASR tắt (hai step đều bị bỏ qua) vẫn hiện nội dung gián đoạn.
+Nhãn nút, giải thích và thông báo thành công suy ra từ việc đã có generation và recipe hiệu lực:
+**Chép lời phần đã ghi** chỉ khi ASR bật và chưa có generation; đã có generation thì không hứa
+chép lời, và Notes tắt thì thông báo workflow hoàn tất mà không tạo notes. Step Notes
+`canceled_by_operator` chỉ yêu cầu chọn **Thử lại notes** khi thao tác đó đang hiện.
 
 | Sự kiện | Chuyển trạng thái | Hiệu ứng |
 | --- | --- | --- |
@@ -1211,10 +1219,12 @@ Với recipe tắt stage, dải trạng thái hiện **Đã bỏ qua**, không h
 | Poll trả payload sai hoặc `processing/poll-failed` đúng lần đọc | Bỏ pending, hiện lỗi; giữ workflow đã biết | Lên lịch lại sau 2 giây nếu vẫn đủ điều kiện poll |
 | Bấm cancel khi server cho phép, không có action khác | `action={kind:cancel, requestId, phase:sending}`, xóa lỗi/thông báo, bỏ poll pending | Hủy poll; POST cancel với epoch đang hiển thị |
 | Bấm retry notes, apply settings hoặc use source khi được phép, không có action khác | Một action `phase=reading`; lưu ý định ban đầu, xóa lỗi/thông báo, bỏ poll pending | Hủy poll; đọc workflow hiện tại trước khi gửi thao tác |
+| `processing/action-state-loaded` mà workflow mới không còn cho thao tác đã bấm (`actions[kind]` false hoặc `action_blocked_reason` chặn) | Lưu workflow mới, bỏ action, lỗi `action_unavailable`, xóa thông báo | Không POST, không đọc preferences; lên lịch poll nếu workflow còn hoạt động |
 | `processing/action-state-loaded` của apply settings | Workflow mới được lưu, action sang `reading-preferences`, giữ epoch vừa đọc | GET processing preferences |
 | `processing/apply-preferences-loaded` hợp lệ | Action sang `sending`, ý định là preferences vừa đọc | POST apply-current-settings với epoch và preferences version vừa đọc |
-| `processing/action-state-loaded` của use source | Nguồn hợp lệ: `sending`, ý định là generation/source/metadata/notes-source version vừa đọc | POST use-current-source; nguồn null generation hợp lệ dùng để xác nhận metadata trước ASR |
-| `processing/action-state-loaded` của retry notes | Snapshot và recipe hợp lệ: `sending`, ý định là snapshot/recipe vừa đọc | POST retry-notes với request ID, epoch, snapshot và recipe version; không yêu cầu chạy lại ASR |
+| `processing/action-state-loaded` của use source | Nguồn vừa đọc trùng generation/source/metadata/notes-source version đã hiển thị lúc bấm: `sending` | POST use-current-source với các giá trị đó và epoch vừa đọc; nguồn null generation hợp lệ dùng để xác nhận metadata trước ASR |
+| `processing/action-state-loaded` của retry notes | Snapshot và recipe vừa đọc trùng giá trị đã hiển thị lúc bấm: `sending` | POST retry-notes với request ID, epoch vừa đọc, snapshot và recipe version đó; không yêu cầu chạy lại ASR |
+| `processing/action-state-loaded` của use source/retry notes có giá trị khác lúc bấm | Lưu workflow mới, bỏ action, lỗi `source_changed_after_click`, xóa thông báo | Không POST; người dùng xem giá trị mới rồi bấm lại; lên lịch poll nếu workflow còn hoạt động |
 | Đọc action/preferences có payload sai, khác cuộc họp hoặc thiếu nguồn/recipe | Bỏ action, hiện lỗi tương ứng | Không POST, không lên lịch poll lại; người dùng có thể thử lại hoặc tải lại cuộc họp |
 | `processing/action-succeeded` đúng action, workflow hợp lệ | Lưu workflow, bỏ action/poll pending/lỗi; đặt thông báo theo thao tác | Hủy poll cũ, tiếp tục poll nếu hoạt động; use source có generation gọi `meeting.refresh`; xác nhận metadata-only không refresh ngay để giữ thông báo/focus |
 | `processing/action-succeeded` có workflow sai | Bỏ action, hiện `invalid_response` | Không công bố thành công, không lên lịch poll lại |
@@ -1224,8 +1234,12 @@ Với recipe tắt stage, dải trạng thái hiện **Đã bỏ qua**, không h
 Poll thường dùng khoảng 1 giây. Legacy read lọc bằng meeting/load/read ID;
 poll lọc bằng meeting/load/poll ID và cờ pending; action lọc bằng meeting ID,
 request ID; riêng phản hồi đọc preferences kiểm tra thêm kind. Reset vô hiệu hóa các phản hồi muộn bằng định danh và state.
-Read trước POST dùng phiên bản vừa đọc, không phải cam kết rằng đó chính là phiên
-bản người dùng đã thấy trước khi bấm. Server vẫn kiểm tra epoch và các version.
+Quyết định: retry notes và use source chỉ gửi đúng giá trị đã hiển thị lúc bấm (ý định chụp
+khi bấm). Read trước POST chỉ xác nhận thao tác còn được phép và giá trị chưa đổi; nếu đổi,
+UI cài workflow mới, không POST và yêu cầu bấm lại. Epoch là token đồng thời, không hiển thị,
+nên lấy từ lần đọc. Apply settings vẫn đọc preferences hiện tại vì thao tác được định nghĩa là
+"áp dụng cài đặt hiện tại", nhưng vẫn dừng nếu lần đọc workflow thu hồi thao tác. Server vẫn
+kiểm tra epoch và các version cho thay đổi xảy ra sau lần đọc.
 
 ### Cài đặt xử lý tự động (`processing-preferences-core.js`, #219)
 
@@ -1263,6 +1277,43 @@ vẫn giữ version và hợp nhất các trường người dùng đã sửa.
 | PATCH workflow hợp lệ xác nhận cặp Notes khác với owner đang hiển thị, hoặc owner đang có lần đọc cũ chưa xong | Giữ thông báo lưu, focus, version và recipe đã xác nhận. Ẩn lời mời đồng bộ dựa trên owner cũ trong lúc đọc | Đồng bộ lại owner Notes theo cùng khóa đọc. Cặp đã khớp giữ trạng thái sẵn sàng |
 | Vào tab Xử lý tự động để đọc ASR | Dùng lần đọc catalog đang tải ở lượt vào đầu tiên. Lượt quay lại phát sinh số thứ tự mới. Trong lúc đang lưu ASR, dùng lần đọc tiếp theo của chính thao tác lưu | GET `/api/asr-models` theo khóa hiện có. Phản hồi lỗi hiện trạng thái lỗi ở tóm tắt. Luồng cài model, poll và form ASR dùng trạng thái hiện có |
 | Đóng dialog | Xóa trạng thái đọc của phiên dialog và tăng số thứ tự lần đọc Notes | Hủy đọc Notes. Phản hồi từ phiên cũ không đổi cài đặt đang hiển thị |
+
+
+### Extension stage switches (`processing-stage-policy-core.js`, #277)
+
+The core owns the `processingStagePolicy` slice of the provider store. State:
+`open`, `status` (`idle|loading|ready|saving|paused|unsupported|error|conflict`),
+`request` and `mutation` ids, `revalidating`, `refreshVersion`, `saved` (server
+envelope: preference version, format version, policy, admission), `draft` (three
+booleans), error and notice. `paused` means loaded with admission `disabled` or
+`draining`. Admission is a server gate set by the operator command; it is never
+part of the draft. The workflow form shares the server preference version (the
+CAS fence) but not these fields, so its version is only a reason to read.
+
+| Event | Transition | Effect |
+| --- | --- | --- |
+| `provider/dialog-opened` | `open`, `loading`, new request; clear saved, draft, error, notice, `revalidating` | GET `/api/processing-stage-policy/v1` |
+| `provider/settings-section-selected` into `processing` from another section, while `ready`/`paused` | New request, `revalidating=true`. Status, controls, draft, notice and focus stay | Background GET with reconcile. Catches gate changes, which do not bump the version |
+| Same entry while `loading` | New request supersedes the pending open or reload read | GET; reconcile when a baseline exists |
+| Same entry while `saving`, `error`, `conflict`, `unsupported` or closed; re-selection inside the section | Keep state | None. The PUT ACK carries fresh admission; failures keep explicit Reload |
+| `provider/processing-stage-policy-reload-requested` | `loading`, new request; clear error, notice | GET with reconcile |
+| `provider/processing-preferences-loaded`/`-saved` with a version above `saved` | `ready`/`paused`: start a reconcile read. Other statuses: raise `refreshVersion` only | One GET after the pending read or save settles; never a PUT retry |
+| `provider/processing-stage-policy-loaded`, current request | Valid: status from admission, `saved` = reply, `revalidating=false`. Draft = reply policy; with reconcile, reply policy plus fields changed from the old baseline. Notice cleared, except on revalidation. Future contract/format: `unsupported`. Malformed: `error` (`invalid_response`) | One more GET when `refreshVersion` is above the reply version |
+| `provider/processing-stage-policy-failed`, current request | 404/405 `unsupported`, 409 `conflict`, else `error`; saved and draft kept; `revalidating=false` | No retry; Reload is explicit |
+| `provider/processing-stage-policy-edited` with draft, not saving | One boolean changes; error and notice clear. ASR off disables the Diarization and Notes controls but keeps their draft values | None |
+| `provider/processing-stage-policy-save-requested`: open, dirty, `ready`/`paused` | `saving`, new mutation. If `revalidating`: new request, `revalidating=false` | Cancel the background read; PUT `expected_preference_version`, `format_version` and the three booleans |
+| `provider/processing-stage-policy-saved`, current mutation | ACK only when version = expected + 1 and format and booleans match: status from admission, saved = draft = reply, saved notice. Otherwise `error` (`invalid_response`, source mutation), draft kept | Valid ACK only: call `processing.stage-policy-changed` so the workflow form reconciles; one GET when `refreshVersion` is newer |
+| `provider/processing-stage-policy-save-failed`, current mutation | 409 `conflict` (draft kept, Save off until Reload), 404/405 `unsupported`, else `error`; no notice | No resubmission. Workflow-form observations cannot clear a conflict |
+| `provider/dialog-closed` | Initial state; request and mutation bumped | Cancel read and save |
+| Reply with an old request or mutation id, or after close | Keep state | None |
+
+A save supersedes a background revalidation, so a late GET reply cannot settle
+the PUT status. The view keeps `aria-busy=false` and the switches enabled during
+revalidation; it moves focus only through the existing reload and save markers.
+The workflow form's unset-provider copy reads the committed `saved.policy`,
+never the draft. Notes waits for a provider only when ASR and Notes are both on.
+Otherwise the step is skipped at ready handoff. Before the policy is known, the
+copy states that condition. Provider account status is independent of the policy.
 
 
 ### Handoff composition and audio transport (#295)

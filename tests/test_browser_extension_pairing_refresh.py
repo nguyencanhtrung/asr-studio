@@ -6,6 +6,7 @@ import time
 from contextlib import suppress
 
 import pytest
+from playwright.sync_api import expect
 from test_browser_extension_capture import (
     NativePopup,
     _local_capture_row,
@@ -111,6 +112,26 @@ def _settle_startup_probe(worker):
     )
     assert receipt["bodyRead"] and receipt["pending"] == 0
     assert receipt["operations"] > 0
+
+
+def _local_chunk_count(page, recording_id):
+    return page.evaluate(
+        """async id => {
+        const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('asr-extension-production-v1');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        return await new Promise((resolve, reject) => {
+            const range = IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
+            const request = db.transaction('chunks').objectStore('chunks')
+                .index('bySessionSequence').count(range);
+            request.onsuccess = () => { db.close(); resolve(request.result); };
+            request.onerror = () => { db.close(); reject(request.error); };
+        });
+    }""",
+        recording_id,
+    )
 
 
 def _assert_unpaired(page, server_url):
@@ -228,10 +249,29 @@ def test_unapplied_capability_refresh_blocks_first_create_and_keeps_credential(
                 break
             control.wait_for_timeout(100)
         assert session and session["capture"]["chunkCount"] > 0, session
-        control.wait_for_timeout(3000)
-        row = _local_capture_row(control, session["id"])
+        # Observe the upload attempt's own durable result: its pre-create
+        # capability refresh ran and rejected the first create locally.
+        row = None
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            row = _local_capture_row(control, session["id"])
+            if row["upload"].get("state") == "needs_attention":
+                break
+            control.wait_for_timeout(100)
+        assert row["upload"]["state"] == "needs_attention", row["upload"]
+        assert row["upload"]["error"]["code"] == "stage_policy_not_ready", row["upload"]
         assert row["upload"]["createAttempted"] is False
         assert requests.create_bodies == []
+        assert not any(
+            method == "POST" and path == "/api/extension/v1/recording-sessions"
+            for method, path in requests
+        )
+        # The captured bytes stay on this device.
+        assert row["capture"]["chunkCount"] > 0 and row["capture"]["totalBytes"] > 0
+        assert _local_chunk_count(control, session["id"]) >= row["capture"]["chunkCount"]
+        expect(control.locator(f'[data-session-id="{session["id"]}"] .error')).to_contain_text(
+            "ask the server administrator to enable it"
+        )
 
         after = _storage(control)
         current = after[TRUSTED_CONTEXTS][after[ACTIVE_CONTEXT]]
