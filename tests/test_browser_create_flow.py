@@ -1453,6 +1453,10 @@ def test_new_dialog_controls_show_a_keyboard_focus_ring(live, signed_in, scheme)
     expect(model).to_be_focused()
     assert ring(model)["style"] == "solid" and ring(model)["width"] >= 2
     page.keyboard.press("Tab")
+    cancel = dialog.get_by_role("button", name="Hủy", exact=True)
+    expect(cancel).to_be_focused()
+    assert ring(cancel)["style"] == "solid" and ring(cancel)["width"] >= 2
+    page.keyboard.press("Tab")
     expect(create).to_be_focused()
     assert ring(create)["style"] == "solid" and ring(create)["width"] >= 2
 

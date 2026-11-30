@@ -93,6 +93,14 @@ CROWDED_DAYS_JS = """() => {
 }"""
 
 
+def open_phone_drawer(page):
+    """On a phone the footer launchers live in the off-canvas sidebar drawer."""
+    toggle = page.locator("#sidebar-toggle")
+    if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
+        toggle.click()
+        expect(page.locator(".sidebar")).to_be_visible()
+
+
 def _screens(live, page, meeting_id):
     """Yield once per screen a person reads, with that screen open."""
     page.goto(f"{live.url}/")
@@ -111,6 +119,7 @@ def _screens(live, page, meeting_id):
     page.locator("#meeting-tab-transcript").click()
     expect(page.locator(".segment-text").first).to_be_visible()
     yield "transcript tab"
+    open_phone_drawer(page)
     page.locator(".connection-launchers button").first.click()
     expect(page.locator("dialog[open]")).to_be_visible()
     yield "connections dialog"
@@ -219,7 +228,7 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
               archive: style("#extension-device-show-revoked + span"),
               theme: style("#settings-panel-theme legend"),
             },
-            intro: style("#settings-provider-overview > p"),
+            intro: style("#settings-provider-overview > .connections-intro"),
             badge: style("#connection-state-badge"),
             weights: [...document.querySelectorAll("#connections-dialog *")]
               .map(element => getComputedStyle(element).fontWeight),
@@ -235,7 +244,13 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
     assert typography["title"]["size"] == "24px"
     assert typography["title"]["weight"] == "500"
     assert float(typography["title"]["spacing"].removesuffix("px")) >= -0.36
-    for role in ("group", "section", "subsection"):
+    assert "Newsreader" in typography["group"]["family"]
+    assert typography["group"]["size"] == "24px"
+    assert typography["group"]["weight"] == "500"
+    assert typography["group"]["spacing"] in {"normal", "0px"} or (
+        float(typography["group"]["spacing"].removesuffix("px")) >= -0.36
+    )
+    for role in ("section", "subsection"):
         assert "Inter Variable" in typography[role]["family"], role
         assert typography[role]["weight"] == "600", role
         assert typography[role]["spacing"] in {"normal", "0px"}, role
@@ -431,18 +446,17 @@ def test_long_speaker_names_fit_the_narrow_transcript_forms(live, signed_in, wid
     select = page.locator(".segment-speaker-select").first
     expect(select).to_be_visible()
     assert page.evaluate(overflow) <= 0
-    row = select.locator("xpath=ancestor::*[contains(@class, 'segment-')][last()]")
+    row = select.locator("xpath=ancestor::li[contains(@class, 'transcript-segment')]")
     assert select.bounding_box()["x"] + select.bounding_box()["width"] <= (
         row.bounding_box()["x"] + row.bounding_box()["width"] + 0.5
     )
     page.keyboard.press("Escape")
 
-    context = page.locator("#transcript-context")
-    summary = context.locator(":scope > summary")
-    summary.focus()
-    summary.press("Enter")
-    expect(summary).to_be_focused()
-    expect(context).to_have_attribute("open", "")
+    mode = page.locator("#context-mode-speakers")
+    mode.focus()
+    mode.press("Enter")
+    expect(mode).to_be_focused()
+    expect(mode).to_have_attribute("aria-pressed", "true")
     page.locator(".speaker-chip").first.click()
     form = page.locator(".speaker-name-form")
     expect(form).to_be_visible()
@@ -583,12 +597,19 @@ def test_header_right_edge_matches_the_content_column_on_every_view(live, signed
     def measure(view):
         edges[view] = page.evaluate(
             """() => {
+              // The meeting page reads in a narrower centred column; its top bar stays full width.
               const column = document.querySelector(
                 "#home-view:not([hidden]), #calendar-view:not([hidden]), "
                 + "#meeting-view:not([hidden])");
+              const workspace = document.querySelector(".workspace");
+              const edge = column.matches("#meeting-view")
+                ? workspace.getBoundingClientRect().right
+                  - parseFloat(getComputedStyle(workspace).paddingRight)
+                : column.getBoundingClientRect().right;
               return [
-                document.querySelector(".workspace-header").getBoundingClientRect().right,
-                column.getBoundingClientRect().right,
+                document.querySelector(".workspace-header > .header-actions")
+                  .getBoundingClientRect().right,
+                edge,
               ];
             }"""
         )
@@ -626,7 +647,7 @@ def test_provider_launchers_stay_in_the_sticky_footer(live, signed_in, width):
     for index in range(8):
         seed_meeting(live.settings.data_dir, f"Footer overflow {index}", "2026-10-14")
     meeting_id = seed_meeting(live.settings.data_dir, "Footer focus meeting", "2026-10-14")
-    _context, page = signed_in(viewport={"width": width, "height": 760})
+    _context, page = signed_in(viewport={"width": width, "height": 560})
     page.goto(f"{live.url}/meetings/{meeting_id}")
     expect(page.locator("#meeting-title")).to_be_visible(timeout=10_000)
 
@@ -658,7 +679,7 @@ def test_provider_launchers_stay_in_the_sticky_footer(live, signed_in, width):
               .map(elementRect),
             footer: rect(".sidebar-footer"),
             sidebar: rect(".sidebar"),
-            header: rect(".workspace-header"),
+            header: rect(".workspace-header > .header-actions"),
             meeting: rect(".meeting-view"),
             footerPosition: getComputedStyle(footer).position,
             railScrollRange: sidebar.scrollHeight - sidebar.clientHeight,
@@ -672,11 +693,11 @@ def test_provider_launchers_stay_in_the_sticky_footer(live, signed_in, width):
     assert metrics["buttons"][0]["top"] == metrics["buttons"][1]["top"]
     assert metrics["buttons"][0]["width"] == metrics["buttons"][1]["width"]
     assert metrics["buttons"][1]["right"] <= metrics["sidebar"]["right"] + 0.5
-    assert metrics["footer"]["bottom"] >= 759.5
+    assert metrics["footer"]["bottom"] >= 559.5
     assert metrics["footerPosition"] == "sticky"
     assert metrics["railScrollRange"] > 0
     assert metrics["overflow"] <= 0
-    assert abs(metrics["header"]["right"] - metrics["meeting"]["right"]) <= 0.5
+    assert metrics["header"]["right"] >= metrics["meeting"]["right"] - 0.5
     assert metrics["header"]["right"] <= metrics["workspaceContentRight"] + 0.5
     assert metrics["footerHeightToken"].endswith("rem")
 
@@ -695,6 +716,12 @@ def test_provider_launchers_stay_in_the_sticky_footer(live, signed_in, width):
 def test_phone_footer_keeps_accessible_launchers_and_product_links(live, signed_in, width):
     _context, page = signed_in(viewport={"width": width, "height": 844})
     page.goto(f"{live.url}/")
+    toggle = page.locator("#sidebar-toggle")
+    expect(toggle).to_have_accessible_name("Menu điều hướng")
+    expect(page.locator(".sidebar-footer .connection-launcher").first).to_be_hidden()
+    open_phone_drawer(page)
+    sidebar = page.locator(".sidebar")
+    drawer = sidebar.bounding_box()
     launchers = page.locator(".sidebar-footer .connection-launcher")
     expect(launchers).to_have_count(2)
     expect(launchers.nth(0)).to_have_attribute("aria-label", re.compile("^Kết nối OpenAI"))
@@ -702,42 +729,30 @@ def test_phone_footer_keeps_accessible_launchers_and_product_links(live, signed_
     for index in range(2):
         button = launchers.nth(index)
         expect(button).to_be_visible()
-        expect(button.locator(".connection-launcher-logo")).to_be_visible()
-        expect(button.locator(".connection-launcher-name")).to_be_hidden()
+        expect(button.locator(".connection-launcher-logo")).to_be_hidden()
+        expect(button.locator(".connection-launcher-name")).to_be_visible()
         expect(button.locator(".connection-launcher-dot")).to_be_visible()
-        box, dot = button.bounding_box(), button.locator(".connection-launcher-dot").bounding_box()
-        assert 34 <= box["width"] <= 40 and abs(box["width"] - box["height"]) <= 0.5
-        # The LED sits on the top-right corner, inside the button.
-        assert dot["x"] + dot["width"] <= box["x"] + box["width"] + 0.5
-        assert dot["x"] > box["x"] + box["width"] / 2 and dot["y"] < box["y"] + box["height"] / 2
+        box = button.bounding_box()
+        assert box["height"] >= 32 and box["width"] >= 44
+        assert box["x"] >= drawer["x"] and box["x"] + box["width"] <= drawer["width"] + 0.5
+    assert launchers.nth(0).bounding_box()["y"] == launchers.nth(1).bounding_box()["y"]
+
     gear = page.get_by_role("button", name="Cài đặt")
     github = page.get_by_role("link", name="Mã nguồn ASR Studio trên GitHub")
     version = page.locator(".version-link")
     for control in (gear, github, version):
         expect(control).to_be_visible()
         expect(control).to_be_in_viewport()
-
-    gear_box, github_box, version_box = (
-        control.bounding_box() for control in (gear, github, version)
-    )
-    assert gear_box["y"] == github_box["y"]
-    assert gear_box["x"] + gear_box["width"] <= github_box["x"]
-    assert version_box["y"] >= gear_box["y"] + gear_box["height"]
-    pair_center = (gear_box["x"] + github_box["x"] + github_box["width"]) / 2
-    assert abs(pair_center - (version_box["x"] + version_box["width"] / 2)) <= 0.5
+    # The gear stays in the slim top bar; GitHub and the version close the drawer footer.
+    assert gear.bounding_box()["y"] < 58
+    github_box, version_box = github.bounding_box(), version.bounding_box()
+    assert github_box["x"] + github_box["width"] <= drawer["width"] + 0.5
+    assert version_box["y"] >= github_box["y"] + github_box["height"]
+    assert version_box["x"] + version_box["width"] <= drawer["width"] + 0.5
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
 
-    menu = page.locator("#sidebar-history > summary")
-    expect(menu).to_have_accessible_name("Cuộc họp và lịch")
-    page.locator(".sidebar-masthead .lang-toggle").focus()
-    for control in (
-        menu,
-        launchers.nth(0),
-        launchers.nth(1),
-        gear,
-        github,
-        version,
-    ):
+    launchers.nth(0).focus()
+    for control in (launchers.nth(1), github, version):
         page.keyboard.press("Tab")
         expect(control).to_be_focused()
 
@@ -746,9 +761,7 @@ def test_phone_footer_keeps_accessible_launchers_and_product_links(live, signed_
     page.keyboard.press("Escape")
     expect(page.locator("#connections-dialog")).to_be_hidden()
     expect(launchers.nth(1)).to_be_focused()
-    if width < 360:
-        expect(page.locator(".brand")).to_have_accessible_name("ASR Studio — về workspace")
-        assert page.locator(".sidebar-masthead .brand-wordmark").bounding_box()["width"] <= 1
+    expect(page.locator(".brand")).to_have_accessible_name("ASR Studio — về workspace")
 
 
 @pytest.mark.browser
@@ -769,6 +782,7 @@ def test_workspace_language_toggle_stays_beside_theme_and_access_is_unchanged(
 ):
     context, page = signed_in(viewport={"width": width, "height": 844})
     page.goto(f"{live.url}/")
+    open_phone_drawer(page)
     expect(page.locator(".sidebar-masthead .lang-toggle")).to_be_visible()
     expect(page.locator(".workspace-header .lang-toggle")).to_have_count(0)
     controls = page.evaluate(
@@ -813,7 +827,9 @@ def test_provider_launchers_keep_control_typography(live, signed_in):
         }"""
     )
     assert "Inter Variable" in typography["family"], typography
-    assert typography["weight"] == "680", typography
+    assert typography["weight"] == page.locator(".header-create").evaluate(
+        "element => getComputedStyle(element).fontWeight"
+    ), typography
 
 
 @pytest.mark.browser

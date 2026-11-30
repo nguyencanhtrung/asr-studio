@@ -443,6 +443,7 @@ export function selectDevices(state) {
     ui: state.ui,
     showRevoked: state.showRevoked,
     revokedCount,
+    activeCount: state.devices.reduce((count, device) => count + (device.status === "active" ? 1 : 0), 0),
     selectedLifetime: state.selectedLifetime,
     lifetimeOptions: DEVICE_LIFETIMES.map((value) => ({ value, label: LIFETIME_TEXT[value] })),
     pendingCode: state.pendingCode,

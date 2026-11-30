@@ -54,6 +54,7 @@ const deviceEls = {
   listStatus: document.querySelector("#extension-device-list-status"),
   listEmpty: document.querySelector("#extension-device-list-empty"),
   showRevoked: document.querySelector("#extension-device-show-revoked"),
+  activeCount: document.querySelector("#extension-device-active-count"),
   list: document.querySelector("#extension-device-list"),
 };
 
@@ -264,23 +265,22 @@ function overviewRow(row) {
   const status = document.createElement("span");
   status.className = "provider-overview-secondary provider-overview-status";
   status.textContent = tr(row.status);
+  if (row.tone) {
+    status.classList.add("provider-overview-pill");
+    status.dataset.tone = row.tone;
+  }
   content.append(name, status);
   if (row.model) {
     const model = document.createElement("span");
     model.className = "provider-overview-secondary provider-overview-model";
-    model.textContent = tr(row.model);
+    model.textContent = overviewModelLine(row);
     content.append(model);
-  }
-  if (!row.disabled) {
-    const arrow = document.createElement("span");
-    arrow.className = "provider-overview-arrow";
-    arrow.setAttribute("aria-hidden", "true");
-    arrow.textContent = "›";
-    content.append(arrow);
   }
   item.append(content);
   return item;
 }
+
+const overviewModelLine = (row) => [tr(row.model), row.effort ? `effort ${tr(row.effort)}` : ""].filter(Boolean).join(" · ");
 
 function renderOverview(state) {
   const rows = selectProviderOverview(state);
@@ -293,6 +293,7 @@ function renderOverview(state) {
     const status = content.querySelector(".provider-overview-status");
     setProp(name, "textContent", tr(row.name));
     setProp(status, "textContent", tr(row.status));
+    setAttr(status, "data-tone", row.tone || "");
     if (row.model) {
       let model = content.querySelector(".provider-overview-model");
       if (!model) {
@@ -300,7 +301,7 @@ function renderOverview(state) {
         model.className = "provider-overview-secondary provider-overview-model";
         content.append(model);
       }
-      setProp(model, "textContent", tr(row.model));
+      setProp(model, "textContent", overviewModelLine(row));
     } else {
       content.querySelector(".provider-overview-model")?.remove();
     }
@@ -610,6 +611,8 @@ function renderDevices(state) {
   setProp(deviceEls.listEmpty, "hidden", !view.empty);
   setProp(deviceEls.listEmpty, "textContent", tr(view.emptyText));
   setProp(deviceEls.showRevoked, "checked", view.showRevoked);
+  setProp(deviceEls.activeCount, "hidden", view.loading || view.activeCount === 0);
+  setProp(deviceEls.activeCount, "textContent", tr(t("{count} thiết bị hoạt động", { count: view.activeCount })));
   renderDeviceRows(view);
 
   if (view.ui === "focus-code" || view.ui === "select-code") {
@@ -754,6 +757,21 @@ function stagePolicyStatusText(view) {
   return "";
 }
 
+// The rail follows the saved policy only; a draft switch never changes it. Diarization and Notes need ASR.
+function renderStagePipeline(policy) {
+  const section = document.querySelector("#processing-stage-pipeline");
+  const list = document.querySelector("#processing-stage-pipeline-steps");
+  const steps = policy
+    ? [t("Ghi âm / Import"), t("Server đã lưu audio"),
+      ...(policy.asr ? [t("ASR"), ...(policy.diarization ? [t("Tách người nói")] : []), ...(policy.notes ? [t("Notes")] : [])] : [])]
+    : [];
+  setProp(section, "hidden", steps.length === 0);
+  const signature = steps.join("\n");
+  if (list.dataset.steps === signature) return;
+  list.dataset.steps = signature;
+  list.replaceChildren(...steps.map((label) => Object.assign(document.createElement("li"), { textContent: label })));
+}
+
 function renderProcessingStagePolicy(state) {
   const view = selectStagePolicy(state);
   const elements = processingStagePolicyEls;
@@ -776,6 +794,7 @@ function renderProcessingStagePolicy(state) {
     setProp(control, "checked", Boolean(draft?.[name]));
     setProp(control, "disabled", draft ? view.controls[name] : true);
   }
+  renderStagePipeline(view.saved?.policy);
   setProp(elements.save, "disabled", !view.canSave);
   setProp(elements.save, "textContent", view.saving ? t("Đang lưu công tắc…") : t("Lưu công tắc"));
   setProp(elements.reload, "disabled", view.loading || view.saving);
@@ -936,7 +955,7 @@ function asrCommand(row) {
 function renderSettingsSection(section) {
   const current = SETTINGS_SECTIONS.includes(section) && section !== "local" ? section : "ai";
   const mobile = phoneLayout.matches;
-  const selectedTab = mobile ? settingsParent(current) : current;
+  const selectedTab = mobile && !SETTINGS_TOP_LEVELS.includes(current) ? settingsParent(current) : current;
   const activePanel = current === "processing"
     ? "settings-panel-processing"
     : settingsParent(current) === "ai"
@@ -953,6 +972,7 @@ function renderSettingsSection(section) {
     setProp(tab, "tabIndex", selected ? 0 : -1);
     const controls = selected && mobile ? activePanel : id === "processing" ? "settings-panel-processing" : settingsParent(id) === "ai" ? "settings-panel-ai" : `settings-panel-${id}`;
     setAttr(tab, "aria-controls", controls);
+    if (selected && mobile) tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
   for (const panel of settingsBody.querySelectorAll(":scope > .settings-panel")) setProp(panel, "hidden", panel.id !== activePanel);
   const activePanelElement = document.getElementById(activePanel);
@@ -962,10 +982,20 @@ function renderSettingsSection(section) {
   setProp(providerPages.antigravity, "hidden", current !== "antigravity");
 }
 
+// Community-1 readiness is shown only when the server reported it; an unknown state leaves the row without a pill.
+const diarizationBadge = document.querySelector("#diarization-status");
+function renderDiarization(status) {
+  setProp(diarizationBadge, "hidden", status === null);
+  if (status === null) return;
+  setProp(diarizationBadge, "textContent", status === "ready" ? tr("Sẵn sàng") : tr("Chưa sẵn sàng"));
+  setAttr(diarizationBadge, "data-state", status === "ready" ? "connected" : "reconnect_required");
+}
+
 function render(state) {
   renderSettingsSection(state.launcher.section);
   renderOverview(state);
   renderAsr(state.asr);
+  renderDiarization(state.asr.diarization);
   renderDevices(state.devices);
   renderProcessingPreferences(state.processingPreferences, state);
   renderProcessingStagePolicy(state.processingStagePolicy);
@@ -1069,7 +1099,8 @@ function focusSettingsDestination(section) {
         : null;
   if (heading) {
     heading.focus({ preventScroll: true });
-    return;
+    // A heading in a hidden panel cannot take focus; leaving it on the dialog's first tab would strand a ring there.
+    if (document.activeElement === heading) return;
   }
   settingsTabs.querySelector('[aria-selected="true"]')?.focus();
 }

@@ -44,7 +44,8 @@ def open_processing_details(page):
     # The shell starts this disclosure open, but the first saved-generation paint
     # closes it. Wait for that real render before inspecting the native state.
     expect(page.locator("#transcript-generation")).to_be_visible()
-    expect(page.locator("#generation-title")).to_have_text(re.compile(r"^Transcript #\d+$"))
+    title = page.locator("#generation-title")
+    expect(title).to_have_text(re.compile(r"^Transcript · (Bản|Version) \d+$"))
     summary = details.locator(":scope > summary")
     summary.focus()
     expect(summary).to_be_focused()
@@ -161,7 +162,7 @@ def test_a_choice_goes_with_one_run_and_the_transcripts_can_be_compared(live, si
     expect(selector).to_be_disabled()
     first_generation = finish_run(live, "Bản chép lời đầu tiên.")
     meta = page.locator("#generation-meta")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1", timeout=8_000)
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1", timeout=8_000)
     expect(meta).to_contain_text("qwen3-asr-1.7b · GPU · CUDA · bfloat16")
 
     open_processing_details(page)
@@ -173,7 +174,7 @@ def test_a_choice_goes_with_one_run_and_the_transcripts_can_be_compared(live, si
     expect(page.locator("#transcription-rerun-model")).to_have_value("pho-whisper-large")
     page.locator("#transcription-rerun-submit").click()
     second_generation = finish_run(live, "Bản chép lời thứ hai.")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2", timeout=8_000)
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2", timeout=8_000)
     expect(meta).to_contain_text("pho-whisper-large · GPU · CUDA · float16")
     assert [body["asr_model"] for body in sent] == ["auto", "pho-whisper-large"]
 
@@ -186,12 +187,12 @@ def test_a_choice_goes_with_one_run_and_the_transcripts_can_be_compared(live, si
         ]
     )
     generations.select_option(first_generation)
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1")
     expect(meta).to_contain_text("qwen3-asr-1.7b · GPU · CUDA · bfloat16")
     expect(page.locator(".segment-text")).to_have_text("Bản chép lời đầu tiên.")
     expect(page.locator("#generation-mode")).to_have_text("Bản lịch sử · Chỉ đọc.")
     generations.select_option(second_generation)
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2")
     expect(page.locator(".segment-text")).to_have_text("Bản chép lời thứ hai.")
 
     # The choice belonged to that run: the system default is untouched and a new page starts over.
@@ -401,7 +402,10 @@ def test_rollback_refusal_reopens_with_fresh_choices_and_request(
     viewport = {"width": 390, "height": 844} if english else {"width": 1440, "height": 1000}
     _context, page = signed_in(viewport=viewport, color_scheme="dark" if english else "light")
     if english:
+        # On phones the language switch lives in the off-canvas drawer.
+        page.locator("#sidebar-toggle").click()
         page.get_by_role("button", name="Switch to English").click()
+        page.keyboard.press("Escape")
     monkeypatch.setenv("ASR_DIARIZATION_ROLLBACK_FENCE", "0")
     meeting_id, generation_id, _segments = seed_completed_transcript(live.settings.data_dir)
     prepare_recording(live.settings.data_dir, meeting_id)
@@ -749,7 +753,9 @@ def test_transcript_details_follow_saved_diarization_provenance(live, signed_in,
             path=Path(evidence_dir) / f"{lang}-current-off.png"
         )
     generations.select_option(legacy)
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text(
+        re.compile(r"^Transcript · (Bản|Version) 1$")
+    )
     expect(meta).not_to_contain_text(off_label)
     expect(meta).not_to_contain_text("Diarization")
     expect(speakers).to_have_text([unknown, unknown])
@@ -882,10 +888,10 @@ def test_only_a_transcript_without_confidence_scores_qualifies_its_review_count(
     page.goto(f"{live.url}/meetings/{meeting_id}")
     title = page.locator("#generation-title")
     meta = page.locator("#generation-meta")
-    expect(title).to_have_text("Transcript #2")
+    expect(title).to_have_text(re.compile(r"^Transcript · (Bản|Version) 2$"))
     expect(meta).to_contain_text(NO_CONFIDENCE)
     page.locator("#generation-selector").select_option(generation_ids[0])
-    expect(title).to_have_text("Transcript #1")
+    expect(title).to_have_text(re.compile(r"^Transcript · (Bản|Version) 1$"))
     expect(meta).not_to_contain_text(NO_CONFIDENCE)
 
     # The same warning where the model is chosen, before any count exists.
@@ -1206,13 +1212,10 @@ def test_asr_catalog_and_community_dependency(live, signed_in, layout, width, he
     expect(selector).to_have_value(ready)
     expect(page.locator("#transcription-dependency")).to_have_text(note)
     expect(page.locator("#speaker-name-help")).to_have_text(name_note)
+    page.locator("#context-mode-speakers").click()
     if (layout, scheme) == ("desktop", "light"):
         page.locator("#speaker-name-help").scroll_into_view_if_needed()
         evidence("rerun-and-names")
-
-    context = page.locator("#transcript-context")
-    if not context.evaluate("element => element.open"):
-        context.locator(":scope > summary").click()
     page.locator("#speaker-catalog .speaker-chip").press("Enter")
     name = page.locator(".speaker-name-form input")
     expect(name).to_be_focused()

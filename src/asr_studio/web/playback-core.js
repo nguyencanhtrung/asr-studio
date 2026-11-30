@@ -19,7 +19,7 @@ const OWN_SCROLL_GAP_MS = 200; // a scroll event this soon after our scroll, or 
 const SEEK_TIMEOUT_MS = 5000; // how long a seek waits for the audio metadata
 const SCROLL_KEYS = new Set([" ", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"]);
 // Each waiter has its own metadata deadline, as each call of the old seekNotesSource had its own timer.
-const KEY = { seek: "playback/seek", timeout: (id) => `playback/seek-timeout/${id}` };
+const KEY = { seek: "playback/seek", skip: "playback/skip", timeout: (id) => `playback/seek-timeout/${id}` };
 
 export const initialState = {
   time: null, // the recording time of the last sample
@@ -41,6 +41,15 @@ export const initialState = {
 
 const out = (state, effects = []) => ({ state, effects });
 const bumped = (state) => ({ ...state, rev: state.rev + 1 });
+
+export const SKIP_SECONDS = 5; // the step of the player's skip-back and skip-forward buttons
+
+// Where a relative skip lands: `delta` seconds from `time`, kept inside the recording. null when the audio has no
+// usable time or length yet (metadata not loaded).
+export function skipTarget(time, duration, delta) {
+  if (![time, duration, delta].every(Number.isFinite) || duration <= 0 || time < 0) return null;
+  return Math.max(0, Math.min(duration, time + delta));
+}
 
 export const isScrollKey = (key) => SCROLL_KEYS.has(key);
 
@@ -321,6 +330,19 @@ function step(state, action) {
       return state.seek ? out(finishSeek(state, false), stopWaits(state.seek)) : out(state);
     case "playback/seek-requested":
       return startSeek(state, action);
+    case "playback/skip-requested": {
+      // A time-only seek from the player buttons: no row identity, no waiting for metadata.
+      const target = action.ready ? skipTarget(action.time, action.duration, action.delta) : null;
+      if (target === null) return out(state);
+      return out(state, [{
+        type: "call", key: KEY.skip, name: "playback.seek", args: [target],
+        ok: "playback/skip-applied", error: "playback/skip-failed",
+      }]);
+    }
+    case "playback/skip-applied":
+      return out(sample(state, { ...action.value, now: action.now, shown: action.shown }));
+    case "playback/skip-failed":
+      return out(state);
     case "playback/seek-timed-out": {
       // This waiter gives up; the seek goes on while others still wait.
       if (!state.seek || !state.seek.ids.includes(action.seekId)) return out(state);

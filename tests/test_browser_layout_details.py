@@ -192,6 +192,13 @@ def test_layout_matrix_and_keyboard_order(live, signed_in, tmp_path):
             )
             try:
                 page.goto(f"{live.url}/", wait_until="networkidle")
+                if width == 360:
+                    # Phones keep the sidebar off-canvas until the top bar button opens it.
+                    expect(page.locator(".brand")).to_be_hidden()
+                    page.locator("#sidebar-toggle").click()
+                    expect(page.locator("#sidebar-toggle")).to_have_attribute(
+                        "aria-expanded", "true"
+                    )
                 expect(page.locator("#recent-list a")).to_have_count(3)
                 expect(page.locator(".brand-wordmark")).to_have_text("ASR Studio")
                 expect(page.locator(".brand")).to_have_accessible_name("ASR Studio — về workspace")
@@ -204,34 +211,36 @@ def test_layout_matrix_and_keyboard_order(live, signed_in, tmp_path):
                 assert metrics["formErrorTabIndex"] == "-1"
                 assert metrics["positiveTabIndexCount"] == 0
                 assert metrics["launchersInFooter"]
-                assert metrics["header"]["right"] <= metrics["workspaceContentRight"] + 0.5
+                # The top bar spans the whole workspace column (it bleeds past the content padding).
+                assert metrics["header"]["right"] <= width + 0.5
+                assert metrics["header"]["left"] >= (0 if width == 360 else 252) - 0.5
                 if width == 360:
-                    assert metrics["launchers"]["top"] >= metrics["header"]["bottom"]
+                    # The footer lives inside the drawer; nothing is fixed to the page bottom.
+                    assert metrics["sidebar"]["left"] == 0 and metrics["sidebar"]["width"] <= 252
                     assert metrics["launchers"]["bottom"] <= height
                     assert metrics["footer"]["bottom"] <= height
                     assert metrics["versionVisible"]
-                    page.locator(".theme-toggle").focus()
+                    page.locator("#launcher-chatgpt").focus()
                     keyboard_order = []
-                    for index in range(10):
+                    for _ in range(3):
                         page.keyboard.press("Tab")
                         keyboard_order.append(_focus_identity(page))
-                        if index == 7:
-                            expect(page.locator(".workspace-breadcrumb a")).to_be_focused()
-                            expect(page.locator(".workspace-breadcrumb a")).to_have_attribute(
-                                "href", "/"
-                            )
                     assert keyboard_order == [
-                        ".lang-toggle",
-                        "summary",
-                        "#launcher-chatgpt",
                         "#launcher-antigravity",
-                        "#settings-open",
                         "github-link",
                         "version-link",
-                        "a",  # Workspace breadcrumb, explicitly focused above
-                        "#open-calendar",
-                        ".header-create",
                     ]
+                    page.keyboard.press("Escape")
+                    expect(page.locator("#sidebar-toggle")).to_have_attribute(
+                        "aria-expanded", "false"
+                    )
+                    expect(page.locator("#sidebar-toggle")).to_be_focused()
+                    expect(page.locator(".sidebar")).to_be_hidden()
+                    keyboard_order = []
+                    for _ in range(3):  # no breadcrumb on phones; the gear sits in the top bar
+                        page.keyboard.press("Tab")
+                        keyboard_order.append(_focus_identity(page))
+                    assert keyboard_order == ["#settings-open", "#open-calendar", ".header-create"]
                     metrics["keyboardOrder"] = keyboard_order
                 else:
                     page.locator("#launcher-chatgpt").focus()

@@ -13,6 +13,8 @@ import {
   initialState,
   navigation,
   needsReview,
+  isReviewed,
+  reviewMode,
   selectSegments,
   searchTimestamp,
   reduce,
@@ -1212,6 +1214,39 @@ test("review navigation follows flags and reasons, wraps both ways and ignores p
   assert.equal(state.reviewCursor, null);
   assert.equal(reduce(state, { type: "transcript/review-stepped", direction: 1, shown }).state, state);
   assert.deepEqual(selectSegments(state, g).segments, []);
+});
+
+test("review mode and speaker filters narrow the list, stay exclusive and reset with the filters", () => {
+  const g = {
+    ...generation("g", 1, { segments: [
+      segment("a", { speaker_id: "S1", uncertain: true }), segment("b", { speaker_id: "S2" }),
+      segment("c", { speaker_id: "S1" }),
+    ] }),
+    reviews: { b: { checked: true, review_version: 1 }, c: { checked: false, review_version: 0 } },
+  };
+  g.speakers = [{ speaker_id: "S1", display_name: "An" }, { speaker_id: "S2", display_name: "Binh" }];
+  const shown = { meeting: meeting("m", g, []) };
+  const ids = (state) => selectSegments(state, g).segments.map((s) => s.id);
+  let state = initialState;
+  assert.equal(reviewMode(state), "all");
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "reviewed", shown }).state;
+  assert.equal(reviewMode(state), "reviewed");
+  assert.deepEqual(ids(state), ["b"]);
+  assert.equal(isReviewed(state, g, "b"), true);
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "flagged", shown }).state;
+  assert.deepEqual([reviewMode(state), state.reviewedOnly], ["flagged", false]);
+  assert.deepEqual(ids(state), ["a"]);
+  state = reduce(state, { type: "transcript/speaker-filter-changed", value: "S2", shown }).state;
+  assert.deepEqual(ids(state), []);
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "all", shown }).state;
+  assert.deepEqual(ids(state), ["b"]);
+  state = reduce(state, { type: "transcript/speaker-filter-changed", value: "gone", shown }).state;
+  assert.deepEqual(ids(state), ["a", "b", "c"]);
+  state = reduce(state, { type: "transcript/speaker-filter-changed", value: "S1", shown }).state;
+  state = reduce(state, { type: "transcript/review-filter-changed", value: true, shown }).state;
+  assert.deepEqual(ids(state), ["a"]);
+  state = reduce(state, { type: "transcript/filters-cleared", segmentId: "x", shown }).state;
+  assert.deepEqual([state.speaker, reviewMode(state)], ["", "all"]);
 });
 
 test("filters and generation toggles preserve an open draft without any write or storage effect", async () => {

@@ -47,6 +47,7 @@ import {
   initialState as playbackInitialState,
   isScrollKey,
   reduce as reducePlayback,
+  SKIP_SECONDS,
   sourceRow,
   validSource,
 } from "./playback-core.js";
@@ -64,7 +65,9 @@ import {
   isEditing,
   isRenaming,
   navigation,
+  isReviewed,
   needsReview,
+  reviewMode,
   selectSegments,
   searchTimestamp,
   reduce as reduceTranscript,
@@ -340,8 +343,35 @@ function renderMeeting(meeting) {
   if (date.dateTime) dateElement.setAttribute("datetime", date.dateTime);
   else dateElement.removeAttribute("datetime");
   $("#meeting-language").textContent = tr(LANGUAGES[meeting.language_hint]);
+  renderMeetingFacts(meeting, date);
   renderRecordingStatus(meeting, nav());
   renderTranscription(meeting.transcription);
+}
+
+// Header subtitle and the duration/source cells: only what the meeting payload already says.
+function renderMeetingFacts(meeting, date) {
+  const info = recordingInfo(meeting);
+  const duration = info.ready && info.durationSeconds !== null ? tr(formatRecordingDuration(info.durationSeconds)) : "";
+  const source = info.source === "unknown" ? "" : tr(info.sourceLabel);
+  $("#metadata-duration").hidden = !duration;
+  $("#meeting-duration").textContent = duration;
+  $("#metadata-source").hidden = !source;
+  $("#meeting-source").textContent = source;
+  const dateText = meeting.meeting_date ? displayDate(meeting.meeting_date) : "";
+  $("#meeting-subtitle").textContent = [dateText, duration, source].filter(Boolean).join(" · ");
+  $("#meeting-subtitle").hidden = !$("#meeting-subtitle").textContent;
+}
+
+// "Lịch cuộc họp" in the header: the full calendar, on the month of this meeting when it has a date.
+function openCalendarAtMeeting() {
+  const meeting = nav().meeting;
+  dispatch({ type: "history/calendar-opened" });
+  const key = meeting && meeting.meeting_date;
+  if (typeof key === "string" && /^\d{4}-\d{2}-\d{2}/.test(key)) {
+    const { year, month } = parseKey(key.slice(0, 10));
+    dispatch({ type: "history/calendar-year-entered", text: String(year) });
+    dispatch({ type: "history/calendar-month-chosen", month });
+  }
 }
 
 function formatAudioTime(seconds) {
@@ -353,6 +383,8 @@ function formatAudioTime(seconds) {
   const suffix = `${String(remainingMinutes).padStart(hours ? 2 : 1, "0")}:${String(total % 60).padStart(2, "0")}`;
   return hours ? `${hours}:${suffix}` : suffix;
 }
+
+const generationTitle = (generation) => t("Transcript · Bản {number}", { number: generation.generation_number });
 
 function renderAudioTransport() {
   const audio = $("#meeting-audio");
@@ -400,6 +432,9 @@ function renderAudioTransport() {
   }
   if (playIcon) playIcon.toggleAttribute("hidden", playing);
   if (pauseIcon) pauseIcon.toggleAttribute("hidden", !playing);
+  for (const button of [$("#audio-skip-back"), $("#audio-skip-forward")]) {
+    if (button) button.disabled = !duration;
+  }
   const rate = $("#audio-rate");
   if (rate) {
     const value = String(audio.playbackRate || 1);
@@ -478,6 +513,13 @@ function seekAudioTransport() {
   const seconds = Number(seek?.value);
   if (!seek || seek.disabled || !Number.isFinite(seconds) || !Number.isFinite(audio.duration)) return;
   audio.currentTime = Math.max(0, Math.min(seconds, audio.duration));
+  updateActiveTranscriptIntervals();
+  renderAudioTransport();
+}
+
+// The skip buttons ask the playback core for a time-only seek; it clamps the target inside the recording.
+function skipAudio(delta) {
+  dispatch({ type: "playback/skip-requested", delta, ...audioFacts() });
   updateActiveTranscriptIntervals();
   renderAudioTransport();
 }
@@ -600,12 +642,54 @@ function showNotesSourceTab({ meetingId, snapshotId, segmentId, group }) {
 // The tab names what its panel holds: how many segments, and how many of them ask for a second look.
 function renderTabCounts(generation) {
   const segments = generation && Array.isArray(generation.segments) ? generation.segments : null;
-  $("#meeting-tab-count").textContent = segments
-    ? t("{count} đoạn · {review} cần kiểm tra", { count: segments.length, review: segments.filter(needsReview).length })
-    : "";
+  const count = $("#meeting-tab-count");
+  const tab = $("#meeting-tab-transcript");
+  const pills = $("#meeting-count-pills");
+  if (!segments) {
+    count.textContent = "";
+    tab.removeAttribute("aria-label");
+    pills.hidden = true;
+    return;
+  }
+  const review = segments.filter(needsReview).length;
+  // The tab shows the number only; its accessible name and title keep the full sentence.
+  const full = t("{count} đoạn · {review} cần kiểm tra", { count: segments.length, review });
+  count.textContent = String(segments.length);
+  tab.setAttribute("aria-label", t("Transcript & bản ghi") + " " + full);
+  tab.title = full;
+  const speakers = Array.isArray(generation.speakers) ? generation.speakers.length : 0;
+  pills.hidden = false;
+  $("#count-segments").lastElementChild.textContent = t("{count} đoạn transcript", { count: segments.length });
+  const reviewPill = $("#count-review");
+  reviewPill.dataset.state = review ? "warning" : "done";
+  reviewPill.lastElementChild.textContent = review ? t("{review} đoạn cần rà soát", { review }) : t("Không có đoạn cần rà soát");
+  $("#count-speakers").hidden = speakers === 0;
+  $("#count-speakers").lastElementChild.textContent = t("{count} người nói", { count: speakers });
 }
 
+// "Chi tiết xử lý" in the status strip discloses the notes panel's existing task details.
+function initProcessingDetailsToggle() {
+  const button = $("#processing-details-toggle");
+  const details = $("#notes-task-details");
+  const panel = $("#meeting-panel-notes");
+  const sync = () => {
+    button.hidden = details.hidden || panel.hidden;
+    button.setAttribute("aria-expanded", String(details.open));
+  };
+  button.addEventListener("click", () => {
+    details.open = !details.open;
+    sync();
+  });
+  const observer = new MutationObserver(sync);
+  observer.observe(details, { attributes: true, attributeFilter: ["hidden", "open"] });
+  observer.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  sync();
+}
+initProcessingDetailsToggle();
+
 // ---- sidebar ----
+
+const RECENT_LIMIT = 5;
 
 function renderSidebar(s) {
   const view = selectSidebar(s);
@@ -621,8 +705,20 @@ function renderSidebar(s) {
   // Rebuilding the list would drop keyboard focus from the link being followed; give it back to the same meeting.
   const focused = document.activeElement;
   const focusedId = focused && focused.closest("#recent-list") ? focused.dataset.meetingLink : null;
+  // Presentation only: more than RECENT_LIMIT rows fold behind "Xem tất cả"; search results always show in full.
+  const searching = view.heading !== t("Gần đây");
+  const toggle = $("#recent-toggle");
+  const recentExpanded = toggle.getAttribute("aria-expanded") === "true"; // the toggle itself holds the fold state
+  const folded = !searching && !recentExpanded && view.items.length > RECENT_LIMIT;
+  const shown = folded ? view.items.slice(0, RECENT_LIMIT) : view.items;
+  const foot = $("#recent-foot");
+  foot.hidden = view.items.length === 0;
+  $("#recent-count").textContent = t("{count} cuộc họp", { count: view.items.length });
+  toggle.hidden = searching || view.items.length <= RECENT_LIMIT;
+  toggle.textContent = recentExpanded ? t("Thu gọn") : t("Xem tất cả");
+  toggle.setAttribute("aria-expanded", String(recentExpanded));
   $("#recent-list").replaceChildren(
-    ...view.items.map((meeting) => {
+    ...shown.map((meeting) => {
       const link = meetingLink(meeting, "recent-link");
       if (meeting.id === view.openId) link.setAttribute("aria-current", "page");
       const item = document.createElement("li");
@@ -658,13 +754,12 @@ function meetingLink(meeting, className) {
   if (info.ready && info.durationSeconds !== null) parts.push(tr(formatRecordingDuration(info.durationSeconds)));
   date.textContent = parts.join(" · ");
   link.append(title, date);
-  if (info.source === "extension") {
-    const recordingState = document.createElement("span");
-    recordingState.className = "meeting-link-recording-state";
-    recordingState.dataset.state = info.state;
-    recordingState.textContent = sourceState;
-    link.append(recordingState);
-  }
+  // Source · status are real recording facts for every meeting (the extension adds its interruption cause).
+  const recordingState = document.createElement("span");
+  recordingState.className = "meeting-link-recording-state";
+  recordingState.dataset.state = info.state;
+  recordingState.textContent = sourceState || t("{source} · {status}", { source: tr(info.sourceLabel), status: tr(info.statusLabel) });
+  link.append(recordingState);
   if (meeting.deletion_status) {
     const deletionState = document.createElement("span");
     deletionState.className = "meeting-link-deletion-state";
@@ -682,11 +777,14 @@ const todayKey = () => {
   return dateKey(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
+const CHEVRON_LEFT = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>';
+const CHEVRON_RIGHT = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>';
+
 const CALENDAR_TEMPLATE = `
     <div class="cal-nav">
-      <button type="button" class="cal-step" data-step="-1" aria-label="${t("Tháng trước")}">‹</button>
+      <button type="button" class="cal-step" data-step="-1" aria-label="${t("Tháng trước")}">${CHEVRON_LEFT}</button>
       <strong class="cal-title" aria-live="polite"></strong>
-      <button type="button" class="cal-step" data-step="1" aria-label="${t("Tháng sau")}">›</button>
+      <button type="button" class="cal-step" data-step="1" aria-label="${t("Tháng sau")}">${CHEVRON_RIGHT}</button>
     </div>
     <div class="cal-pick">
       <select class="cal-month" aria-label="${t("Tháng")}"></select>
@@ -716,6 +814,12 @@ function buildCalendar(root) {
     summary.append(title);
     fields.append(select, root.querySelector(".cal-year"));
     disclosure.append(summary, fields);
+    // Prototype footer row: summary on the left, "Hôm nay" on the right, below the grid.
+    const foot = document.createElement("div");
+    foot.className = "cal-foot";
+    foot.append(root.querySelector(".cal-summary"), root.querySelector(".cal-today"));
+    root.querySelector(".cal-days").after(foot);
+    root.querySelector(".cal-pick").remove(); // emptied: month/year live in the disclosure, "Hôm nay" in the foot
   }
 }
 
@@ -806,12 +910,24 @@ function renderDayPanel(view) {
   $("#day-panel-title").textContent = tr(day.title);
   $("#day-panel-count").textContent = String(day.meetings.length);
   const empty = $("#day-panel-empty");
-  empty.hidden = day.meetings.length > 0;
+  $("#day-panel-empty-wrap").hidden = day.meetings.length > 0;
   empty.textContent = tr(day.emptyText);
   $("#day-panel-list").replaceChildren(
     ...day.meetings.map((meeting) => {
       const item = document.createElement("li");
-      item.append(meetingLink(meeting, "day-meeting"));
+      item.className = "day-item";
+      // Notes / Transcript open the meeting at that tab through the existing #notes / #transcript address.
+      const actions = document.createElement("div");
+      actions.className = "day-meeting-actions";
+      for (const [tab, label, primary] of [["notes", t("Notes"), true], ["transcript", t("Transcript"), false]]) {
+        const open = document.createElement("a");
+        open.className = primary ? "day-open day-open-primary" : "day-open";
+        open.href = `/meetings/${encodeURIComponent(meeting.id)}#${tab}`;
+        open.textContent = label;
+        open.setAttribute("aria-label", `${label}: ${meeting.title}`);
+        actions.append(open);
+      }
+      item.append(meetingLink(meeting, "day-meeting"), actions);
       return item;
     }),
   );
@@ -1333,7 +1449,7 @@ function focusSpeakerCatalog() {
     selector.value = current.id;
     selector.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  $("#transcript-context").open = true;
+  setContextMode("speakers");
   $("#speaker-catalog-title").focus();
 }
 
@@ -1792,6 +1908,7 @@ function renderSpeakerCatalog(generation, editable) {
   const speakers = Array.isArray(generation.speakers) ? generation.speakers : [];
   list.replaceChildren();
   $("#speaker-add-form").hidden = !editable;
+  $("#speaker-catalog-count").textContent = t("{count} người nói", { count: speakers.length });
   $("#speaker-add-status").textContent = "";
   $("#speaker-add-status").classList.remove("is-error");
   for (const speaker of speakers) list.append(buildSpeakerItem(generation, speaker, editable));
@@ -1817,7 +1934,9 @@ function buildSpeakerChip(generation, speaker, draft) {
   name.className = "speaker-chip-name";
   name.textContent = speaker.display_name || speaker.speaker_id;
   chip.append(name);
+  // A named speaker shows its rename affordance as CSS-only text, so the chip's own text stays the name.
   if (DEFAULT_SPEAKER_NAME.test(speaker.display_name || "")) chip.append(speakerChipMark(t("đặt tên")));
+  else chip.dataset.actionLabel = t("đổi tên");
   if (draft) chip.append(speakerChipMark(t("bản nháp")));
   return chip;
 }
@@ -1839,7 +1958,7 @@ function buildSpeakerRenameForm(generation, speaker, draft) {
   input.dataset.transcriptMutation = "true";
   label.append(input);
   const save = document.createElement("button");
-  save.className = "secondary-button";
+  save.className = "primary-button";
   save.type = "submit";
   save.dataset.transcriptMutation = "true";
   save.textContent = t("Lưu tên");
@@ -1901,6 +2020,13 @@ function buildSpeakerItem(generation, speaker, editable) {
   } else {
     item.append(buildSpeakerChip(generation, speaker, draft));
   }
+  if (!item.classList.contains("is-renaming")) {
+    const count = document.createElement("span");
+    count.className = "speaker-chip-count";
+    const owned = (generation.segments || []).filter((segment) => segment.speaker_id === speaker.speaker_id).length;
+    count.textContent = t("{count} đoạn", { count: owned });
+    item.append(count);
+  }
   return item;
 }
 
@@ -1921,6 +2047,20 @@ function replaceSpeakerItem(generationId, speakerId) {
   return item;
 }
 
+// The speaker select lists the speakers of the shown generation; a vanished choice falls back to everyone.
+function renderSpeakerFilter(generation, chosen) {
+  const select = $("#transcript-speaker-filter");
+  const speakers = Array.isArray(generation.speakers) ? generation.speakers : [];
+  const key = JSON.stringify(speakers.map((speaker) => [speaker.speaker_id, speaker.display_name]));
+  if (select.dataset.optionsKey !== key) {
+    select.dataset.optionsKey = key;
+    select.replaceChildren(new Option(t("Tất cả người nói"), ""),
+      ...speakers.map((speaker) => new Option(speaker.display_name || speaker.speaker_id, speaker.speaker_id)));
+  }
+  select.hidden = speakers.length < 2 && !chosen;
+  setProp(select, "value", speakers.some((speaker) => speaker.speaker_id === chosen) ? chosen : "");
+}
+
 // Filtering only hides rows: typing, selection and an open editor survive each keystroke.
 function renderTranscriptFilters() {
   const generation = shownGeneration().generation;
@@ -1928,7 +2068,7 @@ function renderTranscriptFilters() {
   const state = tstate();
   const list = $("#transcript-segments");
   const playback = store.getState().playback;
-  const filterKey = JSON.stringify([generation.id, generation.source_version, state.query, state.reviewOnly, playback.target]);
+  const filterKey = JSON.stringify([generation.id, generation.source_version, state.query, reviewMode(state), state.speaker, reviewMode(state) === "reviewed" ? generation.segments.filter((segment) => isReviewed(state, generation, segment.id)).map((segment) => segment.id) : null, playback.target]);
   if (list.dataset.filterKey === filterKey) return;
   list.dataset.filterKey = filterKey;
   const result = selectSegments(state, generation);
@@ -1939,12 +2079,16 @@ function renderTranscriptFilters() {
     setProp(row, "hidden", hidden);
   }
   setProp($("#transcript-search"), "value", state.query);
-  setProp($("#transcript-review-only"), "checked", state.reviewOnly);
+  const mode = reviewMode(state);
+  for (const radio of $("#transcript-filters").querySelectorAll("input[name='transcript-review-mode']")) {
+    setProp(radio, "checked", radio.value === mode);
+  }
+  renderSpeakerFilter(generation, state.speaker);
   setProp($("#transcript-filter-status"), "textContent", result.segments.length
     ? t("{count}/{total} đoạn · {review} cần kiểm tra", { count: result.segments.length, total: result.total, review: result.review.length })
     : t("Không có đoạn phù hợp. Xóa hoặc đổi bộ lọc."));
   for (const id of ["prev", "next"]) $("#transcript-review-" + id).disabled = !result.review.length;
-  $("#transcript-clear-filters").hidden = !state.query && !state.reviewOnly;
+  $("#transcript-clear-filters").hidden = !state.query && mode === "all" && !state.speaker;
   const target = generation.segments.find((segment) => segment.id === playback.target);
   const button = $("#transcript-reveal-target");
   button.hidden = !target || visible.has(target.id);
@@ -1974,8 +2118,6 @@ function renderTranscriptGeneration(generation, editable) {
     context.dataset.generationId = generation.id;
     delete context.dataset.segmentId;
     delete context.dataset.contextKey;
-    // Native disclosure on phones; never close it around an active field on resize or refresh.
-    context.open = window.matchMedia("(min-width: 1100px)").matches;
   }
   const renderKey = transcriptRenderKey(generation, editable);
   const mode = $("#generation-mode");
@@ -1997,7 +2139,7 @@ function renderTranscriptGeneration(generation, editable) {
   delete list.dataset.filterKey;
   panel.dataset.renderKey = renderKey;
 
-  $("#generation-title").textContent = `Transcript #${generation.generation_number}`;
+  $("#generation-title").textContent = generationTitle(generation);
   const meta = [
     t("Gợi ý: {language}", { language: tr(LANGUAGES[generation.language_hint]) || generation.language_hint }),
     generation.model_name,
@@ -2023,6 +2165,13 @@ function renderTranscriptGeneration(generation, editable) {
     ? t("{count} đoạn · {review} cần kiểm tra", { count: generation.segment_count, review: reviewCount })
     : t("{count} đoạn", { count: generation.segment_count });
   $("#generation-meta").textContent = meta.join(" · ");
+  // The run as it happened: only what the generation records, never the choices of the next run.
+  const runInfo = $("#asr-run-info");
+  $("#asr-run-model").textContent = generation.model_name || t("Chưa xác định");
+  $("#asr-run-diarization").textContent = generation.diarization_mode === "off"
+    ? t("Đã tắt nhận dạng người nói")
+    : generation.diarization_model_name || t("Chưa xác định");
+  runInfo.hidden = false;
   renderSpeakerCatalog(generation, editable);
   renderSpeakerMerge(generation, editable);
 
@@ -2055,6 +2204,7 @@ function renderSegmentContext(segmentId = null) {
     setProp(edit, "textContent", `${t("Sửa")} · ${formatTimestamp(segment.start_seconds)}`);
     setAttr(edit, "aria-label", `${t("Chi tiết")} · ${edit.textContent}`);
   }
+  renderContextActions(generation, segment, visible);
   const key = JSON.stringify([generation.id, generation.source_version, segment]);
   if (context.dataset.contextKey === key) return;
   context.dataset.contextKey = key;
@@ -2078,6 +2228,38 @@ function renderSegmentContext(segmentId = null) {
   }
 }
 
+// "Nghe đoạn" and "Đánh dấu đã kiểm tra" reuse the row's own seek and review controls, so the
+// context card adds no second path to playback or to the review record.
+function renderContextActions(generation, segment, visible) {
+  const row = segment ? segmentRow(segment.id) : null;
+  const seekSource = row?.querySelector("button[data-seek-seconds]");
+  const reviewSource = row?.querySelector("input[data-segment-review]");
+  const seek = $("#selected-segment-seek");
+  seek.hidden = !segment;
+  seek.disabled = !seekSource || seekSource.disabled;
+  const review = $("#selected-segment-review");
+  review.hidden = !segment;
+  const checked = Boolean(reviewSource?.checked);
+  review.disabled = !reviewSource || reviewSource.disabled;
+  review.setAttribute("aria-pressed", String(checked));
+  review.classList.toggle("is-checked", checked);
+  setProp(review, "textContent", checked ? t("Đã kiểm tra") : t("Đánh dấu đã kiểm tra"));
+  const flagged = (generation.segments || []).filter(needsReview);
+  const done = flagged.filter((item) => segmentReview(generation, item.id).checked).length;
+  setProp($("#context-review-count"), "textContent", `${done}/${flagged.length}`);
+  for (const id of ["prev", "next"]) $("#context-review-" + id).disabled = !selectSegments(tstate(), generation).review.length;
+}
+
+function setContextMode(mode) {
+  const context = $("#transcript-context");
+  context.dataset.mode = mode;
+  for (const button of context.querySelectorAll("[data-context-mode]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.contextMode === mode));
+  }
+  $("#context-panel-detail").hidden = mode !== "detail";
+  $("#context-panel-speakers").hidden = mode !== "speakers";
+}
+
 function buildOriginalSpeaker(segment, speakerNames) {
   const originalSpeaker = document.createElement("span");
   originalSpeaker.className = "segment-original-speaker";
@@ -2098,6 +2280,7 @@ function buildReviewCue(segment) {
   reviewCue.textContent = reasons.length
     ? t("Cần kiểm tra · {reasons}", { reasons: reasons.map((reason) => REVIEW_REASON_LABELS[reason] || reason).join(" · ") })
     : t("Nên nghe lại");
+  reviewCue.title = reviewCue.textContent;
   return reviewCue;
 }
 
@@ -2126,18 +2309,52 @@ function buildSegmentDetails(segment, speakerNames) {
   return details;
 }
 
+const SEGMENT_ICONS = {
+  eye: ["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"],
+  pencil: ["M12 20h9M15.5 4.5l4 4L9 19l-5 1 1-5z"],
+};
+
+// Icon-only row action; the visible meaning lives in the aria-label and title.
+function segmentIcon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("segment-action-icon");
+  for (const d of SEGMENT_ICONS[name]) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 function buildEditButton(segment, hasDraft) {
   const button = document.createElement("button");
   button.className = "secondary-button segment-edit-button";
   button.type = "button";
   button.dataset.editSegment = "true";
   button.dataset.transcriptMutation = "true";
-  button.textContent = t("Sửa");
-  button.setAttribute(
-    "aria-label",
-    t("Sửa đoạn bắt đầu tại {time}", { time: formatTimestamp(segment.start_seconds) })
-      + (hasDraft ? t(" (có bản nháp chưa lưu)") : ""),
-  );
+  const label = document.createElement("span");
+  label.className = "visually-hidden";
+  label.textContent = t("Sửa");
+  button.append(segmentIcon("pencil"), label);
+  const name = t("Sửa đoạn bắt đầu tại {time}", { time: formatTimestamp(segment.start_seconds) })
+    + (hasDraft ? t(" (có bản nháp chưa lưu)") : "");
+  button.setAttribute("aria-label", name);
+  button.title = t("Sửa");
+  return button;
+}
+
+// Shows the segment in the context card without moving the audio or opening the editor.
+function buildSelectButton(segment) {
+  const button = document.createElement("button");
+  button.className = "secondary-button segment-select-button";
+  button.type = "button";
+  button.dataset.selectSegment = "true";
+  button.tabIndex = -1; // focusing any control of the row already selects it; no extra tab stop
+  button.append(segmentIcon("eye"));
+  button.setAttribute("aria-label", t("Xem chi tiết đoạn bắt đầu tại {time}", { time: formatTimestamp(segment.start_seconds) }));
+  button.title = t("Xem chi tiết");
   return button;
 }
 
@@ -2210,7 +2427,7 @@ function buildSegmentEditForm(generation, segment, draft) {
   // Plain text, no role: every save is announced once, by the shared #transcript-mutation-status.
   const status = document.createElement("p");
   status.className = "segment-edit-status";
-  actions.append(save, cancel, status);
+  actions.append(save, cancel, status); // Hủy is shown first by CSS order; the keyboard order stays save, cancel
   // Reopened after a conflict, the editor offers the reload where the conflict first showed it.
   if (awaitsLatestReload(draft, segment.text)) appendReloadLatestButton(actions, generation.id);
   form.append(editor, actions);
@@ -2258,7 +2475,7 @@ function buildSegmentRow(generation, segment, editable) {
     speakerName.textContent = segment.speaker_id
       ? speakerNames.get(segment.speaker_id) || segment.speaker_id
       : t("Chưa xác định");
-    head.append(speakerName);
+    head.append(speakerName, buildSelectButton(segment));
     if (editable) head.append(buildEditButton(segment, hasDraft));
   }
   item.append(timestamp, head);
@@ -2270,7 +2487,10 @@ function buildSegmentRow(generation, segment, editable) {
   reviewInput.dataset.generationId = generation.id;
   reviewInput.dataset.segmentId = segment.id;
   reviewInput.setAttribute("aria-label", t("Đánh dấu đoạn đã kiểm tra · {time}", { time: formatTimestamp(segment.start_seconds) }));
-  reviewControl.append(reviewInput, document.createTextNode(t("Đã kiểm tra")));
+  const reviewLabel = document.createElement("span");
+  reviewLabel.className = "segment-review-label";
+  reviewLabel.textContent = t("Đã kiểm tra");
+  reviewControl.append(reviewInput, reviewLabel);
   const reviewStatus = document.createElement("span");
   reviewStatus.id = `segment-review-status-${encodeURIComponent(segment.id)}`;
   reviewStatus.dataset.reviewStatus = "";
@@ -2398,7 +2618,7 @@ function transcriptRenderKey(generation, editable) {
 }
 
 function updateTranscriptRenderKey(generation) {
-  if (!generation || $("#generation-title").textContent !== `Transcript #${generation.generation_number}`) return;
+  if (!generation || $("#generation-title").textContent !== generationTitle(generation)) return;
   $("#transcript-generation").dataset.renderKey = transcriptRenderKey(generation, true);
 }
 
@@ -2411,6 +2631,7 @@ function audioFacts() {
   const audio = $("#meeting-audio");
   const facts = {
     time: audio.currentTime,
+    duration: audio.duration,
     paused: audio.paused,
     ended: audio.ended,
     seeking: audio.seeking,
@@ -3161,6 +3382,7 @@ function renderTranscription(transcription) {
   renderModelControl(view);
   renderRuntimeProfile(transcription && transcription.runtime);
 
+  $("#asr-run-info").hidden = !generation;
   startButton.hidden = view.active;
   startButton.disabled = view.requestBusy || sourceMutationUnavailable() || !recording.ready || Boolean(view.model && view.model.blocked);
   startButton.textContent = generation ? t("Chạy lại") : t("Chép lời");
@@ -3446,19 +3668,69 @@ export const meetingHistory = Object.freeze({
 // ---- wiring ----
 
 const sidebarHistory = $("#sidebar-history");
-const sidebarSummary = sidebarHistory.querySelector("summary");
+const sidebar = $("#sidebar");
+const sidebarToggle = $("#sidebar-toggle");
+const sidebarScrim = document.querySelector("[data-sidebar-scrim]");
+const appFrame = document.querySelector(".app-frame");
+const workspaceMain = $("#workspace");
 const compactSidebar = window.matchMedia("(max-width: 680px)");
 
-function syncSidebarHistory() {
-  if (compactSidebar.matches) {
-    if (sidebarHistory.contains(document.activeElement)) sidebarSummary.focus();
-    sidebarHistory.open = false;
-  } else {
-    sidebarHistory.open = true;
-    if (document.activeElement === sidebarSummary) $("#history-search").focus();
+// Phones: the sidebar is an off-canvas drawer. Open, it takes focus and the page behind is inert;
+// Escape, the scrim, a navigation inside it or leaving the phone layout closes it and focus returns
+// to the toggle. The history list itself is always expanded (the summary is hidden by CSS).
+// The drawer's contents turn visible a frame or two after the class changes, and a hidden element
+// cannot take focus; retry until the search field has it (or the drawer was closed again).
+function focusDrawer(frames = 20) {
+  const search = $("#history-search");
+  search.focus();
+  if (document.activeElement !== search && frames > 0 && appFrame.classList.contains("is-sidebar-open")) {
+    requestAnimationFrame(() => focusDrawer(frames - 1));
   }
 }
 
+function setSidebarDrawer(open, { restoreFocus = true } = {}) {
+  const active = open && compactSidebar.matches;
+  const wasOpen = appFrame.classList.contains("is-sidebar-open");
+  appFrame.classList.toggle("is-sidebar-open", active);
+  sidebarToggle.setAttribute("aria-expanded", String(active));
+  sidebarScrim.hidden = !active;
+  workspaceMain.inert = active;
+  if (active && !wasOpen) focusDrawer();
+  if (!active && wasOpen && restoreFocus && sidebar.contains(document.activeElement)) sidebarToggle.focus();
+}
+
+// The Settings gear is one control: in the slim phone top bar it stays reachable without opening
+// the drawer; elsewhere it sits in the sidebar footer beside GitHub.
+const settingsGear = $("#settings-open");
+const headerActions = document.querySelector(".workspace-header .header-actions");
+const footerMeta = document.querySelector(".sidebar-footer-meta");
+
+function syncSidebarHistory() {
+  sidebarHistory.open = true;
+  if (compactSidebar.matches) headerActions.prepend(settingsGear);
+  else footerMeta.prepend(settingsGear);
+  if (!compactSidebar.matches) setSidebarDrawer(false, { restoreFocus: false });
+}
+
+sidebarToggle.addEventListener("click", () => {
+  setSidebarDrawer(!appFrame.classList.contains("is-sidebar-open"));
+});
+sidebarScrim.addEventListener("click", () => setSidebarDrawer(false));
+sidebar.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && appFrame.classList.contains("is-sidebar-open") && !event.defaultPrevented) {
+    event.preventDefault();
+    setSidebarDrawer(false);
+  }
+});
+// Choosing a meeting, a day or the home link leaves the drawer; dialogs it opens keep it underneath.
+sidebar.addEventListener("click", (event) => {
+  if (event.target.closest("a[href]:not(.github-link, .version-link), .cal-day, .cal-undated, .cal-chip, .cal-more")) {
+    setSidebarDrawer(false, { restoreFocus: false });
+  }
+});
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-open-meeting-dialog]")) setSidebarDrawer(false, { restoreFocus: false });
+});
 compactSidebar.addEventListener("change", syncSidebarHistory);
 syncSidebarHistory();
 
@@ -3504,6 +3776,19 @@ document.addEventListener("click", (event) => {
   dispatch({ type: "history/meeting-link-clicked", meetingId: link.dataset.meetingLink });
 });
 $("#open-calendar").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
+$("#meeting-open-calendar").addEventListener("click", openCalendarAtMeeting);
+$("#open-calendar-large").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
+$("#recent-toggle").addEventListener("click", () => {
+  const toggle = $("#recent-toggle");
+  toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+  renderSidebar(nav());
+});
+$("#cancel-dialog").addEventListener("click", () => $("#close-dialog").click());
+// "Ghi bằng Extension" only points to Settings > Thiết bị (pairing); recording happens in the Extension itself.
+$("#new-meeting-extension").addEventListener("click", () => {
+  $("#settings-open").click();
+  $("#settings-tab-devices").click();
+});
 $("#calendar-back").addEventListener("click", leaveCalendar);
 const actionsMenu = $("#meeting-actions-menu");
 // ponytail: fixed position from the toggle's rect; it does not follow scroll while open (light dismiss closes it on click)
@@ -3796,6 +4081,18 @@ $("#transcript-generation").addEventListener("keydown", (event) => {
     form.requestSubmit();
   }
 });
+for (const button of document.querySelectorAll("#transcript-context [data-context-mode]")) {
+  button.addEventListener("click", () => setContextMode(button.dataset.contextMode));
+}
+$("#selected-segment-seek").addEventListener("click", () => {
+  segmentRow($("#transcript-context").dataset.segmentId)?.querySelector("button[data-seek-seconds]")?.click();
+});
+$("#selected-segment-review").addEventListener("click", () => {
+  segmentRow($("#transcript-context").dataset.segmentId)?.querySelector("input[data-segment-review]")?.click();
+  renderSegmentContext();
+});
+$("#context-review-prev").addEventListener("click", () => dispatch({ type: "transcript/review-stepped", direction: -1 }));
+$("#context-review-next").addEventListener("click", () => dispatch({ type: "transcript/review-stepped", direction: 1 }));
 $("#selected-segment-edit").addEventListener("click", () => {
   const row = segmentRow($("#transcript-context").dataset.segmentId);
   const edit = row?.querySelector("button[data-edit-segment]");
@@ -3812,6 +4109,10 @@ $("#transcript-segments").addEventListener("click", (event) => {
   const reviewReload = event.target.closest("button[data-review-reload]");
   if (reviewReload) {
     if (reviewReload.getAttribute("aria-disabled") !== "true") dispatch({ type: "transcript/edit-history-reload" });
+    return;
+  }
+  if (event.target.closest("button[data-select-segment]")) {
+    setContextMode("detail");
     return;
   }
   const edit = event.target.closest("button[data-edit-segment]");
@@ -3878,6 +4179,8 @@ $("#meeting-audio").addEventListener("error", () => {
 });
 $("#audio-play-toggle").addEventListener("click", toggleAudioPlayback);
 $("#audio-seek").addEventListener("input", seekAudioTransport);
+$("#audio-skip-back").addEventListener("click", () => skipAudio(-SKIP_SECONDS));
+$("#audio-skip-forward").addEventListener("click", () => skipAudio(SKIP_SECONDS));
 $("#audio-rate").addEventListener("change", setAudioRate);
 $("#audio-volume").addEventListener("input", setAudioVolume);
 $("#audio-native-options").addEventListener("toggle", renderAudioTransport);
@@ -3931,7 +4234,10 @@ dispatch({ type: "task/visibility-changed", hidden: document.hidden });
 dispatch({ type: "history/booted", today: todayKey() });
 
 $("#transcript-search").addEventListener("input", (event) => dispatch({ type: "transcript/query-typed", value: event.target.value }));
-$("#transcript-review-only").addEventListener("change", (event) => dispatch({ type: "transcript/review-filter-changed", value: event.target.checked }));
+for (const radio of document.querySelectorAll("#transcript-filters input[name='transcript-review-mode']")) {
+  radio.addEventListener("change", (event) => event.target.checked && dispatch({ type: "transcript/review-mode-changed", mode: event.target.value }));
+}
+$("#transcript-speaker-filter").addEventListener("change", (event) => dispatch({ type: "transcript/speaker-filter-changed", value: event.target.value }));
 $("#transcript-review-prev").addEventListener("click", () => dispatch({ type: "transcript/review-stepped", direction: -1 }));
 $("#transcript-review-next").addEventListener("click", () => dispatch({ type: "transcript/review-stepped", direction: 1 }));
 $("#transcript-clear-filters").addEventListener("click", () => {

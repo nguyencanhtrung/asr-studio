@@ -100,6 +100,8 @@ const els = {
   keepDraft: $("#notes-keep-draft"),
   useLatest: $("#notes-use-latest"),
   revisionMeta: $("#notes-revision-meta"),
+  edit: $("#notes-edit"),
+  authorship: $("#notes-authorship"),
   modeControls: $("#notes-mode-controls"),
   modeView: $("#notes-mode-view"),
   modeWrite: $("#notes-mode-write"),
@@ -948,6 +950,17 @@ function renderTrash(trash) {
   }
 }
 
+// Provenance badge from real revision data: edit_version 1 is the AI original, later saves are user edits.
+function renderAuthorship(work) {
+  const version = work.pinned ? 0 : Number(work.revision?.edit_version);
+  const kind = version > 1 ? "edited" : version === 1 ? "ai" : "";
+  setProp(els.authorship, "hidden", !kind);
+  setData(els.authorship, "authorship", kind);
+  setProp(els.authorship, "textContent", kind === "edited" ? t("User edited") : kind === "ai" ? t("AI generated") : "");
+  const selected = els.selector.selectedOptions[0];
+  setAttr(els.selector, "title", selected ? selected.textContent : "");
+}
+
 function renderSavedWork(work) {
   renderLifecycleNotice(work);
   renderSavedOptions(els.selector, work.options, work.selected, work.selectorKey);
@@ -958,6 +971,8 @@ function renderSavedWork(work) {
   const rich = work.mode === "rich";
   const editing = write || rich;
   setProp(els.save, "hidden", work.pinned || !editing);
+  setProp(els.edit, "hidden", work.pinned || editing);
+  renderAuthorship(work);
   setProp(els.editCancel, "hidden", work.pinned || !editing);
   setAttr(els.modeView, "aria-pressed", String(!write && !rich));
   setAttr(els.modeWrite, "aria-pressed", String(write));
@@ -1474,6 +1489,8 @@ for (const [button, mode] of [[els.modeView, "view"], [els.modeRich, "rich"], [e
     if (mode !== "view" && before !== mode) focusEditor();
   });
 }
+// Primary entry to the existing rich editor; the mode toggle stays the single source of mode changes.
+els.edit.addEventListener("click", () => els.modeRich.click());
 els.save.addEventListener("click", saveFromEditor);
 els.editCancel.addEventListener("click", () => {
   dispatch({ type: "notes/edit-canceled" });

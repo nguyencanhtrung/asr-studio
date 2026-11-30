@@ -425,6 +425,7 @@ def test_stage_policy_save_keeps_focus_when_user_moves_during_request(live, sign
     context, page = signed_in(viewport={"width": 1440, "height": 900})
     try:
         _open_automatic_processing(page)
+        expect(page.locator("#processing-stage-policy-version")).to_have_text("v1")
         page.locator("#processing-stage-policy-asr").uncheck()
         page.locator("#processing-stage-policy-save").click()
         assert entered.wait(timeout=5)

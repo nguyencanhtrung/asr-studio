@@ -3356,7 +3356,10 @@ def test_notes_frame_fits_360px_with_visible_focus_and_readable_colors(live, sig
 
     # The mode controls follow the revision selector in the reading toolbar.
     # Save/Cancel are available only while editing, so use the visible selector.
+    # The primary Edit button (prototype parity) sits between the selector and the mode group.
     page.locator("#notes-revision-selector").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#notes-edit")).to_be_focused()
     for button in ("view", "rich", "write"):
         page.keyboard.press("Tab")
         focused = page.locator(f"#notes-mode-{button}")

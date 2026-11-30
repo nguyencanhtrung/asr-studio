@@ -293,8 +293,8 @@ def assert_pinned(page, viewport):
     assert box["height"] <= MAX_BAR_HEIGHT, box
     assert box["left"] >= 0 and box["right"] <= page.evaluate("innerWidth"), box
     if page.evaluate("innerWidth") <= 680:
-        footer = rect(page.locator(".sidebar-footer"))
-        assert box["bottom"] <= footer["top"] - 8, (box, footer)
+        # The sidebar and its footer are an off-canvas drawer on phones; the dock owns the edge.
+        assert box["bottom"] <= height - 4, box
     assert rect(page.locator("#audio-heading"))["bottom"] <= 0
     # The phone dock/footer use fractional fixed geometry; Chromium can leave a
     # small three-pixel subpixel sliver at the document's maximum scroll.
@@ -584,6 +584,8 @@ def test_no_following_while_focus_is_in_a_transcript_edit_field(
     show_list(page)
     if editing:  # the textarea and the select exist only while a segment is being edited
         segment(page, 0).locator(".segment-edit-button").click()
+    if selector == "#speaker-add-name":  # the form is in the context card's speakers mode
+        page.locator("#context-mode-speakers").click()
     play_at(page, 0, paused=True)
     page.locator(selector).first.evaluate("element => element.focus({ preventScroll: true })")
     settle(page)
@@ -1652,3 +1654,43 @@ def test_newer_timestamp_wins_when_notes_seek_is_waiting_for_metadata(live, sign
     page.locator("#transcript-search").fill("nothing matches this")
     reveal = page.locator("#transcript-reveal-target")
     expect(reveal).to_have_attribute("data-segment-id", segment_ids[20])
+
+
+# ---- the dock's skip buttons seek through the playback core ----
+
+
+@BOTH_VIEWPORTS
+def test_skip_buttons_move_five_seconds_inside_the_recording(live, signed_in, viewport):
+    page = open_meeting(live, signed_in, viewport=viewport)
+    back, forward = page.locator("#audio-skip-back"), page.locator("#audio-skip-forward")
+    # No recording length yet: nothing to skip in.
+    expect(back).to_be_disabled()
+    expect(forward).to_be_disabled()
+    page.evaluate(
+        """() => {
+          const audio = document.querySelector("#meeting-audio");
+          Object.defineProperty(audio, "duration", { configurable: true, get: () => 60 });
+          audio.dispatchEvent(new Event("durationchange"));
+        }"""
+    )
+    expect(back).to_be_enabled()
+    expect(back).to_have_accessible_name("Lùi 5 giây")
+    expect(forward).to_have_accessible_name("Tiến 5 giây")
+    forward.click()
+    assert page.evaluate("window.__player.time") == 5
+    forward.click()
+    assert page.evaluate("window.__player.time") == 10
+    back.click()
+    assert page.evaluate("window.__player.time") == 5
+    back.click()
+    back.click()
+    assert page.evaluate("window.__player.time") == 0, "never before the start"
+    page.evaluate("window.__player.time = 58")
+    forward.click()
+    assert page.evaluate("window.__player.time") == 60, "never past the end"
+    # The row playing at the new time is the current one, as for any seek.
+    page.evaluate("window.__player.time = 0")
+    forward.focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("window.__player.time") == 5
+    expect(page.locator("#audio-play-toggle")).to_be_visible()

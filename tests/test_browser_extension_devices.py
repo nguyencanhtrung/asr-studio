@@ -551,8 +551,9 @@ def test_real_pairing_lifecycle_keeps_pending_records_visible_in_both_languages(
     assert "[object Object]" not in repair_en.get_attribute("aria-label")
     page.locator("#settings-panel-devices").focus()
     # The intro link to Automatic processing is the first tab stop in the panel; the endpoint
-    # field and its Copy button are two additional stops before the device row.
-    for _ in range(6):
+    # field and its Copy button are two additional stops before the device row, and the
+    # Extension guide button beside Create code is one more.
+    for _ in range(7):
         page.keyboard.press("Tab")
     expect(repair_en).to_be_focused()
     assert page.evaluate("getComputedStyle(document.activeElement).outlineStyle") == "solid"

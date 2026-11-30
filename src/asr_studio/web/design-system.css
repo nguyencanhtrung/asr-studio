@@ -138,6 +138,11 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  /* Prototype-parity aliases for the workspace shell; the --radius-* scale above is unchanged. */
+  --radius-control: 7px;
+  --radius-card: 11px;
+  --control-height: 36px;
+  --control-font-size: var(--text-control);
 }
 
 :root[data-theme="dark"] {

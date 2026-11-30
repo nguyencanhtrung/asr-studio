@@ -1144,6 +1144,108 @@ button.speaker-chip:disabled .speaker-chip-mark {
   .calendar-view .calendar-large .cal-pick { gap: 5px; }
 }
 
+/* ==== ws-b: sidebar recent list, mini calendar, full calendar, day panel, new-meeting dialog (prototype parity) ==== */
+.recent-link { margin: 8px 0 0; padding: 9px 11px; gap: 3px; border-color: var(--hairline); border-radius: var(--radius-control, 7px); }
+.recent-link .link-title, .day-meeting .link-title { font-size: var(--text-label); font-weight: 650; }
+.link-date { color: var(--ink-2); font-family: var(--font-sans); font-size: var(--text-label); }
+.meeting-link-recording-state { color: var(--ink-3); font-size: var(--text-label); }
+.recent-link[aria-current="page"] { border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline)); background: var(--accent-soft); }
+.recent-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 0; }
+.recent-foot[hidden] { display: none; }
+.recent-count { color: var(--ink-3); font-size: var(--text-label); }
+.side-link { padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; font-size: var(--text-label); font-weight: 600; }
+.side-link:hover { text-decoration: underline; }
+.side-link:focus-visible, .calendar-expand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.mini-calendar-section .section-heading { gap: 8px; margin-bottom: 10px; }
+.calendar-expand { display: grid; width: 25px; height: 25px; flex: none; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control, 7px); background: transparent; color: var(--ink-2); cursor: pointer; }
+.calendar-expand:hover { background: var(--surface-subtle); color: var(--text); }
+.calendar-expand svg, .cal-step svg { width: 14px; height: 14px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.cal-step { display: grid; place-items: center; padding: 0; border-radius: var(--radius-control, 7px); }
+.mini-calendar-section .cal-step { width: 26px; height: 26px; }
+.mini-calendar-section .calendar { gap: 6px; }
+.mini-calendar-section .cal-title { font-size: var(--text-label); font-weight: 600; }
+.calendar-picker-summary { padding: 4px; }
+.cal-weekdays span { font-size: var(--text-label); font-weight: 600; }
+.calendar:not(.calendar-large) .cal-day { min-height: 30px; border-radius: 5px; font-size: var(--text-control); }
+.calendar:not(.calendar-large) .cal-day.is-today { border-color: transparent; box-shadow: inset 0 0 0 1px var(--accent); }
+.calendar:not(.calendar-large) .cal-day.is-selected { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.calendar:not(.calendar-large) .cal-day.is-outside { opacity: .65; }
+/* Dot marker in the small calendar; the count stays in the DOM and aria-label for assistive tech. */
+.calendar:not(.calendar-large) .cal-count { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.calendar:not(.calendar-large) .cal-day.has-meetings::after { content: ""; position: absolute; bottom: 3px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.cal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.cal-foot .cal-summary { min-width: 0; }
+.cal-foot .cal-today { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: var(--text-label); font-weight: 600; white-space: nowrap; }
+.cal-foot .cal-today:hover { background: transparent; text-decoration: underline; }
+.cal-undated { min-height: 28px; border-color: var(--control-border); border-radius: var(--radius-control, 7px); background: transparent; font-size: var(--text-control); }
+
+/* Full calendar */
+.calendar-eyebrow { margin: 0; color: var(--ink-3); font-family: var(--font-mono); font-size: var(--text-label); letter-spacing: .07em; text-transform: uppercase; }
+.calendar-back { display: inline-flex; align-items: center; gap: 8px; border-radius: var(--radius-control, 7px); }
+.calendar-back svg { width: 16px; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.calendar-view .calendar-large, .calendar-view .day-panel { border-color: var(--hairline); border-radius: var(--radius-card, 11px); }
+.calendar-view .calendar-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 295px); }
+.calendar-view .calendar-large .cal-step { width: 32px; height: 32px; }
+.calendar-view .calendar-large .cal-pick :is(select, input, button) { min-height: 32px; border-radius: var(--radius-control, 7px); }
+.calendar-view .calendar-large .cal-today { font-size: var(--text-label); font-weight: 600; }
+.calendar-view .calendar-large .cal-title { font-size: 1.375rem; }
+.calendar-view .calendar-large .cal-weekdays span { padding: 8px 0 3px; }
+.calendar-view .calendar-large .cal-days, .calendar-view .calendar-large .cal-weekdays { gap: 5px; }
+.calendar-view .calendar-large .cal-cell { min-height: 99px; padding: 8px; gap: 5px; border-radius: var(--radius-control, 7px); background: var(--bg); overflow: hidden; }
+.calendar-view .calendar-large .cal-cell:hover { border-color: var(--hairline); background: var(--surface-subtle); }
+.calendar-view .calendar-large .cal-cell:has(.is-selected) { border-color: var(--accent); background: var(--accent-soft); }
+.calendar-view .calendar-large .cal-cell:has(.is-outside) { opacity: .47; }
+.calendar-view .calendar-large .cal-day { justify-content: space-between; font-size: var(--text-control); font-weight: 600; }
+.calendar-view .calendar-large .cal-day.is-today { border-color: transparent; }
+.calendar-view .calendar-large .cal-day.is-today .cal-number { display: inline-grid; min-width: 20px; height: 20px; place-items: center; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); }
+.calendar-view .calendar-large .cal-chip { padding: 4px 6px; border-radius: 4px; background: var(--accent-soft); font-size: var(--text-label); font-weight: 600; }
+.calendar-view .calendar-large .cal-chip:hover { text-decoration: underline; }
+.calendar-view .calendar-large .cal-more { border: 0; background: transparent; color: var(--accent); font-family: var(--font-mono); font-size: var(--text-label); }
+.calendar-view .calendar-large .cal-undated { border-radius: var(--radius-control, 7px); }
+.calendar-view .day-panel { top: 85px; padding: 18px; }
+.day-panel-empty-wrap { padding: 25px 8px; color: var(--ink-3); text-align: center; }
+.day-panel-empty-wrap[hidden] { display: none; }
+.day-panel-empty-icon { width: 24px; height: 24px; margin-bottom: 8px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+.day-panel-empty-wrap .day-panel-empty { margin: 0; }
+.day-item { margin-top: 10px; padding: 13px; border: 1px solid var(--hairline); border-radius: var(--radius-control, 7px); background: var(--surface); }
+.calendar-view .day-item .day-meeting { margin: 0; padding: 0; border: 0; background: transparent; }
+.calendar-view .day-item .day-meeting:hover { background: transparent; }
+.calendar-view .day-item .day-meeting:hover .link-title { text-decoration: underline; }
+.day-meeting-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.day-open { display: inline-flex; min-height: 30px; align-items: center; padding: 0 11px; border: 1px solid var(--control-border); border-radius: var(--radius-control, 7px); color: var(--text); font-size: var(--text-label); font-weight: 600; text-decoration: none; }
+.day-open:hover { background: var(--surface-subtle); }
+.day-open-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); }
+.day-open-primary:hover { background: var(--accent-hover); }
+.day-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 900px) {
+  .calendar-view .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .calendar-view .calendar-large .cal-cell { min-height: 62px; padding: 5px 3px; gap: 2px; }
+  .calendar-view .calendar-large .cal-days, .calendar-view .calendar-large .cal-weekdays { gap: 4px; }
+}
+
+/* New meeting dialog */
+.meeting-dialog { width: min(675px, calc(100% - 36px)); border-radius: 13px; }
+.meeting-dialog .dialog-shell { border-radius: 13px; }
+.meeting-dialog .dialog-promise { display: flex; align-items: flex-start; gap: 10px; border-radius: var(--radius-control, 7px); }
+.dialog-promise-icon { width: 18px; height: 18px; flex: none; margin-top: 2px; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+.source-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 12px 27px 0; }
+.source-option { padding: 8px 12px; border: 1px solid var(--control-border); border-radius: var(--radius-control, 7px); font-size: var(--text-label); font-weight: 600; }
+.source-option.is-selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.source-extension { min-height: 34px; border-radius: var(--radius-control, 7px); font-size: var(--text-control); }
+.meeting-dialog .file-drop { flex-direction: column; justify-content: center; gap: 8px; min-height: 127px; padding: 20px; border: 1.5px dashed var(--line-strong); border-radius: 9px; background: var(--surface-subtle); text-align: center; }
+.meeting-dialog .file-drop:hover, .meeting-dialog .file-drop.is-dragging { border-color: var(--accent); }
+.meeting-dialog .drop-copy { flex: 0 1 auto; align-items: center; }
+.meeting-dialog .drop-copy .file-limits { margin: 0; }
+.meeting-dialog .drop-action { padding: 5px 12px; font-size: var(--text-label); border-radius: var(--radius-control, 7px); }
+.meeting-dialog .dialog-actions .secondary-button { border-radius: var(--radius-control, 7px); }
+@media (max-width: 680px) {
+  .source-choice { margin-inline: 18px; }
+}
+/* ==== end ws-b ==== */
+
 /* ---- Transcript reading surface: flat page, focused reading column, explicit context ---- */
 #meeting-panel-transcript {
   padding-bottom: 96px;
@@ -1202,10 +1304,10 @@ button.speaker-chip:disabled .speaker-chip-mark {
   grid-column: 2;
   grid-row: 1;
   position: sticky;
-  top: 16px;
+  top: 82px; /* below the 66px sticky workspace header plus a 16px gap */
   /* history.js measures the visible fixed dock, including native Details. The
      viewport-inset fallback applies until the view measures the visible area. */
-  max-height: var(--transcript-context-max-height, calc(100dvh - 32px));
+  max-height: var(--transcript-context-max-height, calc(100dvh - 98px));
   padding: 16px;
   border-color: var(--hairline);
   background: var(--surface);
@@ -1285,15 +1387,6 @@ button.speaker-chip:disabled .speaker-chip-mark {
   margin-top: 0;
 }
 
-#meeting-panel-transcript .transcript-segment {
-  grid-template-columns: minmax(66px, auto) minmax(0, 1fr);
-  gap: 9px 16px;
-  padding: 15px 16px;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  scroll-margin-top: 16px;
-  scroll-margin-bottom: 92px;
-}
 
 #meeting-panel-transcript .segment-edit-button,
 #meeting-panel-transcript .transcript-context > summary {
@@ -1304,22 +1397,6 @@ button.speaker-chip:disabled .speaker-chip-mark {
 #meeting-panel-transcript .transcript-segment .segment-text-editor {
   font-size: var(--text-reading);
   line-height: 1.65;
-}
-
-#meeting-panel-transcript .segment-speaker,
-#meeting-panel-transcript .segment-speaker-control {
-  color: var(--ink-2);
-  font-size: var(--text-control);
-}
-
-#meeting-panel-transcript .segment-timestamp {
-  color: var(--accent);
-}
-
-#meeting-panel-transcript .transcript-segment.is-playback-active,
-#meeting-panel-transcript .transcript-segment[aria-current="true"] {
-  background: var(--accent-soft);
-  box-shadow: inset 2px 0 var(--accent);
 }
 
 /* ---- Compact real transport: the audio element remains the source of truth ---- */
@@ -1536,73 +1613,7 @@ button.speaker-chip:disabled .speaker-chip-mark {
     padding: 14px;
   }
 
-  #meeting-panel-transcript .transcript-segment {
-    grid-template-columns: max-content minmax(0, 1fr) max-content;
-    gap: 8px 11px;
-    padding: 13px 12px;
-  }
-
-  /* Keep the phone row scannable: timestamp, speaker/edit, and review stay together;
-     the reading content below gets the complete card width. */
-  #meeting-panel-transcript .transcript-segment > .segment-timestamp {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  #meeting-panel-transcript .transcript-segment > .segment-head {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  /* The wrapper carries semantic sibling ownership for syncSegmentReview, but its live
-     message must not become the intrinsic width of the metadata column. */
-  #meeting-panel-transcript .transcript-segment > .segment-review-group {
-    display: contents;
-  }
-
-  #meeting-panel-transcript .transcript-segment > .segment-review-group > .segment-review-control {
-    grid-column: 3;
-    grid-row: 1;
-    min-width: 0;
-    max-width: 100%;
-    margin: 0;
-    justify-self: end;
-  }
-
-  #meeting-panel-transcript .transcript-segment > .segment-review-group > .segment-review-status {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    min-width: 0;
-    max-width: 100%;
-    margin-inline: 0;
-    overflow-wrap: anywhere;
-  }
-
-  #meeting-panel-transcript .transcript-segment > .segment-review-group > [data-review-reload] {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    min-width: 0;
-    max-width: 100%;
-    justify-self: start;
-    overflow-wrap: anywhere;
-  }
-
-  #meeting-panel-transcript .transcript-segment > :is(
-    .segment-text,
-    .segment-text-editor,
-    .segment-edit-form,
-    .segment-draft-mark,
-    .segment-details,
-    .segment-review-cue,
-    .segment-original-speaker,
-    .segment-source-mark,
-    .segment-readonly-label,
-    .segment-model-measures,
-    .transcript-draft-review
-  ) {
-    grid-column: 1 / -1;
-    min-width: 0;
-  }
+  /* Row composition for phones lives in the tr-a block at the end of this file. */
 }
 
 #meeting-panel-transcript .player-bar { flex-wrap: wrap; }
@@ -1689,8 +1700,783 @@ button.speaker-chip:disabled .speaker-chip-mark {
   #meeting-panel-transcript .player-bar { left: calc(var(--sidebar-width, 15rem) + clamp(25px, 4vw, 42px)); right: clamp(25px, 4vw, 42px); }
 }
 @media (max-width: 680px) {
-  #meeting-panel-transcript .player-bar { bottom: 78px; }
   :root:has(#meeting-view:not([hidden]) #meeting-panel-transcript:not([hidden])) { scroll-padding-bottom: 220px; }
 }
 
 #meeting-panel-transcript .audio-transport-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ASR UI parity, lane tr-b: transcript context card (mode chips, segment detail, speaker rows,
+   edit history at the bottom). Prototype: .context-card, 11px radius, 17px padding. */
+#meeting-panel-transcript .transcript-context {
+  padding: 17px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card, 11px);
+  background: var(--surface);
+}
+
+.context-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.context-mode {
+  min-height: var(--control-height, 36px);
+  padding: 0 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control, 7px);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-control);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.context-mode:hover { border-color: var(--accent); }
+
+.context-mode[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.context-mode:focus-visible,
+.speaker-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.transcript-context .context-panel[hidden] { display: none; }
+
+.transcript-context h3 {
+  margin: 0 0 12px;
+  font-family: inherit;
+  font-size: var(--text-control);
+  font-weight: 650;
+}
+
+.transcript-context .selected-segment { padding: 0; border: 0; }
+
+.context-field { margin: 12px 0; }
+
+.context-label,
+.context-review-queue .context-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.context-field p { margin: 0; }
+
+.transcript-context .selected-segment .selected-segment-time {
+  color: var(--ink);
+  font: 500 var(--text-label) var(--font-mono);
+}
+
+.context-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+#selected-segment-review[aria-pressed="false"]:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+#selected-segment-review.is-checked { color: var(--ink-2); }
+
+.context-review-queue {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.context-review-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.context-review-queue-head .context-label { margin: 0; }
+.context-review-count { color: var(--ink-2); font: 500 var(--text-label) var(--font-mono); }
+
+.context-review-queue-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Speakers panel: one row per speaker with its segment count and a rename affordance. */
+.transcript-context .speaker-catalog h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  scroll-margin-top: var(--player-gap);
+}
+
+.context-count {
+  padding: 1px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  font-weight: 500;
+}
+
+.transcript-context .speaker-catalog-list {
+  display: grid;
+  gap: 0;
+}
+
+.transcript-context .speaker-chip-item {
+  flex: none;
+  max-width: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.transcript-context .speaker-chip-item:first-child { border-top: 0; }
+
+.transcript-context button.speaker-chip,
+.transcript-context .speaker-name-readonly {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 8px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.transcript-context button.speaker-chip:hover:not(:disabled) { background: transparent; }
+
+.transcript-context .speaker-chip-name { font-size: var(--text-label); font-weight: 600; }
+
+.transcript-context .speaker-chip-count {
+  display: block;
+  padding-bottom: 8px;
+  color: var(--ink-2);
+  font-size: var(--text-label);
+}
+
+.transcript-context .speaker-chip-mark,
+.transcript-context button.speaker-chip[data-action-label]::after {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control, 7px);
+  color: var(--ink);
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+
+.transcript-context button.speaker-chip[data-action-label]::after { content: attr(data-action-label); }
+.transcript-context button.speaker-chip:hover:not(:disabled) .speaker-chip-mark,
+.transcript-context button.speaker-chip[data-action-label]:hover:not(:disabled)::after { background: var(--accent-soft); }
+
+.transcript-context .speaker-merge summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height, 36px);
+  padding: 0 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control, 7px);
+  font-size: var(--text-control);
+}
+
+/* Edit history keeps its feature but sits last, as a compact card. */
+.transcript-context .transcript-edit-history {
+  margin: 16px 0 0;
+  padding: 15px;
+  border-color: var(--hairline);
+  border-radius: var(--radius-card, 11px);
+}
+
+.transcript-context .transcript-edit-history-actions .text-button {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+/* ---- tr-a: transcript toolbar and segment rows (prototype composition) ----
+   Toolbar: one wrapping row (search, review segments, speaker, navigation). Row: top line
+   time · speaker · pill on the left, review mark and icon actions on the right, text below. */
+#meeting-panel-transcript #transcript-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 14px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+#meeting-panel-transcript #transcript-filters[hidden] { display: none; }
+
+#meeting-panel-transcript #transcript-filters .transcript-search {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+
+#meeting-panel-transcript #transcript-filters .transcript-search input,
+#meeting-panel-transcript #transcript-filters .transcript-speaker-filter {
+  min-height: var(--control-height, 36px);
+  border-radius: var(--radius-control, 7px);
+}
+
+#meeting-panel-transcript #transcript-filters .transcript-speaker-filter {
+  flex: 0 1 180px;
+  min-width: 0;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--control-border);
+  background-color: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-control);
+}
+
+#meeting-panel-transcript #transcript-filters .transcript-speaker-filter[hidden] { display: none; }
+
+#meeting-panel-transcript #transcript-filters .transcript-review-filter {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 0;
+  min-height: var(--control-height, 36px);
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control, 7px);
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+.transcript-review-filter > label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.transcript-review-filter > label + label { border-inline-start: 1px solid var(--control-border); }
+
+/* The radio stays focusable and operable; the segment paints its state. */
+.transcript-review-filter input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.transcript-review-filter > label > span {
+  padding: 0 12px;
+  color: var(--ink-2);
+  font-size: var(--text-control);
+}
+
+.transcript-review-filter > label:has(input:checked) { background: var(--accent-soft); }
+.transcript-review-filter > label:has(input:checked) > span { color: var(--accent); font-weight: 600; }
+.transcript-review-filter > label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+#meeting-panel-transcript #transcript-filters .transcript-review-navigation { display: flex; flex: 0 0 auto; }
+#meeting-panel-transcript #transcript-filters #transcript-filter-status { flex: 1 0 100%; text-align: start; }
+#meeting-panel-transcript #transcript-filters #transcript-reveal-target { flex: 0 1 auto; }
+
+#meeting-panel-transcript .transcript-segment {
+  grid-template-columns: auto minmax(0, auto) minmax(0, auto) minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card, 11px);
+  background: var(--surface);
+  scroll-margin-top: 16px;
+  scroll-margin-bottom: 92px;
+}
+
+#meeting-panel-transcript .transcript-segment > :is(
+  .segment-text, .segment-edit-form, .segment-draft-mark, .segment-details, .segment-original-speaker,
+  .segment-source-mark, .segment-readonly-label, .segment-model-measures, .transcript-draft-review,
+  .segment-review-status, [data-review-reload]
+) {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  min-width: 0;
+}
+
+#meeting-panel-transcript .transcript-segment > .segment-review-status:empty { display: none; }
+#meeting-panel-transcript .transcript-segment > .segment-review-status { margin: 0; }
+#meeting-panel-transcript .transcript-segment > [data-review-reload] { justify-self: start; }
+
+#meeting-panel-transcript .transcript-segment > .segment-timestamp {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: var(--text-control);
+}
+
+#meeting-panel-transcript .transcript-segment > .segment-head { display: contents; }
+
+#meeting-panel-transcript .segment-head > .segment-speaker {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+
+#meeting-panel-transcript .segment-head > .segment-speaker-control {
+  grid-column: 2 / 5;
+  grid-row: 1;
+  color: var(--ink-2);
+  font-size: var(--text-control);
+}
+
+#meeting-panel-transcript .transcript-segment > .segment-review-cue {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 9px;
+  border-radius: 999px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#meeting-panel-transcript .transcript-segment > .segment-review-group { display: contents; }
+
+#meeting-panel-transcript .transcript-segment .segment-review-control {
+  grid-column: 5;
+  grid-row: 1;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-label);
+}
+
+#meeting-panel-transcript .segment-head > :is(.segment-select-button, .segment-edit-button) {
+  grid-row: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  min-height: 30px;
+  height: 30px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--radius-control, 7px);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+#meeting-panel-transcript .segment-head > :is(.segment-select-button, .segment-edit-button):hover:not(:disabled) {
+  background: var(--hairline);
+  color: var(--ink);
+}
+
+#meeting-panel-transcript .segment-head > .segment-select-button { grid-column: 6; }
+#meeting-panel-transcript .segment-head > .segment-edit-button { grid-column: 7; }
+
+.segment-action-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#meeting-panel-transcript .transcript-segment .segment-text,
+#meeting-panel-transcript .transcript-segment .segment-text-editor {
+  font-size: var(--text-reading);
+  line-height: 1.65;
+}
+
+#meeting-panel-transcript .transcript-segment .segment-text-editor {
+  min-height: 72px;
+  border-radius: var(--radius-control, 7px);
+}
+
+#meeting-panel-transcript .segment-edit-actions > [data-edit-cancel] { order: -1; }
+
+#meeting-panel-transcript .segment-edit-actions > button {
+  min-height: 30px;
+  border-radius: var(--radius-control, 7px);
+}
+
+/* Selected row: accent tint; the row being played keeps a success bar. */
+#meeting-panel-transcript .transcript-segment.is-context-selected {
+  border-color: var(--accent);
+  background: var(--accent-selected, var(--accent-soft));
+}
+
+#meeting-panel-transcript .transcript-segment.is-playback-active,
+#meeting-panel-transcript .transcript-segment[aria-current="true"] {
+  box-shadow: inset 3px 0 var(--success);
+}
+
+@media (max-width: 520px) {
+  #meeting-panel-transcript .transcript-segment {
+    padding: 11px 12px;
+    column-gap: 8px;
+  }
+
+  /* The pill drops under the top line; the review label shrinks to its checkbox. */
+  #meeting-panel-transcript .transcript-segment > .segment-review-cue {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  #meeting-panel-transcript .segment-review-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #meeting-panel-transcript #transcript-filters .transcript-search { flex-basis: 100%; }
+  #meeting-panel-transcript #transcript-filters .transcript-speaker-filter { flex: 1 1 140px; }
+}
+
+/* ==== ASR UI parity, lane tr-c: ASR card, title row, audio dock, rerun dialog (prototype parity) ==== */
+
+/* ASR & Diarization card: the run button lives inside the card, next to its summary. */
+#meeting-panel-transcript .transcript-processing-tools {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card, 11px);
+  background: var(--surface);
+}
+
+#meeting-panel-transcript .transcript-processing {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+#meeting-panel-transcript .transcript-processing > summary {
+  color: var(--ink);
+  font-size: var(--text-control);
+  font-weight: 650;
+}
+
+#meeting-panel-transcript .asr-card-hint {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+#meeting-panel-transcript .asr-card-hint::before {
+  content: " · ";
+}
+
+#meeting-panel-transcript .transcript-processing-tools > button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: var(--radius-control, 7px);
+  white-space: nowrap;
+}
+
+#meeting-panel-transcript #start-transcription.secondary-button::before {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  content: "";
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Model and diarization of the shown run, read-only. */
+#meeting-panel-transcript .asr-run-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0 0 12px;
+}
+
+#meeting-panel-transcript .asr-run-info[hidden] {
+  display: none;
+}
+
+#meeting-panel-transcript .asr-run-info dt {
+  margin-bottom: 5px;
+  color: var(--ink-3);
+  font-size: var(--text-label);
+}
+
+#meeting-panel-transcript .asr-run-info dd {
+  min-height: var(--control-height, 36px);
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control, 7px);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+#meeting-panel-transcript .transcription-language-control select {
+  min-height: var(--control-height, 36px);
+  border-radius: var(--radius-control, 7px);
+}
+
+/* Transcript title row: sans title, muted description. */
+#meeting-panel-transcript .generation-heading h4 {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+#meeting-panel-transcript .generation-mode {
+  color: var(--ink-3);
+}
+
+#meeting-panel-transcript .generation-mode.is-readonly {
+  color: var(--warning);
+}
+
+/* Audio dock: neutral outlined controls, radius 11, accent only on the thumb and while playing. */
+#meeting-panel-transcript .player-bar {
+  min-height: 0;
+  padding: 10px 13px;
+  border-radius: var(--radius-card, 11px);
+  box-shadow: var(--shadow-float, 0 12px 30px var(--shadow-color));
+}
+
+#meeting-panel-transcript .audio-transport {
+  grid-template-columns: auto auto auto minmax(120px, 1fr) auto auto minmax(80px, 110px);
+  gap: 8px;
+}
+
+#meeting-panel-transcript .audio-transport-button {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control, 7px);
+  background: transparent;
+  color: var(--ink);
+}
+
+#meeting-panel-transcript .audio-transport-button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-subtle);
+}
+
+#meeting-panel-transcript .audio-transport-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#meeting-panel-transcript .audio-transport-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+#meeting-panel-transcript .audio-skip-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+#meeting-panel-transcript .audio-skip-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding-top: 1px;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: 700;
+  place-items: center;
+  pointer-events: none;
+}
+
+#meeting-panel-transcript .audio-transport-time {
+  min-width: 0;
+  font-size: var(--text-label);
+}
+
+#meeting-panel-transcript #audio-rate {
+  min-height: 32px;
+  border-radius: var(--radius-control, 7px);
+  font-size: var(--text-control);
+}
+
+#meeting-panel-transcript #audio-seek,
+#meeting-panel-transcript #audio-volume {
+  height: 18px;
+  background: transparent;
+  accent-color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#meeting-panel-transcript #audio-seek::-webkit-slider-runnable-track,
+#meeting-panel-transcript #audio-volume::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+#meeting-panel-transcript #audio-seek::-webkit-slider-thumb,
+#meeting-panel-transcript #audio-volume::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#meeting-panel-transcript #audio-seek::-moz-range-track,
+#meeting-panel-transcript #audio-volume::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+#meeting-panel-transcript #audio-seek::-moz-range-thumb,
+#meeting-panel-transcript #audio-volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+#meeting-panel-transcript #audio-seek:focus-visible,
+#meeting-panel-transcript #audio-volume:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+#meeting-panel-transcript .audio-native-options > summary {
+  border-radius: var(--radius-control, 7px);
+}
+
+@media (max-width: 1099px) {
+  #meeting-panel-transcript .player-bar {
+    right: clamp(25px, 4vw, 42px);
+    bottom: 12px;
+    left: calc(var(--sidebar-width, 15rem) + clamp(25px, 4vw, 42px));
+    min-height: 0;
+    border-radius: var(--radius-card, 11px);
+    padding: 10px 13px;
+  }
+}
+
+@media (max-width: 760px) {
+  #meeting-panel-transcript .audio-transport {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "play back time fwd rate"
+      "seek seek seek seek seek"
+      "vol vol vol vol vol";
+    row-gap: 4px;
+  }
+
+  #meeting-panel-transcript #audio-play-toggle { grid-area: play; }
+  #meeting-panel-transcript #audio-skip-back { grid-area: back; }
+  #meeting-panel-transcript .audio-transport-time { grid-area: time; justify-self: center; }
+  #meeting-panel-transcript #audio-skip-forward { grid-area: fwd; }
+  #meeting-panel-transcript .audio-rate-control { grid-area: rate; }
+  #meeting-panel-transcript .audio-seek-control { grid-area: seek; }
+
+  #meeting-panel-transcript .audio-volume-control {
+    grid-area: vol;
+    width: 100%;
+  }
+}
+
+@media (max-width: 680px) {
+  /* The sidebar is an off-canvas drawer here, so nothing else sits at the bottom edge. */
+  #meeting-panel-transcript .player-bar {
+    right: 6px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    left: 6px;
+    min-height: 0;
+    border-radius: var(--radius-card, 11px);
+    padding: 8px 10px;
+  }
+
+  /* Content ends above the docked player (three rows plus its inset). */
+  #meeting-panel-transcript {
+    padding-bottom: calc(190px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root:has(#meeting-view:not([hidden]) #meeting-panel-transcript:not([hidden])) {
+    scroll-padding-bottom: 200px;
+  }
+}
+
+/* Rerun dialog: prototype order and a warning callout; radios keep the per-mode readiness. */
+.transcription-rerun-dialog {
+  width: min(675px, calc(100vw - 24px));
+  border-radius: var(--radius-card, 11px);
+}
+
+.transcription-rerun-dialog .dialog-header h2 {
+  font-family: var(--font-serif);
+  font-size: var(--text-title);
+  font-weight: 500;
+}
+
+.transcription-rerun-body > .rerun-warning {
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-control, 7px);
+  background: var(--warning-soft);
+  color: var(--ink);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.rerun-capability,
+.transcription-rerun-field select,
+.rerun-mode-option {
+  border-radius: var(--radius-control, 7px);
+}
+
+.transcription-rerun-field select {
+  min-height: var(--control-height, 36px);
+}
+
+.transcription-rerun-actions .primary-button,
+.transcription-rerun-actions .secondary-button {
+  min-height: var(--control-height, 36px);
+  border-radius: var(--radius-control, 7px);
+}
+
+@media (max-width: 520px) {
+  .transcription-rerun-dialog {
+    width: calc(100vw - 20px);
+  }
+}
+/* ==== end tr-c ==== */

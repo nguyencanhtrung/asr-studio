@@ -50,8 +50,11 @@ def test_transcript_first_view_and_context_preserve_editor(live, signed_in, them
         if language == "en"
         else "Sửa đoạn bắt đầu tại 0:01.00"
     )
-    expect(page.locator("#transcript-context-summary")).to_have_text(
-        "Details · Speaker" if language == "en" else "Chi tiết · Người nói"
+    expect(page.locator("#context-mode-detail")).to_have_text(
+        "Segment details" if language == "en" else "Chi tiết đoạn"
+    )
+    expect(page.locator("#context-mode-speakers")).to_have_text(
+        "Speaker" if language == "en" else "Người nói"
     )
     expect(page.locator("#selected-segment-text")).to_have_text("We open with the launch plan.")
     page.locator("#meeting-audio").evaluate("audio => { audio.playbackRate = 1.5; }")
@@ -86,13 +89,13 @@ def test_transcript_first_view_and_context_preserve_editor(live, signed_in, them
 def test_mobile_context_disclosure_keyboard_and_rename_failure(live, signed_in, theme):
     _context, page = signed_in(viewport={"width": 390, "height": 844}, color_scheme=theme)
     open_reading_meeting(live, page)
-    panel = page.locator("#transcript-context")
-    expect(panel).not_to_have_attribute("open", "")
-    summary = panel.locator(":scope > summary")
-    summary.focus()
-    summary.press("Enter")
-    expect(summary).to_be_focused()
-    expect(panel).to_have_attribute("open", "")
+    # The prototype shows the card expanded on phones; the speakers chip switches its panel.
+    expect(page.locator("#context-panel-detail")).to_be_visible()
+    mode = page.locator("#context-mode-speakers")
+    mode.focus()
+    mode.press("Enter")
+    expect(mode).to_be_focused()
+    expect(mode).to_have_attribute("aria-pressed", "true")
     chip = page.locator("#speaker-catalog-list .speaker-chip").first
     chip.click()
     name = page.locator("#speaker-catalog-list input").first
@@ -109,12 +112,13 @@ def test_mobile_context_disclosure_keyboard_and_rename_failure(live, signed_in, 
     expect(page.locator("#transcript-mutation-status")).to_contain_text(
         "Máy chủ chưa thể hoàn tất yêu cầu"
     )
-    expect(panel).to_have_attribute("open", "")
+    expect(page.locator("#context-mode-speakers")).to_have_attribute("aria-pressed", "true")
     assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
-    summary.focus()
-    summary.press("Enter")
-    expect(panel).not_to_have_attribute("open", "")
-    expect(summary).to_be_focused()
+    mode = page.locator("#context-mode-detail")
+    mode.focus()
+    mode.press("Enter")
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    expect(mode).to_be_focused()
 
 
 def test_rerun_pending_and_failure_status_stay_visible(live, signed_in, ready_rerun_worker):

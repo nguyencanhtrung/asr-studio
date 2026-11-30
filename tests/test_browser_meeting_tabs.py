@@ -287,8 +287,6 @@ def test_transcript_tab_holds_the_recording_block_and_the_transcript_with_counts
         "#transcription-panel",
         "#start-transcription",
         "#transcript-generation",
-        "#speaker-catalog",
-        "#speaker-catalog-list .speaker-chip",
         "#transcript-segments > li",
     ):
         expect(panel.locator(selector).first).to_be_visible()
@@ -304,14 +302,26 @@ def test_transcript_tab_holds_the_recording_block_and_the_transcript_with_counts
     panel.locator("#audio-native-options > summary").click()
     expect(panel.locator("#audio-transport")).to_be_visible()
     expect(panel.locator("#transcript-segments > li")).to_have_count(3)
+    panel.locator("#context-mode-speakers").click()
+    expect(panel.locator("#speaker-catalog")).to_be_visible()
+    expect(panel.locator("#speaker-catalog-list .speaker-chip").first).to_be_visible()
 
     expect(panel.locator("#notes-panel")).to_have_count(0)
 
     # The label counts the segments and those that show the "Cần kiểm tra" cue. A literal space sets
     # the counts off from the name, so the text and the accessible name read the same in any engine.
     label = page.locator(TRANSCRIPT_TAB)
-    expect(label).to_have_text("Transcript & bản ghi 3 đoạn · 2 cần kiểm tra")
+    expect(label).to_have_text("Transcript & bản ghi 3")
     expect(label).to_have_accessible_name("Transcript & bản ghi 3 đoạn · 2 cần kiểm tra")
+    # The status bar repeats the counts as pills, and the header names the workspace and the source.
+    expect(page.locator("#count-segments")).to_have_text("3 đoạn transcript")
+    expect(page.locator("#count-review")).to_have_text("2 đoạn cần rà soát")
+    expect(page.locator(".meeting-head-eyebrow")).to_be_visible()
+    expect(page.locator("#meeting-subtitle")).to_contain_text("Upload thủ công")
+    expect(page.locator("#metadata-source")).to_be_visible()
+    # The calendar button opens the full calendar from the meeting header.
+    page.locator("#meeting-open-calendar").click()
+    expect(page.locator("#calendar-view")).to_be_visible()
     # Both kinds of cue count: one with a reason, and an uncertain one that only says to listen.
     cues = panel.locator(".segment-review-cue")
     expect(cues).to_have_count(2)
@@ -361,8 +371,10 @@ def test_edit_history_actions_keep_words_readable_and_keyboard_order(
     """Action labels must not split words inside the narrow transcript context."""
     _context, page = signed_in(viewport={"width": width, "height": 900}, color_scheme=scheme)
     if language == "en":
+        if width < 1000:  # the language toggle sits in the off-canvas drawer on phones
+            page.locator("#sidebar-toggle").click()
         with page.expect_navigation(wait_until="domcontentloaded"):
-            page.locator("[data-lang-toggle]").click()
+            page.locator(".sidebar-masthead [data-lang-toggle]").click()
     meeting, generation, segments = seed_completed_transcript(
         live.settings.data_dir, title="Readable edit history"
     )
@@ -378,8 +390,6 @@ def test_edit_history_actions_keep_words_readable_and_keyboard_order(
     )
     open_meeting(page, live, meeting)
     page.locator("#meeting-tab-transcript").click()
-    if page.locator("#transcript-context").get_attribute("open") is None:
-        page.locator("#transcript-context-summary").click()
     page.locator("#transcript-edit-history-title").click()
     actions = page.locator("#transcript-edit-history-list [data-read-edit-version]")
     expect(actions).to_have_count(2)
@@ -584,6 +594,7 @@ def test_native_merge_and_undo_verify_original_receipts(live, signed_in, lost_op
 
     pattern = "**/speaker-merge" if lost_operation == "merge" else "**/speaker-merge/*/undo"
     page.route(pattern, lose_first_receipt)
+    page.locator("#context-mode-speakers").click()
     tab_to(page, "#speaker-merge summary")
     page.keyboard.press("Enter")
     tab_to(page, "#speaker-merge-preview")
@@ -636,6 +647,7 @@ def test_native_old_generation_receipt_recovery_is_scoped(live, signed_in, opera
     meeting, generation, _segments = seed_speaker_merge_transcript(data)
     open_meeting(page, live, meeting)
     page.on("dialog", lambda dialog: dialog.accept())
+    page.locator("#context-mode-speakers").click()
     page.locator("#speaker-merge summary").press("Enter")
 
     def merge():
@@ -761,6 +773,7 @@ def test_speaker_merge_undo_refreshes_navigation_and_preserves_unrelated_assignm
     meeting_id, _generation_id, segment_ids = seed_speaker_merge_transcript(live.settings.data_dir)
     open_meeting(page, live, meeting_id)
     page.on("dialog", lambda dialog: dialog.accept())
+    page.locator("#context-mode-speakers").click()
     page.locator("#speaker-merge summary").click()
     page.locator("#speaker-merge-source").select_option("SPEAKER_00")
     page.locator("#speaker-merge-target").select_option("SPEAKER_01")
@@ -833,6 +846,7 @@ def test_confirmed_transcript_history_write_refreshes_peer(
     open_meeting(writer, live, meeting)
     speaker_selector = ".segment-speaker"
     review_selector = "input[data-segment-review]"
+    writer.locator("#context-mode-speakers").click()
     confirm = writer.locator("#speaker-merge-confirm")
     history_title = "#transcript-edit-history-title"
     history_latest = "#transcript-edit-history-list li"
@@ -1002,6 +1016,7 @@ def test_stale_two_tab_merge_announces_fresh_count_and_cancel_keeps_assignments(
             dialog.dismiss()
 
     page.on("dialog", answer)
+    page.locator("#context-mode-speakers").click()
     page.locator("#speaker-merge summary").click()
     page.locator("#speaker-merge-source").select_option("SPEAKER_00")
     page.locator("#speaker-merge-target").select_option("SPEAKER_01")
@@ -1055,6 +1070,7 @@ def test_fixed_revision_blocks_keyboard_speaker_draft_reapply_until_current(live
 
     pattern = "**/speakers"
     page.route(pattern, lambda route: route.fulfill(status=503))
+    page.locator("#context-mode-speakers").click()
     name = page.locator("#speaker-add-name")
     name.fill("Draft speaker")
     name.press("Enter")
@@ -1100,6 +1116,7 @@ def test_stale_speaker_merge_undo_reports_conflict_and_keeps_history_readable(li
     meeting_id, generation_id, segment_ids = seed_speaker_merge_transcript(live.settings.data_dir)
     open_meeting(page, live, meeting_id)
     page.on("dialog", lambda dialog: dialog.accept())
+    page.locator("#context-mode-speakers").click()
     page.locator("#speaker-merge summary").click()
     page.locator("#speaker-merge-source").select_option("SPEAKER_00")
     page.locator("#speaker-merge-target").select_option("SPEAKER_01")
@@ -1168,10 +1185,10 @@ def test_the_counts_follow_the_transcript_that_is_shown(live, signed_in):
             "UPDATE meetings SET current_generation_id = ? WHERE id = ?", (newer, meeting_id)
         )
     open_meeting(page, live, meeting_id)
-    expect(page.locator(TRANSCRIPT_TAB)).to_contain_text("1 đoạn · 1 cần kiểm tra")
+    expect(page.locator(TRANSCRIPT_TAB)).to_have_attribute("title", "1 đoạn · 1 cần kiểm tra")
     page.locator("#generation-selector").select_option(generation_id)
     expect(page.locator("#transcript-segments > li")).to_have_count(2)
-    expect(page.locator(TRANSCRIPT_TAB)).to_contain_text("2 đoạn · 0 cần kiểm tra")
+    expect(page.locator(TRANSCRIPT_TAB)).to_have_attribute("title", "2 đoạn · 0 cần kiểm tra")
 
 
 # ---- AC 3: the Notes tab holds all of the notes ----
@@ -1789,7 +1806,7 @@ def test_on_a_phone_the_tablist_is_right_under_the_header_and_the_provider_launc
           const tabs = document.querySelector("#meeting-tabs");
           return {
             before: tabs.previousElementSibling.id,
-            gap: box("#meeting-tabs").top - box("#meeting-status-strip").bottom,
+            gap: box("#meeting-tabs").top - box("#meeting-status-bar").bottom,
             panel: box("#meeting-panel-transcript").top - box("#meeting-tabs").bottom,
             footerTop: box(".sidebar-footer").top,
             footerBottom: box(".sidebar-footer").bottom,
@@ -1803,15 +1820,22 @@ def test_on_a_phone_the_tablist_is_right_under_the_header_and_the_provider_launc
           };
         }"""
     )
-    assert geometry["before"] == "meeting-status-strip"
+    assert geometry["before"] == "meeting-status-bar"  # the strip now sits inside the status bar
     assert 0 <= geometry["gap"] <= 32, geometry  # nothing sits between the header and the tabs
     assert 0 <= geometry["panel"] <= 32, geometry
-    # The phone footer stays reachable below the document and reserves content space.
-    assert geometry["footerPosition"] == "fixed", geometry
-    assert abs(geometry["footerBottom"] - geometry["viewportHeight"]) <= 1, geometry
-    assert geometry["footerTop"] <= geometry["launcherTop"], geometry
-    assert geometry["launcherBottom"] <= geometry["footerBottom"], geometry
-    assert geometry["workspaceClearance"] >= geometry["footerHeight"], geometry
+    # The provider launchers live in the off-canvas drawer: nothing is fixed to the page bottom
+    # and the drawer button opens them.
+    assert geometry["footerPosition"] != "fixed", geometry
+    page.locator("#sidebar-toggle").click()
+    expect(page.locator("#sidebar")).to_be_visible()
+    reopened = page.evaluate(
+        """() => {
+          const box = selector => document.querySelector(selector).getBoundingClientRect();
+          const launchers = box(".connection-launchers");
+          return { top: launchers.top, bottom: launchers.bottom, viewportHeight: innerHeight };
+        }"""
+    )
+    assert 0 <= reopened["top"] < reopened["bottom"] <= reopened["viewportHeight"], reopened
 
     expect(page.locator(".workspace-header .connection-launchers")).to_have_count(0)
     launchers = page.locator(".sidebar-footer .connection-launcher")

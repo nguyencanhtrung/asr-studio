@@ -2307,3 +2307,737 @@ button.provider-overview-row:focus-visible {
     background: Canvas;
   }
 }
+
+/* settings-a: navigation parity (flat rail, quiet items, phone pill row), Extension and Diarization panels. */
+.settings-tab {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+
+.settings-tab[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.settings-nav-group {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.05em;
+}
+
+.extension-steps {
+  display: grid;
+  max-width: 68ch;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  counter-reset: extension-step;
+  list-style: none;
+}
+
+.extension-steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-control);
+  line-height: 1.5;
+  counter-increment: extension-step;
+}
+
+.extension-steps li::before {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  content: counter(extension-step);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.inline-note {
+  max-width: 68ch;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.diarization-models {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diarization-model {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.diarization-model-info {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.diarization-model-help {
+  color: var(--ink-2);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+/* The back link is for the collapsed phone layout only; the rail covers the desktop. */
+@media (min-width: 681px) {
+  .connection-back-link {
+    display: none;
+  }
+}
+
+/* Phone: every section is one pill in a single horizontally scrolling row. */
+@media (max-width: 680px) {
+  .settings-tabs {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow: auto hidden;
+    scroll-padding-inline: 8px;
+    scrollbar-width: none;
+  }
+
+  .settings-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .settings-tab {
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    border-color: var(--hairline);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .settings-tabs {
+    display: flex;
+  }
+
+  .settings-tab:last-child {
+    grid-column: auto;
+  }
+}
+
+/* settings-b parity */
+/* Panel title, kicker and lede (S8, S29): serif title, mono kicker, 13px muted lede. */
+.settings-kicker {
+  margin: 0 0 6px;
+  color: var(--ink-3, var(--ink-2));
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.settings-panel > .settings-group-title,
+.settings-panel > .settings-title-row > .settings-group-title {
+  font-family: var(--font-serif);
+  font-size: var(--text-title);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.settings-panel > .connections-intro,
+.settings-panel > .inline-note {
+  margin: 0 0 16px;
+  color: var(--ink-2);
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.inline-note {
+  padding: 11px 13px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+/* Cards: one radius, one padding for the Settings panels this lane owns. */
+.stage-policy-section,
+.automatic-preferences-section,
+.stage-pipeline,
+.asr-catalog,
+.settings-field,
+#settings-panel-about > .connection-ledger {
+  padding: 19px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.stage-pipeline,
+.stage-policy-section,
+.automatic-preferences-section,
+.asr-catalog {
+  margin: 0 0 12px;
+}
+
+.stage-policy-section h4,
+.stage-pipeline h4,
+.asr-catalog h4 {
+  margin: 0 0 5px;
+  font-family: var(--font-sans);
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+
+.stage-pipeline p,
+.asr-catalog-head p {
+  margin: 0 0 12px;
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+
+/* S15: native checkbox drawn as a 39x22 switch. */
+.stage-policy-controls {
+  gap: 0;
+}
+
+.stage-policy-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+
+.stage-policy-row:last-child {
+  border-bottom: 0;
+}
+
+.stage-policy-row:hover {
+  border-color: var(--hairline);
+}
+
+.stage-policy-row:focus-within {
+  outline: 0;
+}
+
+.stage-policy-row input {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  flex: none;
+  width: 39px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 30px;
+  background: var(--control-border);
+  appearance: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.stage-policy-row input::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.15s;
+}
+
+.stage-policy-row input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.stage-policy-row input:checked::before {
+  background: var(--accent-contrast);
+  transform: translateX(17px);
+}
+
+.stage-policy-row input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-policy-row input,
+  .stage-policy-row input::before {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .stage-policy-row input {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .stage-policy-row input::before {
+    background: CanvasText;
+  }
+
+  .stage-policy-row input:checked {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .stage-policy-row input:checked::before {
+    background: HighlightText;
+  }
+}
+
+/* Pipeline rail from the saved policy. */
+.pipeline-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  font-size: var(--text-small);
+  list-style: none;
+}
+
+.pipeline-rail li + li::before {
+  content: "→";
+  margin: 0 8px;
+  color: var(--ink-3, var(--ink-2));
+}
+
+/* S17: setting rows, title left and control right on desktop. */
+.automatic-preferences-section form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.automatic-preferences-section .connection-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 270px);
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.automatic-preferences-section .connection-field > label {
+  grid-column: 1;
+}
+
+.automatic-preferences-section .connection-field > select {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+}
+
+.automatic-preferences-section .connection-field > .connection-help {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.automatic-preferences-section > form > button {
+  margin-top: 14px;
+  justify-self: start;
+}
+
+@media (max-width: 680px) {
+  .automatic-preferences-section .connection-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .automatic-preferences-section .connection-field > select {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* S18: ASR catalog card, rows with the status pill on the right and a thin accent bar. */
+.asr-catalog {
+  padding: 19px 19px 6px;
+}
+
+.asr-catalog-head {
+  margin-bottom: 4px;
+}
+
+.asr-catalog-head p {
+  margin-bottom: 8px;
+}
+
+.asr-catalog .asr-models {
+  border-bottom: 0;
+}
+
+.asr-catalog .asr-model {
+  padding: 14px 0;
+}
+
+.asr-catalog .asr-badge {
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.asr-catalog .asr-badge[data-kind="default"] {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--hairline));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.asr-catalog .asr-badge[data-kind="status"] {
+  order: 2;
+}
+
+.asr-catalog .asr-progress {
+  height: 6px;
+  border-radius: 999px;
+  accent-color: var(--accent);
+}
+
+/* S25: theme swatches with an icon; the radio stays inside the label. */
+.theme-swatch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 64px;
+  text-align: center;
+}
+
+.theme-swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.theme-swatch-icon {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.settings-field .theme-swatch:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.settings-field .theme-swatch:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* S27: About rows, label left and value right; external links get an arrow. */
+#settings-panel-about > .connection-ledger {
+  padding: 4px 19px;
+}
+
+#settings-panel-about > .connection-ledger > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-small);
+}
+
+#settings-panel-about > .connection-ledger > div:last-child {
+  border-bottom: 0;
+}
+
+#settings-panel-about > .connection-ledger dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+#settings-panel-about > .connection-ledger a {
+  text-decoration: none;
+}
+
+#settings-panel-about > .connection-ledger a[target="_blank"]::after {
+  content: " ↗";
+}
+
+#settings-panel-about > .connection-ledger a:hover {
+  text-decoration: underline;
+}
+
+/* settings-c parity */
+.provider-overview-row {
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 10px;
+}
+
+.provider-overview-row strong {
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+
+.provider-overview-status {
+  grid-column: 1;
+}
+
+.provider-overview-pill {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  padding: 2px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.provider-overview-pill[data-tone="connected"] {
+  border-color: color-mix(in srgb, var(--success) 34%, var(--hairline));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.provider-overview-pill[data-tone="reconnect_required"] {
+  border-color: color-mix(in srgb, var(--warning) 34%, var(--hairline));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.provider-overview-pill[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--danger) 34%, var(--hairline));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.provider-overview-model {
+  grid-row: 2;
+  font-family: var(--font-mono);
+}
+
+.provider-overview-item[aria-disabled="true"] .provider-overview-pill {
+  border-style: dashed;
+}
+
+/* provider pages: feature-panel cards */
+.settings-provider-page > .connection-section,
+.settings-provider-page > .connection-account-details {
+  margin: 0 0 10px;
+  padding: 19px 20px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.settings-provider-page > .connection-account-details > summary {
+  padding: 0;
+}
+
+.settings-provider-page > .connection-account-details[open] > summary {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+}
+
+.settings-provider-page .connection-field + .connection-field {
+  margin-top: 18px;
+}
+
+@media (min-width: 900px) {
+  .connection-model-section .connection-field + .connection-field {
+    margin-top: 0;
+  }
+}
+
+.connection-flow-steps {
+  display: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.connection-section:has(.connection-pending-actions:not([hidden]), .connection-callback:not([hidden]), .antigravity-login:not([hidden])) .connection-flow-steps {
+  display: flex;
+}
+
+.connection-flow-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.connection-flow-num {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hairline);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+}
+
+.connection-section:has(.connection-pending-actions:not([hidden]), .antigravity-login:not([hidden])) .connection-flow-step[data-step="login"],
+.connection-section:has(.connection-callback:not([hidden]), #antigravity-input-form:not([hidden])) .connection-flow-step[data-step="callback"] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.connection-section:has(.connection-pending-actions:not([hidden]), .antigravity-login:not([hidden])) .connection-flow-step[data-step="login"] .connection-flow-num,
+.connection-section:has(.connection-callback:not([hidden]), #antigravity-input-form:not([hidden])) .connection-flow-step[data-step="callback"] .connection-flow-num {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+/* devices */
+.settings-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--hairline));
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.settings-callout-icon {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.device-section {
+  border-radius: 10px;
+  padding: 19px 20px;
+}
+
+.device-code-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.device-code-output {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--hairline));
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.device-code-output input {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.device-code-output .connection-ledger > div > dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.device-active-count[hidden] {
+  display: none;
+}
+
+.extension-device {
+  margin: 0 0 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.extension-device-list {
+  margin-bottom: 10px;
+}
+
+.extension-device-list .extension-device:first-child {
+  border-top: 1px solid var(--hairline);
+}
+
+.device-endpoints li {
+  padding: 10px 0;
+}
+
+@media (max-width: 719px) {
+  .device-code-buttons > button {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 680px) {
+  .settings-tab {
+    min-height: 44px;
+  }
+}
+
+/* The settings rail scrolls when it is taller than the dialog; its tabs keep their height instead of shrinking over their text. */
+.settings-tab { flex-shrink: 0; }
