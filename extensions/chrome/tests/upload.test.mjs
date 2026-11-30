@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { interruptionCodeFor, ownerLostPatch, recorderFailure, stoppingPatch } from "../capture-core.js";
@@ -23,8 +24,40 @@ import {
   runLockedUploadPass,
   runReconcileCreateThenCancel
 } from "../upload-runner.js";
+import { createCaptureIntent, createPayloadForSession, validateCreateResponseForSession } from "../intent-core.js";
+import { validateSessionResponse } from "../protocol.js";
+import { uploadStateForError } from "../recovery-core.js";
 
 const NOW = 10_000;
+
+// The server create contract, read from src/asr_studio/extension_ingest.py
+// (_normalized_create_payload and _ALLOWED_METADATA) so a fake ACK can only
+// answer a body the real server would accept.
+const INGEST_SOURCE = readFileSync(new URL("../../../src/asr_studio/extension_ingest.py", import.meta.url), "utf8");
+const pythonStrings = (text) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+const SERVER_CREATE_REQUIRED = pythonStrings(INGEST_SOURCE.match(/required = \{([^}]*)\}/)[1]);
+const SERVER_CREATE_OPTIONAL = pythonStrings(INGEST_SOURCE.match(/set\(payload\) - \(required \| \{([^}]*)\}\)/)[1]);
+const SERVER_METADATA = new Set(pythonStrings(INGEST_SOURCE.match(/_ALLOWED_METADATA = frozenset\(\s*\{([^}]*)\}/)[1]));
+
+function assertServerAcceptsCreate(body) {
+  for (const key of SERVER_CREATE_REQUIRED) assert.ok(Object.hasOwn(body, key), `create body lacks ${key}`);
+  for (const key of Object.keys(body)) {
+    assert.ok(SERVER_CREATE_REQUIRED.includes(key) || SERVER_CREATE_OPTIONAL.includes(key), `create body has unknown ${key}`);
+  }
+  assert.equal(body.mime_type, "audio/webm;codecs=opus");
+  assert.equal(typeof body.title, "string");
+  for (const key of Object.keys(body.metadata)) {
+    assert.ok(SERVER_METADATA.has(key), `metadata.${key} is outside the server allowlist`);
+  }
+  if (Object.hasOwn(body, "language_hint")) assert.ok(["en", "vi"].includes(body.language_hint));
+}
+
+test("the create contract mirror is read from the server source", () => {
+  assert.deepEqual(SERVER_CREATE_REQUIRED.slice().sort(), ["capture_epoch", "client_recording_id", "metadata", "mime_type", "title"]);
+  assert.deepEqual(SERVER_CREATE_OPTIONAL.slice().sort(), ["language_hint", "stage_policy"]);
+  assert.ok(SERVER_METADATA.has("sources") && SERVER_METADATA.has("local_byte_cap"));
+  assert.equal(SERVER_METADATA.has("language"), false);
+});
 
 const deferred = () => {
   let resolve;
@@ -410,6 +443,248 @@ test("reconcile persists the create marker before POST, then cancels without upl
   assert.equal(result.upload.cancelSettled, true);
   assert.equal(events.includes("upload"), false);
   assert.equal(events.includes("finalize"), false);
+});
+
+// The predecessor offscreen.js wrote this body: every key is on the server
+// allowlist, and capture.captureEpoch was stored beside it.
+const predecessorBody = (clientRecordingId, captureEpoch) => ({
+  client_recording_id: clientRecordingId,
+  capture_epoch: captureEpoch,
+  mime_type: "audio/webm;codecs=opus",
+  title: "ASR Studio capture",
+  metadata: {
+    sources: ["tab", "microphone"],
+    mix: "mono",
+    channels: 1,
+    sample_rate: 48000,
+    tab_monitor: true,
+    microphone_monitor: false,
+    mime_type: "audio/webm;codecs=opus",
+    local_byte_cap: 268435456,
+    echo_cancellation: true,
+    noise_suppression: true,
+    auto_gain_control: true,
+  },
+});
+
+const predecessorRow = (body, { clientRecordingId = body.client_recording_id, capture = { captureEpoch: body.capture_epoch }, createAttempted = false } = {}) => ({
+  clientRecordingId,
+  endpoint: {
+    serverUrl: "https://asr.example.test",
+    webUrl: "https://asr.example.test",
+    backendId: "backend-a",
+  },
+  capture: { ...capture, createPayload: body },
+  upload: { state: "pending", createAttempted, serverSessionId: null, serverEpoch: null, nextSequence: 0, nextOffset: 0, error: null },
+});
+
+// The server's _session_summary for a new receiving session
+// (src/asr_studio/extension_ingest.py). A body without stage_policy stores
+// format 0, so that summary carries no stage_policy key.
+const serverCreateAck = (id, extra = {}) => ({
+  id,
+  backend_id: "backend-a",
+  state: "receiving",
+  epoch: 1,
+  next_sequence: 0,
+  next_offset: 0,
+  limits: {
+    max_chunk_bytes: 4194304,
+    max_recording_bytes: 1073741824,
+    max_local_bytes: 1073741824,
+    max_chunks: 4096,
+    max_duration_seconds: 14400,
+    max_finalize_body_bytes: 524288,
+    max_active_sessions: 4,
+    max_global_staging_bytes: 1073741824,
+    media_wall_seconds: 600,
+    media_output_bytes: 1073741824,
+    disk_reserve_bytes: 268435456,
+  },
+  receipt: null,
+  meeting_url: null,
+  processing: { transcript: "waiting", notes: "waiting", waiting_reason: "artifact_not_ready" },
+  error: null,
+  recording: { id: null, state: "receiving", duration_seconds: null, content_type: null, audio_url: null },
+  ...extra,
+});
+
+// Mirrors the worker's create persistResult in sw.js.
+const persistLikeWorker = async (current, response) => {
+  const remote = validateSessionResponse(response.body, current.endpoint);
+  validateCreateResponseForSession(response.body, current);
+  return {
+    ...current,
+    upload: {
+      ...current.upload,
+      state: "receiving",
+      serverSessionId: remote.id,
+      serverEpoch: remote.epoch,
+      nextSequence: remote.next_sequence,
+      nextOffset: remote.next_offset,
+      error: null,
+    },
+  };
+};
+
+const markAttempted = async (current) => current.upload.createAttempted
+  ? current
+  : { ...current, upload: { ...current.upload, createAttempted: true } };
+
+test("the create and persist runner retains an old local row after a legacy ACK", async () => {
+  const body = predecessorBody("legacy-client-1", "legacy-epoch-1");
+  const original = predecessorRow(body);
+  const before = structuredClone(original);
+  const sent = [];
+  const result = await runCreateWithAttempt({
+    session: original,
+    persistAttempt: markAttempted,
+    postCreate: async (current) => {
+      const wire = createPayloadForSession(current);
+      assertServerAcceptsCreate(wire);
+      sent.push(JSON.stringify(wire));
+      return { body: serverCreateAck("0123456789abcdef0123456789abcdef") };
+    },
+    persistResult: persistLikeWorker,
+  });
+  assert.deepEqual(sent, [JSON.stringify(before.capture.createPayload)]);
+  assert.equal(result.clientRecordingId, "legacy-client-1");
+  assert.deepEqual(result.capture, before.capture);
+  assert.equal(Object.hasOwn(result.capture, "createIntent"), false);
+  assert.deepEqual(result.upload, {
+    ...before.upload,
+    state: "receiving",
+    createAttempted: true,
+    serverSessionId: "0123456789abcdef0123456789abcdef",
+    serverEpoch: 1,
+    nextSequence: 0,
+    nextOffset: 0,
+  });
+
+  // An older row without an independently stored epoch still replays its body.
+  const epochless = predecessorRow(body, { capture: {}, createAttempted: true });
+  assert.equal(JSON.stringify(createPayloadForSession(epochless)), JSON.stringify(body));
+  assert.equal(validateCreateResponseForSession(serverCreateAck("0123456789abcdef0123456789abcdef"), epochless), null);
+});
+
+test("a legacy row whose stored body names another recording fails closed before any POST", async () => {
+  const cases = [
+    ["both identities", predecessorBody("record-b", "capture-b"), { clientRecordingId: "record-a", capture: { captureEpoch: "capture-a" } }],
+    ["capture epoch", predecessorBody("record-a", "capture-b"), { clientRecordingId: "record-a", capture: { captureEpoch: "capture-a" } }],
+    ["client id without a stored epoch", predecessorBody("record-b", "capture-b"), { clientRecordingId: "record-a", capture: {} }],
+  ];
+  for (const [label, body, identity] of cases) {
+    for (const createAttempted of [true, false]) {
+      const row = predecessorRow(body, { ...identity, createAttempted });
+      const before = structuredClone(row);
+      assert.throws(() => createPayloadForSession(row), { code: "invalid_create_intent" }, label);
+      assert.throws(
+        () => validateCreateResponseForSession(serverCreateAck("0123456789abcdef0123456789abcdef"), row),
+        { code: "invalid_create_intent" },
+        label,
+      );
+      const sent = [];
+      await assert.rejects(runCreateWithAttempt({
+        session: row,
+        persistAttempt: async (current) => current,
+        postCreate: async (current) => {
+          sent.push(createPayloadForSession(current));
+          return { body: serverCreateAck("0123456789abcdef0123456789abcdef") };
+        },
+        persistResult: persistLikeWorker,
+      }), (error) => {
+        assert.equal(error.code, "invalid_create_intent", label);
+        assert.equal(uploadStateForError(error, false), "needs_attention", label);
+        return true;
+      });
+      assert.deepEqual(sent, [], label);
+      // The stored body and identities stay exactly as recorded.
+      assert.deepEqual(row, before, label);
+    }
+  }
+});
+
+test("an attempted new row replays the exact durable first body", async () => {
+  const body = predecessorBody("new-client-1", "new-epoch-1");
+  const intent = createCaptureIntent({
+    clientRecordingId: body.client_recording_id,
+    captureEpoch: body.capture_epoch,
+    stagePolicy: { knowledge: "known", admission: "enabled", formatVersion: 1, contractVersion: 1 },
+    createJson: body,
+  });
+  const row = {
+    clientRecordingId: body.client_recording_id,
+    endpoint: {
+      serverUrl: "https://asr.example.test",
+      webUrl: "https://asr.example.test",
+      backendId: "backend-a",
+      stagePolicy: { knowledge: "known", admission: "enabled", formatVersion: 1 },
+    },
+    capture: { captureEpoch: body.capture_epoch, createPayload: body, createIntent: intent },
+    upload: { state: "retryable", createAttempted: true, serverSessionId: null, serverEpoch: null, nextSequence: 0, nextOffset: 0, error: null },
+  };
+  const before = structuredClone(row);
+  const sent = [];
+  const result = await runCreateWithAttempt({
+    session: row,
+    persistAttempt: markAttempted,
+    postCreate: async (current) => {
+      const wire = createPayloadForSession(current);
+      assertServerAcceptsCreate(wire);
+      sent.push(JSON.stringify(wire));
+      return { body: serverCreateAck("fedcba9876543210fedcba9876543210", {
+        stage_policy: { format_version: 1, intent: { format_version: 1 } },
+      }) };
+    },
+    persistResult: persistLikeWorker,
+  });
+  assert.deepEqual(sent, [JSON.stringify({ ...body, stage_policy: { format_version: 1 } })]);
+  assert.deepEqual(sent, [JSON.stringify(before.capture.createIntent.create_json)]);
+  assert.equal(result.clientRecordingId, "new-client-1");
+  assert.deepEqual(result.capture, before.capture);
+  assert.deepEqual(result.upload, {
+    ...before.upload,
+    state: "receiving",
+    serverSessionId: "fedcba9876543210fedcba9876543210",
+    serverEpoch: 1,
+  });
+});
+
+test("an attempted new row with a missing intent cannot downgrade to legacy", () => {
+  const payload = {
+    client_recording_id: "new-client-2",
+    capture_epoch: "new-epoch-2",
+    mime_type: "audio/webm;codecs=opus",
+  };
+  const row = {
+    clientRecordingId: payload.client_recording_id,
+    endpoint: { backendId: "backend-a", stagePolicy: { knowledge: "unknown", admission: "unknown" } },
+    capture: { captureEpoch: payload.capture_epoch, createPayload: payload, createIntent: null },
+    upload: { createAttempted: true },
+  };
+  assert.throws(() => createPayloadForSession(row), { code: "intent_missing" });
+  assert.throws(() => validateCreateResponseForSession({}, row), { code: "stage_policy_not_ready" });
+});
+
+test("a self-consistent intent for another recording cannot cross the session identity fence", () => {
+  const intent = createCaptureIntent({
+    clientRecordingId: "recording-a",
+    captureEpoch: "epoch-a",
+    stagePolicy: { knowledge: "known", admission: "enabled", formatVersion: 1, contractVersion: 1 },
+    createJson: {
+      client_recording_id: "recording-a",
+      capture_epoch: "epoch-a",
+      mime_type: "audio/webm;codecs=opus",
+    },
+  });
+  const row = {
+    clientRecordingId: "recording-b",
+    endpoint: { backendId: "backend-a", stagePolicy: { knowledge: "known", admission: "enabled", formatVersion: 1 } },
+    capture: { captureEpoch: "epoch-b", createPayload: intent.create_json, createIntent: intent },
+    upload: { createAttempted: true },
+  };
+  assert.throws(() => createPayloadForSession(row), { code: "invalid_create_intent" });
+  assert.throws(() => validateCreateResponseForSession({}, row), { code: "invalid_create_intent" });
 });
 
 test("discard releases local deletion when authorization stalls and fences the late cancel", async () => {

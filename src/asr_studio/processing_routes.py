@@ -15,12 +15,15 @@ from asr_studio.processing import (
     apply_current_settings,
     cancel_workflow,
     processing_preferences,
+    processing_stage_policy,
     processing_state,
     retry_notes,
     save_processing_preferences,
+    save_processing_stage_policy,
     save_workflow_preferences,
     use_current_source,
     validate_processing_preferences,
+    workflow_notes_stage_enabled,
 )
 
 
@@ -29,7 +32,7 @@ async def _json(
 ) -> dict[str, Any]:
     try:
         payload = await request.json()
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         raise HTTPException(
             status_code=400,
             detail={"code": "invalid_json", "message": "Provide a valid JSON object."},
@@ -59,6 +62,35 @@ def install_processing_routes(
     chatgpt_provider: ChatGPTProvider,
     antigravity_provider: AntigravityProvider,
 ) -> None:
+    @app.get("/api/processing-stage-policy/v1")
+    async def get_processing_stage_policy() -> dict[str, object]:
+        return await run_in_threadpool(processing_stage_policy, settings.data_dir)
+
+    @app.put("/api/processing-stage-policy/v1")
+    async def put_processing_stage_policy(request: Request) -> dict[str, object]:
+        payload = await _json(
+            request,
+            {
+                "expected_preference_version",
+                "format_version",
+                "asr",
+                "diarization",
+                "notes",
+            },
+        )
+        try:
+            return await run_in_threadpool(
+                save_processing_stage_policy,
+                settings.data_dir,
+                expected_preference_version=payload["expected_preference_version"],
+                format_version=payload["format_version"],
+                asr=payload["asr"],
+                diarization=payload["diarization"],
+                notes=payload["notes"],
+            )
+        except ProcessingError as error:
+            _raise(error)
+
     @app.get("/api/processing-preferences")
     async def get_processing_preferences() -> dict[str, object]:
         return await run_in_threadpool(processing_preferences, settings.data_dir)
@@ -199,9 +231,14 @@ def install_processing_routes(
         try:
             preferences = await run_in_threadpool(processing_preferences, settings.data_dir)
             provider_id = preferences["notes"]["provider"]
+            # The workflow policy is immutable, so a Notes-off workflow never needs a pin;
+            # apply_current_settings re-checks the policy inside its transaction.
+            notes_enabled = await run_in_threadpool(
+                workflow_notes_stage_enabled, settings.data_dir, meeting_id
+            )
             selected = (
                 (chatgpt_provider if provider_id == "chatgpt" else antigravity_provider)
-                if provider_id is not None
+                if provider_id is not None and notes_enabled
                 else None
             )
             if selected is None:
@@ -222,7 +259,7 @@ def install_processing_routes(
                     expected_preferences_version=payload["expected_preferences_version"],
                     confirmed_pin=pin,
                 )
-        except ProcessingError as error:
+        except (ProcessingError, ChatGPTError, AntigravityError) as error:
             _raise(error)
 
     @app.post("/api/meetings/{meeting_id}/processing/use-current-source")

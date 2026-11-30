@@ -4,6 +4,93 @@
 
 **Mục đích.** Tổng kết các tối ưu và thay đổi kiến trúc/thiết kế kể từ đợt nghiệm thu #16 (image build từ revision `151f3e4`, xem báo cáo nghiệm thu (đã lưu ngoài Git)). Tài liệu sống theo giai đoạn phát triển; các mục đã được tách theo tag vào hồ sơ `docs/release/` cho #17. Số `#NN` là issue hoặc PR của repo trên GitHub.
 
+## #277 — Separate future Extension stages from import and saved run recipes
+
+**Problem.** The existing Extension workflow uses its full processing chain. Putting new
+stage switches into the browser import form or rewriting an existing workflow from current
+preferences would change an unrelated flow or an already accepted run.
+
+**Design.** A separate authenticated, version-checked stage preference contract owns the
+Extension choices. The updated client persists only negotiated format knowledge and its
+exact create intent before creating a server session. Existing local recordings and legacy
+clients retain their original request. The server pins the configured stage recipe with the
+existing model/provider/language/source defaults in the derivative-ready transaction; the raw
+archive receipt remains a separate durable boundary. Disabled dependencies are represented
+as skipped, with no fabricated transcript or Notes output. Later preferences and manual
+transcription cannot silently enable a previously disabled automatic stage. The two Settings
+forms reconcile their shared preference version through server reads while keeping independent
+drafts; a response from the workflow form never directly advances a stale stage CAS baseline.
+
+**Cutover.** A persisted admission fence protects compatible runtime activation and
+cancel-and-wait rollback. Source confirmation and interrupted-capture holds are independent
+of that fence; reopening it must not grant consent, rerun a completed stage or change a
+pinned recipe. Actual supported operator commands and process ordering belong in
+[Extension stage policy](extension-stage-policy.md). An already running old binary must be
+stopped/upgraded; the fence cannot patch it. A disposable seeded v24 copy proves the additive
+upgrade keeps legacy rows all-on; a separate test proves only the candidate's newer-schema
+guard. No predecessor binary is run. No live data, credentials or deployment volume is
+changed by these tests.
+Disable commits the gate and its affected workflow/task fences atomically; late scheduler
+diagnostics compare the observed state, workflow epoch, and current attempt before writing.
+
+**Bounded correction.** Format 0 is legacy only with SQL-`NULL` raw intent. Any present
+raw value is preserved and quarantined at ready handoff, remains visible in the session
+summary, and cannot reach automatic admission, reconciliation, recovery, publication, or
+task claim—even when the gate is enabled. A native capability refresh that cannot apply to
+the paired public binding records unknown local stage knowledge; capture can continue, but
+no first create POST is allowed until a matching capability context is verified. Existing
+create attempts replay their exact body. Genuine historical pre-intent rows keep their
+original legacy body even before the first attempt; current capability verification never
+upgrades that saved wire contract. New rows retain the stricter negotiation boundary.
+Recursive operator JSON is rejected as
+`invalid_json` with HTTP 400 and no preference revision change. This is a boundary-only
+correction: no UI preference, pairing/token, or database schema changes.
+
+**Settlement ordering.** A stopping task's persisted cutover cause survives re-enabling
+admission before worker settlement. Notes retains its source and confirmation path;
+transcription can resume. Normal worker exit, failure, interruption and restart share
+this boundary. Explicit meeting cancellation wins over late settlement without reopening
+steps. A remaining running step is settled as canceled even without a preceding cutover;
+completed stages and the terminal workflow epoch are preserved. This reuses existing task
+metadata and adds no schema or deployment operation.
+
+**Evidence and trade-offs.** Maintained stage contract/runtime tests, client reducer/upload
+checks and rendered/native scenarios verify separate boundaries. Final measured commands and
+candidate/CI references belong in the PR verification summary; generated screenshots, logs and
+SQLite copies stay outside Git. No throughput or inference-quality benchmark is claimed.
+Explicit activation keeps mixed-version deployment fail-closed at the cost of an operator
+cutover step. Silently treating unknown capability as a legacy request, sampling defaults at
+create time, and changing import defaults were rejected because they break recovery or parity.
+
+**Meeting action availability.** The read projection evaluates the existing live admission
+and quarantine guard before advertising the three guarded mutations. Its additive nullable
+`action_blocked_reason` explains a server hold without changing persisted workflow, source or
+revision state. Legacy workflows keep their prior availability. Meeting guidance distinguishes
+server holds from operator source consent, keeps terminal/skipped outcomes intact, and treats
+stage-local diarization fencing separately from valid Notes/source recovery. Maintained
+backend/core/browser regressions exercise these distinctions; the delivery PR records actual
+commands and generated evidence. No schema, credential or deployment change is introduced.
+
+**CI isolation.** Repository/browser checks and native Extension capture run on independent
+runners. A browser failure therefore retains the opportunity to collect native evidence.
+The existing required `Quality and browser tests` check waits for both lanes and runs even
+after either fails; its executable gate accepts only two actual successful lane results.
+The public release and recovery paths keep that required check name and dependency.
+A focused transcript-navigation precheck gives early feedback in the CI browser before the
+complete repository run. Its diagnostic fixture records only Escape event metadata, focus
+and meeting-read ordering; the original assertions and production behavior remain unchanged.
+The single historical CI-only Escape failure remains unclassified unless further evidence
+identifies it. Local green retries are not reported as a product correction.
+Native environment setup stays locked and preflighted, both native selections retain their
+existing deadlines, and the internal bundle waits for both selections. A diagnostic internal
+artifact does not authorize publication. Maintained delivery tests exercise successful,
+failed, canceled, skipped and absent lane results; the PR records actual execution evidence.
+
+Issue [#277](https://github.com/nguyencanhtrung/asr-studio/issues/277).
+Tag: architecture, reliability, frontend design. Targets: `docs/extension-stage-policy.md`,
+`docs/extension-automatic-processing.md`, `docs/frontend-design.md` and the Extension guide.
+
+
 ## #266 — Keep transcript history actions readable in the context panel
 
 **Problem.** Visual inspection of the new transcript history found that revision metadata
@@ -3400,3 +3487,45 @@ cleanup on failure. No DOM state, endpoint, production behavior or capture predi
 is changed, and no arbitrary sleep coordinates the response.
 
 **Tag / target:** design, accessibility. Target: `tests/test_browser_settings.py`.
+
+
+### #277 pairing ownership and explicit Notes cutover retry
+
+**Problem.** A startup capability probe could finish after Clear Pairing, a server URL
+change or re-pairing and write its captured credential back to trusted storage. A
+global admission re-enable could also create a fresh Notes attempt after an earlier
+request had started and been canceled during maintenance, implicitly sending its
+transcript again.
+
+**Change.** Trusted-context storage commits share a serialized read/modify/write
+boundary and refreshes retain ownership only while the original bearer still exists.
+Network waits remain outside that boundary. No credential key, schema, permission or
+pairing API changes. Notes gate reconciliation uses persisted task start markers from
+the current workflow epoch: started work stays held for the existing explicit Retry
+action, including when an earlier failed/interrupted attempt has already been
+automatically requeued. The source/recipe pin remains intact; never-started work can
+reopen normally. The existing
+cancellation reason remains compatible, while the Notes attention view explains the
+required Retry in Vietnamese and English without changing ordinary cancellation copy.
+
+**Evidence and trade-offs.** The native regression observes the held response body
+and real Chrome storage promises before checking durable state; it does not assume a
+fixed delay means the refresh finished. The original producer restores a cleared
+credential under that guard. Synthetic Notes tests exercise request dispatch,
+disable/drain/settlement/re-enable, explicit retry, source fencing and never-started
+controls. The dedicated native file is a mandatory bounded CI step before bundle
+creation, alongside the existing capture and stage-matrix selections. Source tests:
+`tests/test_browser_extension_pairing_refresh.py`,
+`tests/test_extension_stage_runtime.py`, `tests/web/processing-core.test.mjs` and
+`tests/test_delivery_contract.py`. Measured logs stay outside Git under
+`/tmp/asr-visual-correction/issue-277-integrated-r1/`; no real-provider, microphone,
+weights, deployment or performance certification is claimed.
+
+**Compatibility.** No migration, volume or token format change is required. Keep the
+admission gate disabled during a compatible rollback; do not re-enable a build with
+known implicit-retry behavior. Existing legacy/import defaults and model ownership
+remain unchanged.
+
+**Tag / target.** privacy, architecture, UX. Targets: Extension stage policy,
+automatic processing and frontend guidance. Scope: [#277](https://github.com/nguyencanhtrung/asr-studio/issues/277),
+[PR #294](https://github.com/nguyencanhtrung/asr-studio/pull/294).

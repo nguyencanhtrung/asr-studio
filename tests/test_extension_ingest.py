@@ -1041,3 +1041,68 @@ async def test_large_finalize_manifest_reaches_durable_chunk_validation(client, 
     assert finalized.status_code == 409, finalized.text
     assert finalized.json()["error"]["code"] == "manifest_conflict"
     assert "durable chunk metadata" in finalized.json()["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    "stored_intent",
+    [
+        '{"format_version":1e309}',
+        '{"format_version":-1e309}',
+        '{"format_version":NaN}',
+        '{"format_version":Infinity}',
+        '{"format_version":-Infinity}',
+        '{"format_version":1,"extra":1e309}',
+        '{"format_version":1.0}',
+        '{"format_version":99}',
+        '{"nested":' * 10000 + "null" + "}" * 10000,
+    ],
+    ids=[
+        "overflow-positive",
+        "overflow-negative",
+        "nan",
+        "infinity",
+        "negative-infinity",
+        "extra-overflow",
+        "fractional",
+        "unsupported",
+        "deep-nesting",
+    ],
+)
+async def test_authenticated_summary_quarantines_invalid_persisted_intent(
+    client, settings, stored_intent
+):
+    token = await _extension_session(client, settings)
+    auth = {"Origin": EXTENSION_ORIGIN, "Authorization": f"Bearer {token}"}
+    payload = {**_create_payload(), "stage_policy": {"format_version": 1}}
+    created = await client.post("/api/extension/v1/recording-sessions", headers=auth, json=payload)
+    assert created.status_code == 201, created.text
+    session_id = created.json()["id"]
+    session_url = f"/api/extension/v1/recording-sessions/{session_id}"
+    valid = await client.get(session_url, headers=auth)
+    assert valid.status_code == 200
+    assert valid.json()["stage_policy"] == {
+        "format_version": 1,
+        "intent": {"format_version": 1},
+    }
+
+    with sqlite3.connect(database_path(settings.data_dir)) as connection:
+        connection.execute(
+            "UPDATE extension_recording_sessions SET stage_policy_intent_json = ? WHERE id = ?",
+            (stored_intent, session_id),
+        )
+
+    unauthorized = await client.get(session_url, headers={"Origin": EXTENSION_ORIGIN})
+    assert unauthorized.status_code == 401
+    # Exercise the real response encoder; a dict-only test misses numeric overflow.
+    recovered = await client.get(session_url, headers=auth)
+    assert recovered.status_code == 200, recovered.text
+    summary = recovered.json()
+    assert summary["stage_policy"] == {"format_version": 1, "intent": None}
+    json.dumps(summary, allow_nan=False)
+    assert summary["id"] == session_id and summary["state"] == "receiving"
+    with sqlite3.connect(database_path(settings.data_dir)) as connection:
+        assert connection.execute(
+            "SELECT stage_policy_intent_json FROM extension_recording_sessions WHERE id = ?",
+            (session_id,),
+        ).fetchone() == (stored_intent,)
+        assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)

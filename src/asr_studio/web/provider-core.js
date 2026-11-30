@@ -15,6 +15,7 @@ import { asrDisplayName, asrModelText, bytes, errorMessageForCode, isAsrModelId,
 import { ASR_MODEL_GUIDANCE } from "./task-core.js";
 import { initialState as extensionDevicesInitialState, reduce as reduceExtensionDevices } from "./extension-devices-core.js";
 import { initialState as processingPreferencesInitialState, reduce as reduceProcessingPreferences } from "./processing-preferences-core.js";
+import { initialState as processingStagePolicyInitialState, reduce as reduceProcessingStagePolicy } from "./processing-stage-policy-core.js";
 
 const t = (text, params) => (params ? { text, params } : { text });
 const fill = (message, params) => ({ ...message, params });
@@ -375,7 +376,7 @@ function initial(d) {
   };
 }
 
-export const initialState = { chatgpt: initial(CHATGPT), antigravity: initial(ANTIGRAVITY), launcher: { section: "ai" }, asr: { status: "idle", models: [], request: 0, copy: null, installer: { available: false, models_writable: false }, open: false, notice: null }, devices: extensionDevicesInitialState, processingPreferences: processingPreferencesInitialState };
+export const initialState = { chatgpt: initial(CHATGPT), antigravity: initial(ANTIGRAVITY), launcher: { section: "ai" }, asr: { status: "idle", models: [], request: 0, copy: null, installer: { available: false, models_writable: false }, open: false, notice: null }, devices: extensionDevicesInitialState, processingPreferences: processingPreferencesInitialState, processingStagePolicy: processingStagePolicyInitialState };
 
 const done = (state, effects = []) => ({ state, effects });
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -1537,6 +1538,7 @@ export const reduce = combine({
   asr: reduceAsr,
   devices: reduceExtensionDevices,
   processingPreferences: reduceProcessingPreferences,
+  processingStagePolicy: reduceProcessingStagePolicy,
 });
 
 // ---- selectors ----
@@ -1572,7 +1574,7 @@ export function selectProviderOverview(state) {
     overviewProvider(CHATGPT, state.chatgpt, "openai"),
     overviewProvider(ANTIGRAVITY, state.antigravity, "antigravity"),
     { id: "local", name: "Local AI", status: t("Sắp hỗ trợ"), model: null, disabled: true },
-    { id: "processing", name: t("Xử lý tự động"), status: t("Chọn ngôn ngữ transcript và provider notes cho các bản ghi mới từ extension. Model ASR và model/effort notes lấy từ panel sở hữu. Không chọn provider nghĩa là transcript vẫn có thể hoàn tất nhưng notes sẽ chờ."), model: null, disabled: false },
+    { id: "processing", name: t("Xử lý tự động"), status: t("Chọn ngôn ngữ transcript và provider notes cho các bản ghi mới từ extension. Model ASR và model/effort notes lấy từ panel sở hữu. Khi ASR và Notes đều bật trong công tắc đã lưu, không chọn provider nghĩa là transcript vẫn có thể hoàn tất nhưng notes sẽ chờ. Khi một trong hai tắt, Notes bị bỏ qua thay vì chờ."), model: null, disabled: false },
   ];
 }
 

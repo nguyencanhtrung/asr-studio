@@ -371,6 +371,8 @@ export function reduce(state, action) {
       return action.section === "processing" && action.previousSection !== "processing"
         ? withOwnerRead(queueReconcile(state, { retryInitial: true }))
         : done(state);
+    case "provider/processing-stage-policy-changed":
+      return queueReconcile(state);
     case "provider/asr-settings-changed":
       // The successful Automation PATCH broadcasts its own source-tagged event.
       // It must keep the success notice and must not issue a redundant GET.
@@ -454,8 +456,25 @@ function choiceLabel(choice) {
   return ASR_MODEL_TEXT[choice.id]?.label || choice.label || choice.model_name || choice.id;
 }
 
-function providerStatusText(provider, catalog) {
-  if (!provider) return t("Không chọn provider notes. Transcript có thể hoàn tất; notes sẽ chờ đến khi bạn chọn provider.");
+// The committed stage policy (not this form) decides whether Notes runs at all.
+// Notes waits for a provider only when ASR and Notes are both on; otherwise the
+// step is skipped at ready handoff. Unknown policy states the condition instead.
+function effectiveNotes(stagePolicy) {
+  if (!isObject(stagePolicy) || typeof stagePolicy.asr !== "boolean" || typeof stagePolicy.notes !== "boolean") return null;
+  return stagePolicy.asr && stagePolicy.notes;
+}
+
+function unsetProviderText(stagePolicy) {
+  const notes = effectiveNotes(stagePolicy);
+  if (notes === true) return t("Không chọn provider notes. Transcript có thể hoàn tất; notes sẽ chờ đến khi bạn chọn provider.");
+  if (notes === null) return t("Không chọn provider notes. Khi ASR và Notes đều bật trong công tắc đã lưu, notes sẽ chờ đến khi bạn chọn provider.");
+  return stagePolicy.asr
+    ? t("Không chọn provider notes. Notes đang tắt trong công tắc đã lưu nên sẽ bị bỏ qua, không chờ provider; transcript vẫn có thể hoàn tất.")
+    : t("Không chọn provider notes. ASR đang tắt trong công tắc đã lưu nên bản ghi mới không có transcript và Notes sẽ bị bỏ qua, không chờ provider.");
+}
+
+function providerStatusText(provider, catalog, stagePolicy) {
+  if (!provider) return unsetProviderText(stagePolicy);
   const name = provider === "chatgpt" ? "ChatGPT" : "Google Antigravity";
   if (!catalog || !catalog.status) {
     return catalog?.catalogStatus === "error"
@@ -786,10 +805,10 @@ export function selectPreferences(state, catalogs = {}) {
       { value: "en", label: "English", disabled: false },
       { value: "vi", label: t("Tiếng Việt"), disabled: false },
     ],
-    message: state.error?.text || state.ownerSnapshot.error?.text || providerStatusText(draft.notes.provider, catalog),
-    providerStatus: providerStatusText(draft.notes.provider, catalog),
+    message: state.error?.text || state.ownerSnapshot.error?.text || providerStatusText(draft.notes.provider, catalog, catalogs.stagePolicy),
+    providerStatus: providerStatusText(draft.notes.provider, catalog, catalogs.stagePolicy),
     providerConnected: draft.notes.provider === null || catalog?.status === "connected",
-    waiting: draft.notes.provider === null,
+    waiting: draft.notes.provider === null && effectiveNotes(catalogs.stagePolicy) !== false,
     error: state.error,
     notice: state.notice,
   };

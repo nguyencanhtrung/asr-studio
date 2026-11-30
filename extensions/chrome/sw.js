@@ -13,11 +13,18 @@ import {
   redactedBinding,
   resolveMeetingUrl,
   sameBinding,
+  unknownStagePolicy,
   validateBackendIdentity,
   validateChunkAck,
   validateReceipt,
   validateSessionResponse
 } from "./protocol.js";
+import {
+  createCaptureIntentForSession,
+  createPayloadForSession,
+  isLegacyCaptureRow,
+  validateCreateResponseForSession
+} from "./intent-core.js";
 import {
   cleanupReceipt,
   commitRecoveryChoice,
@@ -135,6 +142,7 @@ function setUpdateChecks(enabled) {
 const sessionTokens = new Map();
 const incompatibleBindings = new Map();
 const uploadLocks = new Map();
+let trustedContextMutation = Promise.resolve();
 let startLock = null;
 let connectionBusy = false;
 let statusSequence = 0;
@@ -153,6 +161,12 @@ async function connectionTransition(operation) {
   connectionBusy = true;
   try { return await operation(); }
   finally { connectionBusy = false; }
+}
+
+function serializeTrustedContextMutation(operation) {
+  const task = trustedContextMutation.then(operation);
+  trustedContextMutation = task.catch(() => {});
+  return task;
 }
 
 function extensionUrl(path) {
@@ -229,6 +243,34 @@ async function getCurrentContext() {
   const key = stored[ACTIVE_CONTEXT];
   const context = key ? contexts[key] : null;
   return context && context.binding ? context : null;
+}
+
+function sameCredential(context, other) {
+  return Boolean(context?.deviceToken && other?.deviceToken
+    && context.deviceToken === other.deviceToken);
+}
+
+// Stage capability knowledge may change without changing endpoint identity. Keep
+// it in the trusted context so the next capture records it, while old session rows
+// retain their own endpoint and durable intent snapshots.
+async function refreshStoredBinding(context, binding) {
+  const key = contextKey(binding);
+  return serializeTrustedContextMutation(async () => {
+    const stored = await storageGet(TRUSTED_CONTEXTS);
+    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
+    const current = contexts[key];
+    // A capability response belongs to the credential that initiated it. Do not
+    // recreate a context deleted by clear/URL change, or update a replacement
+    // bearer paired against the same endpoint while the probe was in flight.
+    if (!current?.binding || !sameBinding(current.binding, binding) || !sameCredential(current, context)) {
+      return { applied: false, context };
+    }
+    const next = { ...current, binding };
+    contexts[key] = next;
+    context.binding = binding;
+    await storageSet({ [TRUSTED_CONTEXTS]: contexts });
+    return { applied: true, context: next };
+  });
 }
 
 async function getConfiguredServerUrl() {
@@ -362,15 +404,19 @@ async function pairWithServer(serverUrl, code) {
   };
   const key = contextKey(binding);
   sessionTokens.delete(key);
-  const previous = await storageGet([TRUSTED_CONTEXTS, ACTIVE_CONTEXT]);
-  const previousContexts = { ...(previous[TRUSTED_CONTEXTS] || {}) };
-  if (previousContexts[key]) {
+  const rotated = await serializeTrustedContextMutation(async () => {
+    const previous = await storageGet([TRUSTED_CONTEXTS, ACTIVE_CONTEXT]);
+    const previousContexts = { ...(previous[TRUSTED_CONTEXTS] || {}) };
+    if (!previousContexts[key]) return false;
     // Pairing rotated this device's bearer; its previous context is no longer valid.
     delete previousContexts[key];
     await storageSet({
       [TRUSTED_CONTEXTS]: previousContexts,
       [ACTIVE_CONTEXT]: previous[ACTIVE_CONTEXT] === key ? null : previous[ACTIVE_CONTEXT]
     });
+    return true;
+  });
+  if (rotated) {
     await broadcastStatus();
   }
   // The server activates a paired device only after its bearer proves usable.
@@ -378,39 +424,45 @@ async function pairWithServer(serverUrl, code) {
   await ensureSessionToken(context, { capabilitiesVerified: true });
   incompatibleBindings.delete(key);
   await setServerUrl(normalized);
-  const stored = await storageGet(TRUSTED_CONTEXTS);
-  const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}), [key]: context };
-  await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: key });
+  await serializeTrustedContextMutation(async () => {
+    const stored = await storageGet(TRUSTED_CONTEXTS);
+    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}), [key]: context };
+    await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: key });
+  });
   void resumeUploads().catch(() => {});
   return contextPublic(context);
 }
 
 async function setServerUrl(serverUrl) {
   const normalized = normalizeServerUrl(serverUrl);
-  const current = await getCurrentContext();
   const pending = await pendingAudioSessions();
   if (pending.some((session) => session.endpoint.serverUrl !== normalized)) {
     throw makeError("url_locked", "The server URL cannot change while capture bytes are pending.");
   }
-  if (current && current.binding.serverUrl !== normalized) {
-    const stored = await storageGet(TRUSTED_CONTEXTS);
-    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
-    delete contexts[contextKey(current.binding)];
-    await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null, [CONFIGURED_SERVER_URL]: normalized });
-    sessionTokens.clear();
-  } else {
-    await storageSet({ [CONFIGURED_SERVER_URL]: normalized });
-  }
+  await serializeTrustedContextMutation(async () => {
+    const current = await getCurrentContext();
+    if (current && current.binding.serverUrl !== normalized) {
+      const stored = await storageGet(TRUSTED_CONTEXTS);
+      const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
+      delete contexts[contextKey(current.binding)];
+      await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null, [CONFIGURED_SERVER_URL]: normalized });
+      sessionTokens.clear();
+    } else {
+      await storageSet({ [CONFIGURED_SERVER_URL]: normalized });
+    }
+  });
   return { serverUrl: normalized, paired: false };
 }
 
 async function clearPairing() {
   if (await pendingAudioExists()) throw makeError("url_locked", "Pairing cannot be cleared while capture bytes are pending.");
-  const current = await getCurrentContext();
-  const stored = await storageGet(TRUSTED_CONTEXTS);
-  const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
-  if (current) delete contexts[contextKey(current.binding)];
-  await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null });
+  await serializeTrustedContextMutation(async () => {
+    const current = await getCurrentContext();
+    const stored = await storageGet(TRUSTED_CONTEXTS);
+    const contexts = { ...(stored[TRUSTED_CONTEXTS] || {}) };
+    if (current) delete contexts[contextKey(current.binding)];
+    await storageSet({ [TRUSTED_CONTEXTS]: contexts, [ACTIVE_CONTEXT]: null });
+  });
   sessionTokens.clear();
   return { paired: false };
 }
@@ -435,10 +487,16 @@ async function checkPairedApi(context, timeoutMs) {
     const mismatch = storedApiError(binding);
     if (mismatch) throw mismatch;
     const response = await fetchJson(binding.serverUrl, "api/extension/v1/capabilities", { cache: "no-store" }, timeoutMs);
-    bindingFromCapabilities(binding.serverUrl, response.body);
-    if (incompatibleBindings.delete(key)) void broadcastStatus().catch(() => {});
+    const refreshed = bindingFromCapabilities(binding.serverUrl, response.body);
+    const refresh = await refreshStoredBinding(context, refreshed);
+    if (refresh.applied && incompatibleBindings.delete(key)) void broadcastStatus().catch(() => {});
+    return refresh.applied;
   } catch (error) {
-    if (error.code === "api_version_mismatch") {
+    const refresh = await refreshStoredBinding(context, Object.freeze({
+      ...binding,
+      stagePolicy: unknownStagePolicy(error?.code || "capability_unavailable")
+    })).catch(() => ({ applied: false }));
+    if (error.code === "api_version_mismatch" && refresh.applied) {
       sessionTokens.delete(key);
       if (!incompatibleBindings.has(key)) {
         incompatibleBindings.set(key, safeError(error));
@@ -738,7 +796,17 @@ async function startFromTab(tabId, source = "action") {
         error: { code: "setup_required", message: "Hoàn tất thiết lập microphone và server trước khi ghi." }
       };
     }
+    // Refresh format knowledge before the capture's durable intent is written.
+    // A failed or malformed probe is unknown; local recording may continue, but
+    // prepareCreateSession must re-negotiate before any create POST.
+    const capabilityRefreshApplied = await checkPairedApi(current, 1000).catch(() => false);
     await reconcileCaptureOwner({ duringStart: true }).catch(() => {});
+    const captureBinding = capabilityRefreshApplied
+      ? current.binding
+      : Object.freeze({
+        ...current.binding,
+        stagePolicy: unknownStagePolicy("capability_refresh_unapplied")
+      });
     const existing = await getActiveCapture();
     if (existing) throw makeError("capture_busy", "Đã có một bản ghi đang chạy.");
     await ensureOffscreen();
@@ -752,7 +820,7 @@ async function startFromTab(tabId, source = "action") {
     const created = await createCaptureSession({
       clientRecordingId,
       captureEpoch,
-      endpoint: current.binding,
+      endpoint: captureBinding,
       title: "ASR Studio capture",
       mimeType: MIME_TYPE,
       metadata: { sources: ["tab", "microphone"], mix: "mono", prototype: false },
@@ -824,6 +892,53 @@ function isRetryable(error) {
   return ["network_error", "timeout", "backend_unavailable", "backend_storage", "byte_limit", "api_version_mismatch"].includes(error?.code) || error?.status >= 500;
 }
 
+function canNegotiateCreateIntent(stagePolicy) {
+  return stagePolicy?.knowledge === "known" && stagePolicy.formatVersion === 1
+    || stagePolicy?.knowledge === "absent" && stagePolicy.admission === "legacy";
+}
+
+async function prepareCreateSession(session, context, timeoutMs, deadlineAt) {
+  if (session.upload?.createAttempted) {
+    // Once the marker is durable, replay the exact original body; never
+    // renegotiate or mutate an attempted create.
+    createPayloadForSession(session);
+    return session;
+  }
+
+  let payloadError = null;
+  try {
+    createPayloadForSession(session);
+  } catch (error) {
+    // A pre-intent body that contradicts its row cannot be rebuilt by any
+    // capability; it fails before the attempt marker.
+    if (isLegacyCaptureRow(session)
+      || !["intent_missing", "invalid_create_intent", "stage_policy_not_ready"].includes(error?.code)) {
+      throw error;
+    }
+    payloadError = error;
+  }
+
+  // Every never-attempted row must be checked against the current server
+  // capabilities, including old pre-intent rows. An unapplied refresh is a
+  // local wait/error and cannot reach the first create POST.
+  const capabilityRefreshApplied = await checkPairedApi(
+    context,
+    remainingTimeout(deadlineAt, timeoutMs)
+  );
+  if (!capabilityRefreshApplied || !canNegotiateCreateIntent(context.binding?.stagePolicy)) {
+    throw makeError("stage_policy_not_ready", "The server has not confirmed a supported capture format.");
+  }
+  // A verified current context may authorize sending a historical legacy body,
+  // but cannot change that pre-intent row's original wire contract.
+  if (isLegacyCaptureRow(session)) return session;
+  if (session.capture?.createPayload) {
+    const createIntent = createCaptureIntentForSession(session, context.binding.stagePolicy);
+    return patchSession(session.clientRecordingId, "capture", { createIntent });
+  }
+  if (payloadError) throw payloadError;
+  return session;
+}
+
 async function sessionContext(session) {
   const stored = await storageGet(TRUSTED_CONTEXTS);
   const contexts = stored[TRUSTED_CONTEXTS] || {};
@@ -881,7 +996,6 @@ async function cancelRemoteSession(session, context, options = {}) {
 
 async function createRemoteSession(session, context, options = {}) {
   if (session.upload.serverSessionId) return session;
-  if (!session.capture.createPayload) throw makeError("capture_metadata_missing", "The capture request payload was not persisted.");
   const {
     allowRenew = true,
     canCommit = () => true,
@@ -889,6 +1003,7 @@ async function createRemoteSession(session, context, options = {}) {
     persist = true,
     timeoutMs = 15000
   } = options;
+  session = await prepareCreateSession(session, context, timeoutMs, deadlineAt);
   return runCreateWithAttempt({
     session,
     persistAttempt: (current) => current.upload.createAttempted
@@ -897,10 +1012,11 @@ async function createRemoteSession(session, context, options = {}) {
     postCreate: (current) => authorizedRequest(context, "api/extension/v1/recording-sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(current.capture.createPayload)
+      body: JSON.stringify(createPayloadForSession(current))
     }, allowRenew, timeoutMs, deadlineAt),
     persistResult: (current, response) => {
       const remote = validateSessionResponse(response.body, current.endpoint);
+      validateCreateResponseForSession(response.body, current);
       const uploadPatch = {
         state: "receiving",
         serverSessionId: remote.id,

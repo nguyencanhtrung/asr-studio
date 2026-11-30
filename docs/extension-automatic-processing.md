@@ -28,9 +28,61 @@ that pair in the workflow defaults without changing provider stores or existing 
 A stale version returns an explicit conflict. The response version is retained and is used when a
 meeting adopts current settings.
 
+Stage policy is a separate, versioned contract. The authenticated operator reads
+`GET /api/processing-stage-policy/v1` and writes exactly
+`expected_preference_version`, `format_version`, `asr`, `diarization`, and `notes` with
+`PUT /api/processing-stage-policy/v1`. The response exposes policy format,
+`preference_version`, and admission separately. The current backend gate is
+`disabled` with reason `execution_not_ready`; this is intentionally not a runtime
+readiness claim. Existing six-field Preferences PUT and four-field Preferences PATCH
+remain unchanged.
+
+The Settings panel keeps the three stage switches compact. It explains the server admission gate
+separately from the saved draft. A successful save notice appears only after the response confirms
+the submitted version and values. Version, format, and admission reason stay in Advanced details.
+Notes needs a transcript but does not need speaker diarization.
+
+The extension capability response exposes the same format knowledge under
+`features.stage_policy`, but does not expose Settings booleans. A capable extension
+pins only the exact create intent `stage_policy: {format_version: 1}` before its first
+recording-session POST. The public connection object keeps its established identity shape; stage
+knowledge stays in the trusted binding and the durable capture intent. A row from before durable
+intents is legacy only when it has no `createIntent`, no endpoint stage-policy binding, and no
+`stage_policy` member in its stored request. An explicit unknown or malformed new intent is never
+treated as legacy. Before `createAttempted`, a successful capability probe may rebuild the intent
+from the exact stored request. After `createAttempted`, recovery replays that stored request
+without changing its identity, credentials, language, or first body.
+
+The local operator cutover is separate from the extension preference API. Use the current-source
+commands `python -m asr_studio.cli stage-policy status --json`, `disable --reason ...`, and
+`enable --acknowledge-compatible-processes-stopped`; `rollback --reason ...` is the disable path
+for binary replacement. For a first upgrade from a pre-policy release, pause new captures and
+settle or cancel existing work using that release's controls before stopping its app, scheduler,
+and workers. Back up persistent data, install the compatible source, and let its startup perform
+the additive upgrade with admission disabled. Start only compatible processes, inspect status,
+and enable with the explicit acknowledgement. The pre-policy release has no gate command.
+
+For maintenance after the gate exists, pause new captures and disable admission while the
+compatible workers are still running. Wait for reported `drained: true`, settling any legacy or
+manual slot owner through its existing controls too, before stopping and replacing the processes.
+Keep admission disabled until compatible runtime activation. Status reports
+accepted/running/stopping stage work and the actual processing-slot owner. See the detailed
+[operator cutover order](extension-stage-policy.md#operator-cutover-drain-and-rollback). There is no persisted `draining` mode, and an unknown gate remains
+fail-closed. Worker/model/provider readiness is a separate waiting condition after admission;
+the gate command does not claim inference readiness or silently choose a fallback.
+
 ## Meeting status
 
-The meeting page shows a compact automatic-processing panel with separate Transcript and Notes steps. It translates durable waiting and failure reasons such as worker offline, unavailable model, busy slot, unconfigured provider, unavailable provider, changed recipe, and source confirmation required.
+The meeting page shows a compact automatic-processing panel with separate Transcript and Notes steps. It translates durable waiting and failure reasons such as worker offline, unavailable model, busy slot, unconfigured provider, unavailable provider, changed recipe, and source confirmation required. A disabled stage is shown as **Skipped**, not as waiting, error, or canceled. The row names the cause: `skipped_asr_disabled` is ASR off (on the Notes row, Notes depends on that transcript), and `skipped_notes_disabled` is Notes off in the workflow recipe. A Notes step held for explicit retry after a cutover (`canceled_by_operator`) prescribes **Retry notes** only while that action is offered; otherwise it says a new confirmation is needed once the server allows processing, and Cancel stays available. A workflow with ASR or Notes disabled does not claim that missing generated output completed.
+
+The workflow response includes nullable `action_blocked_reason`, evaluated from the same
+live admission and quarantine guard as its mutation endpoints. While that guard blocks work,
+`retry_notes`, `apply_current_settings`, and `use_current_source` are unavailable; Cancel keeps
+its established lifecycle. Reading status does not modify the saved recipe, steps, attempts or
+source. A completed or skipped result stays completed or skipped during maintenance. A
+stage-local diarization fence has its own explanation and does not automatically remove valid
+Notes or source-recovery actions. Older responses without the optional field retain their
+existing waiting-reason interpretation.
 
 The workflow supports these public actions:
 
@@ -39,11 +91,11 @@ The workflow supports these public actions:
 - `POST /api/meetings/{id}/processing/apply-current-settings` with `expected_pipeline_epoch` and `expected_preferences_version`
 - `POST /api/meetings/{id}/processing/use-current-source` with `expected_pipeline_epoch`, the paired `expected_generation_id`/`expected_source_version` (both present for an existing transcript, or both `null` before the first transcript), `expected_metadata_version`, and `expected_notes_source_version`
 
-The UI reads the current workflow and preference/source versions immediately before adoption. Notes retry creates only a notes attempt. It does not rerun ASR. Cancel fences the workflow and does not restart it. Current-source adoption is explicit and cannot overwrite unconfirmed transcript or metadata edits.
+Before a mutation, the UI reads the current workflow. If that read no longer offers the clicked action (it is false, or `action_blocked_reason` blocks it), the UI shows the fresh workflow, sends no request and explains that the action is no longer available. Notes retry and current-source adoption send only the snapshot/recipe or generation/source/metadata/Notes-source versions displayed at the click; if the read shows different values, the UI shows them and sends nothing until the operator clicks again. Apply current settings reads the current preferences, because that is what the action applies. Notes retry creates only a notes attempt. It does not rerun ASR. Cancel fences the workflow and does not restart it. Current-source adoption is explicit and cannot overwrite unconfirmed transcript or metadata edits.
 
-When no current transcript generation exists, current-source adoption is the explicit confirmation of the meeting metadata and Notes-source revisions. It starts a fresh ASR attempt against the original recording, resets the waiting transcription and Notes steps, and creates no Notes snapshot until ASR publishes a real transcript. Existing-transcript adoption keeps the established Notes-only behavior and does not rerun ASR.
+When no current transcript generation exists, current-source adoption is the explicit confirmation of the meeting metadata and Notes-source revisions. With ASR enabled, it starts a fresh ASR attempt against the original recording, resets the waiting transcription and Notes steps, and creates no Notes snapshot until ASR publishes a real transcript. With ASR disabled, the action confirms the recorded part without promising transcription or Notes. Existing-transcript adoption never reruns ASR: with Notes effective it freezes that transcript as the Notes source; with Notes off (or ASR off) it completes the workflow without Notes, and the button, explanation and success notice say so. Notes does not require diarization.
 
-A saved prefix of an interrupted capture (`capture_complete: false`) creates its workflow in `needs_attention` with waiting reason `interrupted_recording`. The scheduler skips it until the operator adopts the current source; the UI labels that action **Transcribe recorded part**. The recording keeps `recording.interrupted = {code}` after processing starts.
+A saved prefix of an interrupted capture (`capture_complete: false`) creates its workflow in `needs_attention` with `attention_reason: interrupted_recording` (enabled steps also carry that waiting reason; skipped steps keep their skip reason). The scheduler skips it until the operator adopts the current source. The UI labels that action **Transcribe recorded part** only when ASR is on and no transcript generation exists; otherwise it is **Confirm recorded part**, with copy that names the existing transcript or the disabled stages. The recording keeps `recording.interrupted = {code}` after processing starts.
 
 Automatic ASR records the transcript generation, transcript source, notes-source, and meeting-metadata revisions observed at handoff. It checks those revisions again before admission and publication; a change pauses the workflow for an explicit source choice. After the bounded automatic-admission budget is reached, the scheduler waits for a free processing slot and gives the GUI grace window before admitting another automatic task.
 

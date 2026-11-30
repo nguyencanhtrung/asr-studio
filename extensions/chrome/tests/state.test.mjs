@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import vm from "node:vm";
 
 import { initialState as controlState, reduce as controlReduce, sessionsRenderKey, visibleSessions } from "../control-core.js";
 import { capturePresentation, initialState, pendingRecovery, reduce } from "../popup-core.js";
@@ -144,4 +146,46 @@ test("the popup keeps a pending recovery visible after a failed same-server re-p
   assert.equal(pendingRecovery(snapshot), null);
   snapshot.connection = { paired: true, serverUrl: "https://asr.example.test", backendId: "backend-b" };
   assert.equal(pendingRecovery(snapshot), null);
+});
+
+async function englishTranslator() {
+  // Run the shipped i18n script with English selected; only t() is used here.
+  const source = await readFile(new URL("../i18n.js", import.meta.url), "utf8");
+  const context = vm.createContext({
+    document: { title: "", documentElement: {}, addEventListener() {} },
+    window: { addEventListener() {} },
+    localStorage: { getItem: () => "en", setItem() {} },
+  });
+  vm.runInContext(source, context);
+  return vm.runInContext("t", context);
+}
+
+test("needs-attention upload codes show a localized recovery path instead of the generic retry", async () => {
+  const core = await import("../control-core.js");
+  assert.equal(typeof core.uploadAttention, "function", "control-core must map needs_attention upload errors");
+  const en = await englishTranslator();
+  const row = (code) => ({ state: "needs_attention", error: { code, message: "English worker diagnostic." } });
+
+  const capability = core.uploadAttention(row("stage_policy_not_ready"));
+  const missing = core.uploadAttention(row("intent_missing"));
+  const invalid = core.uploadAttention(row("invalid_create_intent"));
+  for (const attention of [capability, missing, invalid]) {
+    assert.ok(attention?.label && attention?.message);
+    // Both languages exist; English is a real translation, not the Vietnamese source.
+    assert.notEqual(en(attention.label), attention.label);
+    assert.notEqual(en(attention.message), attention.message);
+    assert.match(en(attention.message), /kept on this device/);
+    assert.doesNotMatch(en(attention.message), /lost|deleted/i);
+    assert.notEqual(en(attention.message), en("Không thực hiện được yêu cầu. Hãy thử lại."));
+  }
+  assert.match(en(capability.message), /administrator/);
+  assert.match(en(capability.message), /Retry upload/);
+  assert.equal(missing.message, invalid.message);
+  assert.notEqual(capability.message, missing.message);
+  assert.match(en(missing.message), /cannot be retried automatically/);
+  assert.doesNotMatch(en(missing.message), /Retry upload/);
+
+  // Other states keep their existing presentation.
+  assert.equal(core.uploadAttention({ state: "retryable", error: { code: "network_error" } }), null);
+  assert.equal(core.uploadAttention({ state: "failed", error: { code: "stage_policy_not_ready" } }), null);
 });
