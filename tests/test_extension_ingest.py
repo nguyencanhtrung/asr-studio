@@ -1054,6 +1054,18 @@ async def test_large_finalize_manifest_reaches_durable_chunk_validation(client, 
         '{"format_version":1,"extra":1e309}',
         '{"format_version":1.0}',
         '{"format_version":99}',
+        '{"nested":' * 10000 + "null" + "}" * 10000,
+    ],
+    ids=[
+        "overflow-positive",
+        "overflow-negative",
+        "nan",
+        "infinity",
+        "negative-infinity",
+        "extra-overflow",
+        "fractional",
+        "unsupported",
+        "deep-nesting",
     ],
 )
 async def test_authenticated_summary_quarantines_invalid_persisted_intent(

@@ -845,7 +845,7 @@ def test_invalid_preference_format_remains_quarantined_across_gate_and_actions(
         assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
 
 
-def test_stage_policy_status_reports_own_slot_until_disable_reconciles_accepted_work(tmp_path):
+def test_stage_policy_status_reports_drained_after_atomic_disable_of_accepted_work(tmp_path):
     data_dir, meeting_id = _ready_capable_workflow(
         tmp_path, asr=True, diarization=False, notes=False
     )
@@ -880,8 +880,9 @@ def test_stage_policy_status_reports_own_slot_until_disable_reconciles_accepted_
 
     persisted = set_processing_stage_gate(data_dir, admission="disabled", reason="operator-drain")
     assert persisted["admission"]["state"] == "disabled"
-    assert persisted["drained"] is False
-    assert persisted["active"]["accepted"] == 1
+    # Disable persists the gate and fences accepted work in one transaction.
+    assert persisted["drained"] is True
+    assert persisted["active"] == {"accepted": 0, "running": 0, "stopping": 0, "tasks": []}
 
     assert reconcile_stage_policy_gate(data_dir) == 1
     drained = processing_stage_policy_status(data_dir)
@@ -1540,7 +1541,8 @@ def test_started_notes_cutover_holds_for_explicit_retry_after_worker_settles(tmp
     assert request_started.wait(5), "the provider request did not start"
 
     set_processing_stage_gate(data_dir, admission="disabled", reason="notes-cutover")
-    assert reconcile_stage_policy_gate(data_dir) == 1
+    # The setter itself fences an in-flight task before the historical second
+    # reconciliation call can run.
     fenced = processing_state(data_dir, meeting_id)
     assert fenced is not None
     fenced_notes = next(step for step in fenced["steps"] if step["kind"] == "notes")
@@ -1751,7 +1753,9 @@ def test_failed_notes_before_cutover_stays_held_across_requeue_and_restart(tmp_p
     assert queued_notes["attempt_number"] == 2
 
     set_processing_stage_gate(data_dir, admission="disabled", reason="notes-cutover")
-    assert reconcile_stage_policy_gate(data_dir) == 1
+    # Simulate the CLI process stopping after the setter returns, before its
+    # historical second reconciliation call.  Disable must already have
+    # fenced the queued retry durably.
     fenced = processing_state(data_dir, meeting_id)
     assert fenced is not None
     fenced_notes = next(step for step in fenced["steps"] if step["kind"] == "notes")
@@ -1786,6 +1790,121 @@ def test_failed_notes_before_cutover_stays_held_across_requeue_and_restart(tmp_p
     assert retry_task is not None and retry_task["id"] != task["id"]
     assert notes_runner.run_notes_task(data_dir, retry_task["id"], "stage-notes-after-retry") == 1
     assert len(requests) == 2
+
+
+def test_late_notes_provider_diagnostic_cannot_overwrite_explicit_new_epoch(tmp_path, monkeypatch):
+    data_dir, meeting_id, _before = _ready_capable_notes_workflow(tmp_path)
+    initial = processing_state(data_dir, meeting_id)
+    assert initial is not None
+    initial_notes = next(step for step in initial["steps"] if step["kind"] == "notes")
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    class PausedProvider:
+        def __init__(self):
+            self.store = SimpleNamespace(operation=lambda: nullcontext())
+
+        def assert_notes_acceptable(self):
+            entered.set()
+            assert release.wait(5)
+            raise RuntimeError("late synthetic provider failure")
+
+        def notes_task_pin(self):
+            return {
+                "provider": "chatgpt",
+                "connection_version": 7,
+                "model": "stub-model",
+                "reasoning_effort": "high",
+            }
+
+    monkeypatch.setattr("asr_studio.processing.notes_service.is_ready", lambda _path: True)
+    provider = PausedProvider()
+    scheduler = AutomaticProcessingScheduler(
+        Settings(data_dir=data_dir, auth_dir=tmp_path / "auth"),
+        provider,
+        provider,
+        clock=lambda: 0.0,
+        sleep=lambda _seconds: None,
+    )
+    result: dict[str, int] = {}
+
+    def run_scheduler():
+        result["admitted"] = scheduler._admit_notes()
+
+    scheduler_thread = threading.Thread(target=run_scheduler)
+    scheduler_thread.start()
+    assert entered.wait(5), "the provider prerequisite check did not pause"
+
+    retried = retry_notes(
+        data_dir,
+        meeting_id,
+        request_id="notes-late-diagnostic-retry",
+        expected_epoch=initial["epoch"],
+        source_snapshot_id=initial_notes["source_snapshot_id"],
+        confirmed_recipe_version=initial_notes["recipe_version"],
+    )
+    release.set()
+    scheduler_thread.join(timeout=5)
+    assert not scheduler_thread.is_alive()
+    assert result["admitted"] == 0
+
+    current = processing_state(data_dir, meeting_id)
+    assert current is not None
+    current_notes = next(step for step in current["steps"] if step["kind"] == "notes")
+    assert current["epoch"] == retried["epoch"] == initial["epoch"] + 1
+    assert current_notes["attempt_number"] == initial_notes["attempt_number"] + 1
+    assert current_notes["state"] == "waiting"
+    assert current_notes["waiting_reason"] is None
+
+
+def test_late_notes_readiness_diagnostic_preserves_cutover_hold_and_recovers(tmp_path, monkeypatch):
+    data_dir, meeting_id, _before = _ready_capable_notes_workflow(tmp_path)
+    entered = threading.Event()
+    release = threading.Event()
+
+    def paused_readiness(_path):
+        entered.set()
+        assert release.wait(5)
+        return False
+
+    scheduler = _notes_scheduler(data_dir, tmp_path, monkeypatch)
+    monkeypatch.setattr("asr_studio.processing.notes_service.is_ready", paused_readiness)
+    result: dict[str, int] = {}
+
+    def run_scheduler():
+        result["admitted"] = scheduler._admit_notes()
+
+    scheduler_thread = threading.Thread(target=run_scheduler)
+    scheduler_thread.start()
+    assert entered.wait(5), "the Notes readiness check did not pause"
+
+    set_processing_stage_gate(data_dir, admission="disabled", reason="notes-cutover")
+    fenced = processing_state(data_dir, meeting_id)
+    assert fenced is not None
+    fenced_notes = next(step for step in fenced["steps"] if step["kind"] == "notes")
+    assert fenced_notes["state"] == "needs_attention"
+    assert fenced_notes["waiting_reason"] == "stage_policy_admission_disabled"
+
+    release.set()
+    scheduler_thread.join(timeout=5)
+    assert not scheduler_thread.is_alive()
+    assert result["admitted"] == 0
+
+    still_fenced = processing_state(data_dir, meeting_id)
+    assert still_fenced is not None
+    still_fenced_notes = next(step for step in still_fenced["steps"] if step["kind"] == "notes")
+    assert still_fenced_notes["waiting_reason"] == "stage_policy_admission_disabled"
+
+    set_processing_stage_gate(data_dir, admission="enabled")
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    monkeypatch.setattr("asr_studio.processing.notes_service.is_ready", lambda _path: True)
+    assert scheduler.reconcile_once() == 1
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tasks WHERE processing_workflow_id = ? AND kind = 'notes'",
+            (still_fenced["id"],),
+        ).fetchone() == (1,)
 
 
 def _malformed_persisted_session(tmp_path, marker):
@@ -1894,6 +2013,18 @@ def test_malformed_persisted_preference_format_fails_closed_without_coercion(tmp
         '{"format_version":1,"extra":1e309}',
         '{"format_version":1.0}',
         '{"format_version":99}',
+        '{"nested":' * 10000 + "null" + "}" * 10000,
+    ],
+    ids=[
+        "overflow-positive",
+        "overflow-negative",
+        "nan",
+        "infinity",
+        "negative-infinity",
+        "extra-overflow",
+        "fractional",
+        "unsupported",
+        "deep-nesting",
     ],
 )
 def test_persisted_stage_intent_nonfinite_json_is_quarantined_without_response_nan(

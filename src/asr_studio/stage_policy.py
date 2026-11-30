@@ -7,6 +7,7 @@ until the runtime cutover is complete.
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
@@ -87,6 +88,27 @@ def validate_intent(value: object) -> int:
             "stage_policy intent must contain only format_version.",
         )
     return validate_format_version(value["format_version"])
+
+
+def decode_persisted_intent(value: object) -> dict[str, object] | None:
+    """Decode and strictly validate an intent stored in an extension row.
+
+    Persisted JSON is untrusted recovery data.  In particular, ``json.loads``
+    can raise ``RecursionError`` before the shape validator gets a chance to
+    reject an excessively nested value.  Callers use ``None`` as the durable
+    quarantine projection and keep the original column untouched.
+    """
+    if value is None:
+        return None
+    try:
+        decoded = json.loads(
+            value,
+            parse_constant=lambda _constant: (_ for _ in ()).throw(ValueError()),
+        )
+        validate_intent(decoded)
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return decoded
 
 
 def workflow_policy(

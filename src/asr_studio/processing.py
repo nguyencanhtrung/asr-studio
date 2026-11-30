@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import Any
 
@@ -37,10 +37,10 @@ from asr_studio.stage_policy import (
     STAGE_POLICY_FORMAT_VERSION,
     StagePolicyValidationError,
     admission_from_row,
+    decode_persisted_intent,
     persisted_format_for_response,
     persisted_format_version,
     policy_from_row,
-    validate_intent,
     validate_policy_values,
     workflow_policy,
 )
@@ -354,6 +354,8 @@ def set_processing_stage_gate(
         )
         if updated.rowcount != 1:
             raise RuntimeError("processing cutover gate is not initialized")
+        if admission == "disabled":
+            _reconcile_stage_policy_gate_tx(connection)
         return _stage_policy_status(connection)
 
 
@@ -760,13 +762,8 @@ def ready_handoff_tx(connection: sqlite3.Connection, session_id: str) -> str | N
     if decoded_session_format == 0:
         policy = workflow_policy(format_version=0, asr=True, diarization=True, notes=True)
     elif decoded_session_format == STAGE_POLICY_FORMAT_VERSION:
-        try:
-            intent = json.loads(
-                row["stage_policy_intent_json"] or "null",
-                parse_constant=lambda _constant: (_ for _ in ()).throw(ValueError()),
-            )
-            validate_intent(intent)
-        except (TypeError, ValueError, StagePolicyValidationError):
+        intent = decode_persisted_intent(row["stage_policy_intent_json"])
+        if intent is None:
             policy = None
             policy_reason = "unknown_stage_policy"
             quarantine_format = session_format
@@ -1069,6 +1066,34 @@ def _mark_waiting(
         "WHERE id = ? AND state IN ('waiting', 'failed', 'needs_attention')",
         (reason, message, step_id),
     )
+
+
+def _mark_waiting_if_observed(
+    connection: sqlite3.Connection,
+    step_id: str,
+    reason: str | None,
+    *,
+    observed_state: str,
+    workflow_epoch: object,
+    current_attempt_id: object,
+    message: str | None = None,
+) -> bool:
+    """Record a scheduler diagnostic only for the row that was inspected.
+
+    Scheduler prerequisite/provider checks run outside the admission
+    transaction.  A cutover, retry, or explicit action may replace the step
+    before the check returns, so the diagnostic is a compare-and-set on the
+    observed state, workflow epoch, and nullable attempt identity.
+    """
+    updated = connection.execute(
+        "UPDATE processing_steps SET waiting_reason = ?, last_error_message = ?, "
+        "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND state = ? "
+        "AND current_attempt_id IS ? AND EXISTS ("
+        "SELECT 1 FROM processing_workflows WHERE id = processing_steps.workflow_id AND epoch = ?"
+        ")",
+        (reason, message, step_id, observed_state, current_attempt_id, workflow_epoch),
+    )
+    return updated.rowcount == 1
 
 
 def _current_source_row(connection: sqlite3.Connection, meeting_id: str) -> sqlite3.Row | None:
@@ -2579,11 +2604,10 @@ def use_current_source(
     return processing_state(data_dir, meeting_id) or {}
 
 
-def reconcile_stage_policy_gate(data_dir: Path) -> int:
-    """Fence capable work and reopen it only after the persisted gate enables it."""
+def _reconcile_stage_policy_gate_tx(connection: sqlite3.Connection) -> int:
+    """Fence or reopen capable work using the caller's active transaction."""
     changed = 0
-    with _connect(data_dir) as connection, connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with nullcontext(connection) as connection:
         gate = _stage_policy_gate(connection)
         workflows = connection.execute(
             "SELECT * FROM processing_workflows "
@@ -2768,6 +2792,13 @@ def reconcile_stage_policy_gate(data_dir: Path) -> int:
     return changed
 
 
+def reconcile_stage_policy_gate(data_dir: Path) -> int:
+    """Fence capable work and reopen it only after the persisted gate enables it."""
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        return _reconcile_stage_policy_gate_tx(connection)
+
+
 class AutomaticProcessingScheduler:
     """A bounded FIFO admission loop with a real process-lifetime lock.
 
@@ -2846,10 +2877,27 @@ class AutomaticProcessingScheduler:
                     self.settings.data_dir, "processing", "stopped", role="processing"
                 )
 
-    def _set_reason(self, step_id: str, reason: str, message: str | None = None) -> None:
+    def _set_reason(
+        self,
+        step_id: str,
+        reason: str,
+        *,
+        observed_state: str,
+        workflow_epoch: object,
+        current_attempt_id: object,
+        message: str | None = None,
+    ) -> None:
         with _connect(self.settings.data_dir) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
-            _mark_waiting(connection, step_id, reason, message=message)
+            _mark_waiting_if_observed(
+                connection,
+                step_id,
+                reason,
+                observed_state=observed_state,
+                workflow_epoch=workflow_epoch,
+                current_attempt_id=current_attempt_id,
+                message=message,
+            )
 
     def _record_automatic_admission(self) -> bool:
         self._automatic_admissions_since_gui_grace += 1
@@ -2921,13 +2969,22 @@ class AutomaticProcessingScheduler:
                     persisted_format_version(gate["format_version"]) != STAGE_POLICY_FORMAT_VERSION
                     or gate["admission"] != "enabled"
                 ):
-                    self._set_reason(row["step_id"], "stage_policy_admission_disabled")
+                    self._set_reason(
+                        row["step_id"],
+                        "stage_policy_admission_disabled",
+                        observed_state=row["step_state"],
+                        workflow_epoch=row["epoch"],
+                        current_attempt_id=row["current_attempt_id"],
+                    )
                     continue
             if not bool(policy["diarization"]) and _diarization_rollback_fence_enabled():
                 self._set_reason(
                     row["step_id"],
                     DIARIZATION_ROLLBACK_FENCE_REASON,
-                    DIARIZATION_ROLLBACK_FENCE_MESSAGE,
+                    observed_state=row["step_state"],
+                    workflow_epoch=row["epoch"],
+                    current_attempt_id=row["current_attempt_id"],
+                    message=DIARIZATION_ROLLBACK_FENCE_MESSAGE,
                 )
                 continue
             try:
@@ -2939,7 +2996,13 @@ class AutomaticProcessingScheduler:
                 ) or worker_is_healthy(self.settings.data_dir, role="legacy")
                 profile = read_runtime_profile(self.settings.data_dir) if worker_ready else None
                 if not worker_ready or profile is None:
-                    self._set_reason(row["step_id"], "worker_offline")
+                    self._set_reason(
+                        row["step_id"],
+                        "worker_offline",
+                        observed_state=row["step_state"],
+                        workflow_epoch=row["epoch"],
+                        current_attempt_id=row["current_attempt_id"],
+                    )
                     continue
                 run = resolve_run(self.settings, profile, row["asr_choice"])
                 engine = engine_of(run["asr_model"], Path(run["model_path"]))
@@ -2952,7 +3015,14 @@ class AutomaticProcessingScheduler:
                 OSError,
                 ValueError,
             ) as error:
-                self._set_reason(row["step_id"], "model_unavailable", str(error))
+                self._set_reason(
+                    row["step_id"],
+                    "model_unavailable",
+                    observed_state=row["step_state"],
+                    workflow_epoch=row["epoch"],
+                    current_attempt_id=row["current_attempt_id"],
+                    message=str(error),
+                )
                 continue
             with _connect(self.settings.data_dir) as connection, connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -2994,7 +3064,7 @@ class AutomaticProcessingScheduler:
         admitted = 0
         with _connect(self.settings.data_dir) as connection:
             rows = connection.execute(
-                "SELECT workflows.*, steps.id AS step_id, steps.current_attempt_id, steps.attempt_number, steps.source_snapshot_id, "
+                "SELECT workflows.*, steps.id AS step_id, steps.state AS step_state, steps.current_attempt_id, steps.attempt_number, steps.source_snapshot_id, "
                 "(SELECT request_id FROM processing_attempts WHERE id = steps.current_attempt_id) AS attempt_request_id "
                 "FROM processing_workflows AS workflows JOIN processing_steps AS steps ON steps.workflow_id = workflows.id "
                 "WHERE workflows.state = 'waiting' AND steps.kind = 'notes' AND steps.state = 'waiting' AND steps.source_snapshot_id IS NOT NULL AND steps.next_eligible_at <= ? "
@@ -3003,12 +3073,22 @@ class AutomaticProcessingScheduler:
             ).fetchall()
         for row in rows:
             if row["notes_provider"] is None or row["notes_model"] is None:
-                with _connect(self.settings.data_dir) as connection, connection:
-                    connection.execute("BEGIN IMMEDIATE")
-                    _mark_waiting(connection, row["step_id"], "provider_unconfigured")
+                self._set_reason(
+                    row["step_id"],
+                    "provider_unconfigured",
+                    observed_state=row["step_state"],
+                    workflow_epoch=row["epoch"],
+                    current_attempt_id=row["current_attempt_id"],
+                )
                 continue
             if not notes_service.is_ready(self.settings.data_dir):
-                self._set_reason(row["step_id"], "worker_offline")
+                self._set_reason(
+                    row["step_id"],
+                    "worker_offline",
+                    observed_state=row["step_state"],
+                    workflow_epoch=row["epoch"],
+                    current_attempt_id=row["current_attempt_id"],
+                )
                 continue
             provider = (
                 self.chatgpt_provider
@@ -3039,9 +3119,23 @@ class AutomaticProcessingScheduler:
                     if self._record_automatic_admission():
                         break
             except ProcessingError as error:
-                self._set_reason(row["step_id"], error.code, error.message)
+                self._set_reason(
+                    row["step_id"],
+                    error.code,
+                    observed_state=row["step_state"],
+                    workflow_epoch=row["epoch"],
+                    current_attempt_id=row["current_attempt_id"],
+                    message=error.message,
+                )
             except Exception as error:
-                self._set_reason(row["step_id"], "provider_unavailable", str(error))
+                self._set_reason(
+                    row["step_id"],
+                    "provider_unavailable",
+                    observed_state=row["step_state"],
+                    workflow_epoch=row["epoch"],
+                    current_attempt_id=row["current_attempt_id"],
+                    message=str(error),
+                )
         return admitted
 
     def _requeue_failed_steps(self) -> None:

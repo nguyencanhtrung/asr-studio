@@ -29,6 +29,8 @@ pinned recipe. Actual supported operator commands and process ordering belong in
 stopped/upgraded; the fence cannot patch it. Fixtures exercise additive upgrade and old-source
 refusal on disposable copies. No live data, credentials or deployment volume is changed by
 these tests.
+Disable commits the gate and its affected workflow/task fences atomically; late scheduler
+diagnostics compare the observed state, workflow epoch, and current attempt before writing.
 
 **Evidence and trade-offs.** Maintained stage contract/runtime tests, client reducer/upload
 checks and rendered/native scenarios verify separate boundaries. Final measured commands and

@@ -44,6 +44,7 @@ from asr_studio.media import (
 from asr_studio.service_runtime import acquire_service_lock, write_service_heartbeat
 from asr_studio.stage_policy import (
     StagePolicyValidationError,
+    decode_persisted_intent,
     persisted_format_for_response,
     persisted_format_version,
     validate_intent,
@@ -658,14 +659,7 @@ def _session_summary(row: sqlite3.Row, *, backend_id: str, settings: Settings) -
         error = {"code": row["error_code"], "message": row["error_message"]}
     stage_intent = None
     if row["stage_policy_intent_json"] is not None:
-        try:
-            stage_intent = json.loads(
-                row["stage_policy_intent_json"],
-                parse_constant=lambda _constant: (_ for _ in ()).throw(ValueError()),
-            )
-            validate_intent(stage_intent)
-        except (TypeError, ValueError):
-            stage_intent = None
+        stage_intent = decode_persisted_intent(row["stage_policy_intent_json"])
     summary = {
         "id": row["id"],
         "backend_id": backend_id,

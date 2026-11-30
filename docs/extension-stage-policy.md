@@ -140,6 +140,15 @@ too. Stop the app, scheduler and workers only after the reported drain, then rep
 a schema-compatible build and keep admission disabled during maintenance. Stopping the workers
 before they settle running tasks cannot make a drain complete.
 
+The disable command commits the persisted gate and its workflow/task fences in the same
+`BEGIN IMMEDIATE` transaction. A process interruption after that commit therefore cannot leave
+a previously started Notes retry without its confirmation fence; enable may reconcile the
+already-persisted holds after compatible processes are ready. Scheduler prerequisite and provider diagnostics use
+the observed step state, workflow epoch, and nullable current-attempt identity as a compare-and-set,
+so a late result cannot replace a newer cutover, source, or retry hold. The same strict persisted
+intent decoder is used by authenticated session summaries and ready handoff; malformed, nonfinite,
+or excessively nested JSON is quarantined without rewriting the original bytes.
+
 The older `--acknowledge-compatible-processes-stopped` spelling remains an alias. Both
 spellings assert that the old processes have stopped and the remaining deployment is
 compatible; they do not require stopping compatible workers before they can settle running
