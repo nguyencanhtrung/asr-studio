@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import time
+from contextlib import suppress
 
 import pytest
-from test_browser_extension_capture import _pair_again_code, _status
+from test_browser_extension_capture import (
+    NativePopup,
+    _local_capture_row,
+    _pair_again_code,
+    _status,
+)
 
 from asr_studio import extension_routes
 
@@ -159,6 +165,90 @@ def test_late_startup_probe_cannot_restore_cleared_pairing(
     finally:
         requests.release_capabilities.set()
         requests.stall_capabilities = 0
+
+
+def test_unapplied_capability_refresh_blocks_first_create_and_keeps_credential(
+    capture_server, paired_capture
+):
+    _settings, url, requests, _tls = capture_server
+    context, _worker, operator, control, tab = paired_capture
+    before = _storage(control)
+    active = before[ACTIVE_CONTEXT]
+    old_context = before[TRUSTED_CONTEXTS][active]
+    old_token = old_context["deviceToken"]
+    old_backend = old_context["binding"]["backendId"]
+    old_server = old_context["binding"]["serverUrl"]
+
+    # Emulate a valid paired predecessor that did not advertise stage_policy.
+    control.evaluate(
+        """async ({contextsKey, activeKey}) => {
+            const stored = await chrome.storage.local.get([contextsKey]);
+            const contexts = {...(stored[contextsKey] || {})};
+            contexts[activeKey] = {
+                ...contexts[activeKey],
+                binding: {
+                    ...contexts[activeKey].binding,
+                    stagePolicy: {
+                        knowledge: 'absent', admission: 'legacy',
+                        contractVersion: null, formatVersion: null, reason: 'feature_absent'
+                    }
+                }
+            };
+            await chrome.storage.local.set({[contextsKey]: contexts});
+            return contexts[activeKey];
+        }""",
+        {"contextsKey": TRUSTED_CONTEXTS, "activeKey": active},
+    )
+    predecessor = _storage(control)[TRUSTED_CONTEXTS][active]
+    assert predecessor["deviceToken"] == old_token
+    assert predecessor["binding"]["stagePolicy"]["knowledge"] == "absent"
+
+    replacement_web_url = f"{url}/upgraded-web"
+    requests.capabilities_web_url = replacement_web_url
+    advertised = operator.evaluate(
+        """async () => (await (await fetch('/api/extension/v1/capabilities')).json())"""
+    )
+    assert advertised["web_url"] == replacement_web_url
+    assert advertised["features"]["stage_policy"]["format_version"] == 1
+    assert advertised["features"]["stage_policy"]["admission"]["state"] == "disabled"
+
+    popup = NativePopup(context, tab)
+    try:
+        popup.click("#start-button")
+        popup.wait_text("#capture-state", "Recording")
+        popup.close()
+        popup = None
+
+        session = None
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            sessions = _status(control)["sessions"]
+            session = sessions[0] if sessions else None
+            if session and session["capture"]["chunkCount"] > 0:
+                break
+            control.wait_for_timeout(100)
+        assert session and session["capture"]["chunkCount"] > 0, session
+        control.wait_for_timeout(3000)
+        row = _local_capture_row(control, session["id"])
+        assert row["upload"]["createAttempted"] is False
+        assert requests.create_bodies == []
+
+        after = _storage(control)
+        current = after[TRUSTED_CONTEXTS][after[ACTIVE_CONTEXT]]
+        assert current["deviceToken"] == old_token
+        assert current["binding"]["backendId"] == old_backend
+        assert current["binding"]["serverUrl"] == old_server
+        assert current["binding"]["webUrl"] == old_context["binding"]["webUrl"]
+    finally:
+        if popup is not None:
+            with suppress(Exception):
+                popup.close()
+        try:
+            stop = control.locator("#stop-button")
+            if stop.is_visible(timeout=1000):
+                stop.click(timeout=1000)
+        except Exception:
+            pass
 
 
 def test_late_startup_probe_cannot_restore_after_server_url_change(capture_server, paired_capture):

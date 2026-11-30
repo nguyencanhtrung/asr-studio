@@ -489,6 +489,7 @@ async function checkPairedApi(context, timeoutMs) {
     const refreshed = bindingFromCapabilities(binding.serverUrl, response.body);
     const refresh = await refreshStoredBinding(context, refreshed);
     if (refresh.applied && incompatibleBindings.delete(key)) void broadcastStatus().catch(() => {});
+    return refresh.applied;
   } catch (error) {
     const refresh = await refreshStoredBinding(context, Object.freeze({
       ...binding,
@@ -797,8 +798,14 @@ async function startFromTab(tabId, source = "action") {
     // Refresh format knowledge before the capture's durable intent is written.
     // A failed or malformed probe is unknown; local recording may continue, but
     // prepareCreateSession must re-negotiate before any create POST.
-    await checkPairedApi(current, 1000).catch(() => {});
+    const capabilityRefreshApplied = await checkPairedApi(current, 1000).catch(() => false);
     await reconcileCaptureOwner({ duringStart: true }).catch(() => {});
+    const captureBinding = capabilityRefreshApplied
+      ? current.binding
+      : Object.freeze({
+        ...current.binding,
+        stagePolicy: unknownStagePolicy("capability_refresh_unapplied")
+      });
     const existing = await getActiveCapture();
     if (existing) throw makeError("capture_busy", "Đã có một bản ghi đang chạy.");
     await ensureOffscreen();
@@ -812,7 +819,7 @@ async function startFromTab(tabId, source = "action") {
     const created = await createCaptureSession({
       clientRecordingId,
       captureEpoch,
-      endpoint: current.binding,
+      endpoint: captureBinding,
       title: "ASR Studio capture",
       mimeType: MIME_TYPE,
       metadata: { sources: ["tab", "microphone"], mix: "mono", prototype: false },
@@ -890,23 +897,39 @@ function canNegotiateCreateIntent(stagePolicy) {
 }
 
 async function prepareCreateSession(session, context, timeoutMs, deadlineAt) {
-  try {
+  if (session.upload?.createAttempted) {
+    // Once the marker is durable, replay the exact original body; never
+    // renegotiate or mutate an attempted create.
     createPayloadForSession(session);
     return session;
+  }
+
+  let payloadError = null;
+  try {
+    createPayloadForSession(session);
   } catch (error) {
-    // A fresh capability failure can leave a new row with an unknown intent.
-    // Re-negotiate only before the durable create marker. Once the marker is
-    // set, createPayloadForSession replays the stored first body unchanged.
-    if (session.upload?.createAttempted || !["intent_missing", "invalid_create_intent", "stage_policy_not_ready"].includes(error?.code)) {
+    if (!["intent_missing", "invalid_create_intent", "stage_policy_not_ready"].includes(error?.code)) {
       throw error;
     }
-    await checkPairedApi(context, remainingTimeout(deadlineAt, timeoutMs));
-    if (!canNegotiateCreateIntent(context.binding?.stagePolicy)) {
-      throw makeError("stage_policy_not_ready", "The server has not confirmed a supported capture format.");
-    }
+    payloadError = error;
+  }
+
+  // Every never-attempted row must be checked against the current server
+  // capabilities, including old pre-intent rows. An unapplied refresh is a
+  // local wait/error and cannot reach the first create POST.
+  const capabilityRefreshApplied = await checkPairedApi(
+    context,
+    remainingTimeout(deadlineAt, timeoutMs)
+  );
+  if (!capabilityRefreshApplied || !canNegotiateCreateIntent(context.binding?.stagePolicy)) {
+    throw makeError("stage_policy_not_ready", "The server has not confirmed a supported capture format.");
+  }
+  if (session.capture?.createPayload) {
     const createIntent = createCaptureIntentForSession(session, context.binding.stagePolicy);
     return patchSession(session.clientRecordingId, "capture", { createIntent });
   }
+  if (payloadError) throw payloadError;
+  return session;
 }
 
 async function sessionContext(session) {

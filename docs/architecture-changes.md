@@ -32,6 +32,16 @@ these tests.
 Disable commits the gate and its affected workflow/task fences atomically; late scheduler
 diagnostics compare the observed state, workflow epoch, and current attempt before writing.
 
+**Bounded correction.** Format 0 is legacy only with SQL-`NULL` raw intent. Any present
+raw value is preserved and quarantined at ready handoff, remains visible in the session
+summary, and cannot reach automatic admission, reconciliation, recovery, publication, or
+task claim—even when the gate is enabled. A native capability refresh that cannot apply to
+the paired public binding records unknown local stage knowledge; capture can continue, but
+no first create POST is allowed until a matching capability context is verified. Existing
+create attempts replay their exact body. Recursive operator JSON is rejected as
+`invalid_json` with HTTP 400 and no preference revision change. This is a boundary-only
+correction: no UI preference, pairing/token, or database schema changes.
+
 **Evidence and trade-offs.** Maintained stage contract/runtime tests, client reducer/upload
 checks and rendered/native scenarios verify separate boundaries. Final measured commands and
 candidate/CI references belong in the PR verification summary; generated screenshots, logs and

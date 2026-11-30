@@ -85,6 +85,51 @@ async def test_stage_policy_route_is_authenticated_versioned_and_strict(client, 
 
 
 @pytest.mark.anyio
+async def test_authenticated_stage_policy_put_rejects_deep_json_without_revision_change(
+    client, settings
+):
+    deep = "null"
+    for _ in range(10000):
+        deep = '{"nested":' + deep + "}"
+
+    unauthenticated = await client.put(
+        "/api/processing-stage-policy/v1",
+        headers=_origin(settings),
+        content=deep,
+    )
+    assert unauthenticated.status_code == 401
+
+    await _login(client, settings)
+    before = await client.get("/api/processing-stage-policy/v1")
+    assert before.status_code == 200
+    invalid = await client.put(
+        "/api/processing-stage-policy/v1",
+        headers={**_origin(settings), "Content-Type": "application/json"},
+        content=deep,
+    )
+    assert invalid.status_code == 400
+    assert invalid.json()["detail"]["code"] == "invalid_json"
+
+    after = await client.get("/api/processing-stage-policy/v1")
+    assert after.status_code == 200
+    assert after.json()["preference_version"] == before.json()["preference_version"]
+
+    valid = await client.put(
+        "/api/processing-stage-policy/v1",
+        headers=_origin(settings),
+        json={
+            "expected_preference_version": before.json()["preference_version"],
+            "format_version": 1,
+            "asr": True,
+            "diarization": False,
+            "notes": True,
+        },
+    )
+    assert valid.status_code == 200
+    assert valid.json()["preference_version"] == before.json()["preference_version"] + 1
+
+
+@pytest.mark.anyio
 async def test_extension_capabilities_separate_format_from_admission(client):
     response = await client.get("/api/extension/v1/capabilities")
     assert response.status_code == 200, response.text

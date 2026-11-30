@@ -31,7 +31,7 @@ async def _json(
 ) -> dict[str, Any]:
     try:
         payload = await request.json()
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         raise HTTPException(
             status_code=400,
             detail={"code": "invalid_json", "message": "Provide a valid JSON object."},

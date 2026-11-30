@@ -691,7 +691,11 @@ def _session_summary(row: sqlite3.Row, *, backend_id: str, settings: Settings) -
         },
     }
     stored_format = row["stage_policy_format"]
-    if persisted_format_version(stored_format) != 0 or stage_intent is not None:
+    if (
+        persisted_format_version(stored_format) != 0
+        or stage_intent is not None
+        or row["stage_policy_intent_json"] is not None
+    ):
         summary["stage_policy"] = {
             "format_version": persisted_format_for_response(stored_format),
             "intent": stage_intent,

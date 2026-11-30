@@ -32,6 +32,7 @@ from asr_studio.notes_document import PROMPT_VERSION, SCHEMA_VERSION
 from asr_studio.runner import ModelConfigurationError, prepared_engine_directory
 from asr_studio.service_runtime import acquire_service_lock, write_service_heartbeat
 from asr_studio.stage_policy import (
+    LEGACY_STAGE_POLICY_FORMAT,
     STAGE_ADMISSION_STATES,
     STAGE_POLICY_CONTRACT_VERSION,
     STAGE_POLICY_FORMAT_VERSION,
@@ -646,17 +647,31 @@ def _workflow_stage_policy(workflow: sqlite3.Row) -> dict[str, object] | None:
     )
 
 
+def _is_genuine_legacy_workflow(workflow: sqlite3.Row) -> bool:
+    return (
+        workflow["stage_policy_quarantine_format"] is None
+        and type(workflow["stage_policy_format"]) is int
+        and workflow["stage_policy_format"] == LEGACY_STAGE_POLICY_FORMAT
+    )
+
+
 def _workflow_policy_attention_reason(workflow: sqlite3.Row) -> str | None:
     quarantine_format = workflow["stage_policy_quarantine_format"]
     if quarantine_format is None:
         return (
             None if _workflow_stage_policy(workflow) is not None else "unknown_stage_policy_format"
         )
-    return (
-        "unknown_stage_policy"
-        if type(quarantine_format) is int and quarantine_format == STAGE_POLICY_FORMAT_VERSION
-        else "unknown_stage_policy_format"
-    )
+    if type(quarantine_format) is not int:
+        return "unknown_stage_policy_format"
+    if quarantine_format == STAGE_POLICY_FORMAT_VERSION:
+        return "unknown_stage_policy"
+    if (
+        quarantine_format == LEGACY_STAGE_POLICY_FORMAT
+        and type(workflow["stage_policy_format"]) is int
+        and workflow["stage_policy_format"] == LEGACY_STAGE_POLICY_FORMAT
+    ):
+        return "unknown_stage_policy"
+    return "unknown_stage_policy_format"
 
 
 def _stage_is_enabled(policy: dict[str, object], kind: str) -> bool:
@@ -759,8 +774,21 @@ def ready_handoff_tx(connection: sqlite3.Connection, session_id: str) -> str | N
     decoded_session_format = persisted_format_version(session_format)
     policy_reason = None
     quarantine_format = None
-    if decoded_session_format == 0:
-        policy = workflow_policy(format_version=0, asr=True, diarization=True, notes=True)
+    if decoded_session_format == LEGACY_STAGE_POLICY_FORMAT:
+        if row["stage_policy_intent_json"] is None:
+            policy = workflow_policy(
+                format_version=LEGACY_STAGE_POLICY_FORMAT,
+                asr=True,
+                diarization=True,
+                notes=True,
+            )
+        else:
+            # Format zero is legacy only when its raw intent column is SQL NULL.
+            # Any present value is contradictory recovery data: preserve it on the
+            # session and quarantine the workflow instead of treating it as all-on.
+            policy = None
+            policy_reason = "unknown_stage_policy"
+            quarantine_format = session_format
     elif decoded_session_format == STAGE_POLICY_FORMAT_VERSION:
         intent = decode_persisted_intent(row["stage_policy_intent_json"])
         if intent is None:
@@ -2616,10 +2644,7 @@ def _reconcile_stage_policy_gate_tx(connection: sqlite3.Connection) -> int:
         for workflow in workflows:
             # Legacy format zero remains outside the capable admission gate.  Keep
             # this type-strict so a REAL 0.0 cannot silently become legacy.
-            if (
-                type(workflow["stage_policy_format"]) is int
-                and workflow["stage_policy_format"] == 0
-            ):
+            if _is_genuine_legacy_workflow(workflow):
                 continue
             policy = _workflow_stage_policy(workflow)
             if policy is None:

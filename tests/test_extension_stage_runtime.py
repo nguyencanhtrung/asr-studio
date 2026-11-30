@@ -143,11 +143,12 @@ def _ready_capable_workflow(
     gate_admission: str = "enabled",
     preference_format: int = 1,
     session_format: int = 1,
+    session_intent: object = _MISSING,
 ):
     data_dir = tmp_path / f"data-{int(asr)}-{int(diarization)}-{int(notes)}"
     initialize(data_dir)
     meeting_id = f"meeting-stage-{int(asr)}{int(diarization)}{int(notes)}"
-    session_id = f"session-stage-{int(asr)}{int(diarization)}{int(notes)}".ljust(32, "s")
+    session_id = (f"{int(asr)}{int(diarization)}{int(notes)}" * 32)[:32]
     recording_id = f"recording-stage-{int(asr)}{int(diarization)}{int(notes)}".ljust(32, "r")
     with sqlite3.connect(database_path(data_dir)) as connection:
         connection.execute(
@@ -182,9 +183,15 @@ def _ready_capable_workflow(
                 f"capture-{session_id}",
                 "f" * 64,
                 session_format,
-                None
-                if session_format == 0
-                else json.dumps({"format_version": 1}, separators=(",", ":")),
+                (
+                    session_intent
+                    if session_intent is not _MISSING
+                    else (
+                        None
+                        if session_format == 0
+                        else json.dumps({"format_version": 1}, separators=(",", ":"))
+                    )
+                ),
             ),
         )
         connection.execute(
@@ -574,6 +581,79 @@ def test_legacy_format_zero_keeps_actions_when_capable_gate_is_disabled(tmp_path
         "apply_current_settings": True,
         "use_current_source": False,
     }
+
+
+@pytest.mark.parametrize(
+    "stored_intent",
+    [
+        '{"format_version":1}',
+        '{"format_version":99}',
+        "null",
+        "",
+    ],
+    ids=["capable", "unsupported", "json-null", "empty"],
+)
+def test_nonnull_format_zero_intent_is_quarantined_across_runtime_boundaries(
+    tmp_path, stored_intent
+):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path,
+        asr=True,
+        diarization=True,
+        notes=True,
+        gate_admission="disabled",
+        session_format=0,
+        session_intent=stored_intent,
+    )
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        session_id = connection.execute(
+            "SELECT extension_session_id FROM recordings WHERE meeting_id = ?", (meeting_id,)
+        ).fetchone()[0]
+    summary = get_recording_session(
+        data_dir,
+        identity=_identity("o" * 16),
+        session_id=session_id,
+        backend_id="b" * 32,
+        settings=Settings(data_dir=data_dir, auth_dir=tmp_path / "auth"),
+    )
+    assert summary["stage_policy"]["format_version"] == 0
+
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    assert state["state"] == "needs_attention"
+    assert state["stage_policy"]["known"] is False
+    assert state["action_blocked_reason"] == "unknown_stage_policy"
+    assert all(step["waiting_reason"] == "unknown_stage_policy" for step in state["steps"])
+    assert reconcile_stage_policy_gate(data_dir) == 1
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
+
+    set_processing_stage_gate(data_dir, admission="enabled")
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    assert state["state"] == "needs_attention"
+    assert state["attempts"] == []
+    with _connect(data_dir) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        with pytest.raises(ProcessingError) as raised:
+            admit_automatic_transcription(
+                connection,
+                workflow_id=state["id"],
+                epoch=state["epoch"],
+                request_id="quarantine-attempt",
+                request_hash="x" * 64,
+                model_path=Path("/models/whisper-small"),
+                asr_model="whisper-small",
+                language_hint="vi",
+                device="cpu",
+                compute_type="int8",
+                diarization_model_path=Path("/models/community"),
+                duration_seconds=12.0,
+            )
+    assert raised.value.code == "unknown_stage_policy"
+    assert claim_next_task(data_dir, owner_id="contradictory-claim", role="transcription") is None
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone() == (0,)
 
 
 def test_terminal_skipped_projection_keeps_state_when_gate_changes(tmp_path):

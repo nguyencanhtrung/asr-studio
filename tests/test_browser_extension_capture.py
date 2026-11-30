@@ -57,6 +57,7 @@ class RequestLog(list):
 
     def __init__(self):
         super().__init__()
+        self.capabilities_web_url = None
         self.create_bodies = []
         self.create_capability_reads = []
         self.hidden_stage_policy_reads = 0
@@ -212,12 +213,17 @@ def capture_server(tmp_path, request):
             # The server hides a session from another device's owner behind this 404.
             return JSONResponse({"error": {"code": "recording_not_found"}}, status_code=404)
         response = await call_next(request)
-        if requests.hide_stage_policy and request.url.path == "/api/extension/v1/capabilities":
-            # Emulate changed advertised format knowledge only. The real session
-            # and replay handlers still own the persisted first request/ACK.
+        if request.url.path == "/api/extension/v1/capabilities" and (
+            requests.hide_stage_policy or requests.capabilities_web_url is not None
+        ):
+            # Keep the API/backend/bearer identity fixed while allowing native
+            # tests to emulate a changed public web URL in a fresh capability reply.
             payload = json.loads(b"".join([part async for part in response.body_iterator]))
-            payload["features"].pop("stage_policy")
-            requests.hidden_stage_policy_reads += 1
+            if requests.capabilities_web_url is not None:
+                payload["web_url"] = requests.capabilities_web_url
+            if requests.hide_stage_policy:
+                payload["features"].pop("stage_policy")
+                requests.hidden_stage_policy_reads += 1
             return JSONResponse(payload, status_code=response.status_code)
         if (
             requests.fail_create_responses

@@ -101,6 +101,26 @@ server and no pairing/token schema is changed. The server response for a capable
 must acknowledge `stage_policy: {format_version: 1, intent: {format_version: 1}}`; a
 legacy response may omit the field or return explicit format 0 with null intent.
 
+### Bounded boundary correction
+
+Format 0 is legacy only when the persisted raw intent column is SQL `NULL`. A format-0
+session with any non-`NULL` raw value—including valid-looking JSON, unsupported JSON,
+JSON `null`, empty text, malformed text, or deeply nested text—is contradictory recovery
+data. The server preserves the raw value, exposes `stage_policy` in the authenticated
+summary, and quarantines the ready workflow with `unknown_stage_policy`; reconciliation,
+retry, automatic admission, publication, recovery, and task claim cannot reinterpret it
+as legacy all-on. A genuine format-0/SQL-`NULL` session keeps its existing all-on
+compatibility behavior.
+
+On native capture, a capability response whose refreshed public binding cannot be applied
+to the paired context makes the new capture's local stage knowledge unknown. Recording may
+continue locally, but the first create request waits for a verified context matching the
+reply; it does not migrate the URL, re-pair, revoke, or rewrite the bearer. Once the
+durable create-attempt marker exists, the original request body is replayed exactly. The
+operator JSON boundary also maps recursive decoder failure to `invalid_json` (HTTP 400)
+without changing the preference revision. These corrections add no UI preference,
+pairing/token, or database schema field.
+
 ## Operator cutover, drain, and rollback
 
 The persisted admission states are only `enabled` and `disabled`. `draining` is not a
