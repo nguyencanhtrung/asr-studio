@@ -22,6 +22,7 @@ import {
 import {
   createCaptureIntentForSession,
   createPayloadForSession,
+  isLegacyCaptureRow,
   validateCreateResponseForSession
 } from "./intent-core.js";
 import {
@@ -924,6 +925,9 @@ async function prepareCreateSession(session, context, timeoutMs, deadlineAt) {
   if (!capabilityRefreshApplied || !canNegotiateCreateIntent(context.binding?.stagePolicy)) {
     throw makeError("stage_policy_not_ready", "The server has not confirmed a supported capture format.");
   }
+  // A verified current context may authorize sending a historical legacy body,
+  // but cannot change that pre-intent row's original wire contract.
+  if (isLegacyCaptureRow(session)) return session;
   if (session.capture?.createPayload) {
     const createIntent = createCaptureIntentForSession(session, context.binding.stagePolicy);
     return patchSession(session.clientRecordingId, "capture", { createIntent });

@@ -38,7 +38,10 @@ summary, and cannot reach automatic admission, reconciliation, recovery, publica
 task claim—even when the gate is enabled. A native capability refresh that cannot apply to
 the paired public binding records unknown local stage knowledge; capture can continue, but
 no first create POST is allowed until a matching capability context is verified. Existing
-create attempts replay their exact body. Recursive operator JSON is rejected as
+create attempts replay their exact body. Genuine historical pre-intent rows keep their
+original legacy body even before the first attempt; current capability verification never
+upgrades that saved wire contract. New rows retain the stricter negotiation boundary.
+Recursive operator JSON is rejected as
 `invalid_json` with HTTP 400 and no preference revision change. This is a boundary-only
 correction: no UI preference, pairing/token, or database schema changes.
 

@@ -116,8 +116,12 @@ On native capture, a capability response whose refreshed public binding cannot b
 to the paired context makes the new capture's local stage knowledge unknown. Recording may
 continue locally, but the first create request waits for a verified context matching the
 reply; it does not migrate the URL, re-pair, revoke, or rewrite the bearer. Once the
-durable create-attempt marker exists, the original request body is replayed exactly. The
-operator JSON boundary also maps recursive decoder failure to `invalid_json` (HTTP 400)
+durable create-attempt marker exists, the original request body is replayed exactly.
+A genuine historical pre-intent row also retains its original legacy body before its first
+attempt: matching capability verification authorizes sending, but does not add a new stage
+field to that historical payload. Newly recorded rows cannot use this exception because
+they carry the durable intent or stage-policy endpoint marker.
+The operator JSON boundary also maps recursive decoder failure to `invalid_json` (HTTP 400)
 without changing the preference revision. These corrections add no UI preference,
 pairing/token, or database schema field.
 
