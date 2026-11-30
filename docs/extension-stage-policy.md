@@ -274,7 +274,11 @@ preference revisions. Existing rows with absent policy fields decode as legacy a
 malformed or unknown policy versions fence execution and require attention rather than
 defaulting to all-on. Recovery accepts only actual SQLite integer `0` or `1` markers:
 REAL, TEXT, BLOB, and other values remain visible as JSON-safe raw markers while the
-workflow is quarantined. The current persisted gate is `disabled` with reason
+workflow is quarantined. Session summaries expose the saved intent only after the
+same strict validation used for create requests. Invalid intent, including JSON
+numeric overflow such as `1e309`, projects as `null` without rewriting the stored
+bytes; ready handoff still quarantines that workflow rather than running it.
+The current persisted gate is `disabled` with reason
 `execution_not_ready`.
 
 Rollback is a scheduling contract, not an attention label. Before replacing binaries,

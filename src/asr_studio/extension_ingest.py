@@ -663,6 +663,7 @@ def _session_summary(row: sqlite3.Row, *, backend_id: str, settings: Settings) -
                 row["stage_policy_intent_json"],
                 parse_constant=lambda _constant: (_ for _ in ()).throw(ValueError()),
             )
+            validate_intent(stage_intent)
         except (TypeError, ValueError):
             stage_intent = None
     summary = {

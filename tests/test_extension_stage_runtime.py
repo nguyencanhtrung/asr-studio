@@ -1883,12 +1883,27 @@ def test_malformed_persisted_preference_format_fails_closed_without_coercion(tmp
     json.dumps(projection, allow_nan=False)
 
 
-def test_persisted_stage_intent_nonfinite_json_is_quarantined_without_response_nan(tmp_path):
+@pytest.mark.parametrize(
+    "stored_intent",
+    [
+        '{"format_version":1e309}',
+        '{"format_version":-1e309}',
+        '{"format_version":NaN}',
+        '{"format_version":Infinity}',
+        '{"format_version":-Infinity}',
+        '{"format_version":1,"extra":1e309}',
+        '{"format_version":1.0}',
+        '{"format_version":99}',
+    ],
+)
+def test_persisted_stage_intent_nonfinite_json_is_quarantined_without_response_nan(
+    tmp_path, stored_intent
+):
     data_dir, settings, owner, session_id = _malformed_persisted_session(tmp_path, 1)
     with sqlite3.connect(database_path(data_dir)) as connection:
         connection.execute(
             "UPDATE extension_recording_sessions SET stage_policy_intent_json = ? WHERE id = ?",
-            ('{"format_version":NaN}', session_id),
+            (stored_intent, session_id),
         )
         connection.commit()
 
