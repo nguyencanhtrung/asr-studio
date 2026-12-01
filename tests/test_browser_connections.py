@@ -620,12 +620,13 @@ def open_account_details(page, provider="chatgpt"):
 
 def assert_landed_on_antigravity(page):
     """The heading sits near the top of the dialog body and holds focus."""
-    # The section divider and kicker above the heading take about 56px; stuck mid-dialog is 400px+.
+    # The provider page header (kicker, title, lede) sits above the card title and takes
+    # about 160px; stuck mid-dialog is 400px+.
     page.wait_for_function(
         """() => {
           const offset = document.querySelector("#antigravity-title").getBoundingClientRect().top
             - document.querySelector(".connections-body").getBoundingClientRect().top;
-          return offset >= 0 && offset <= 100;
+          return offset >= 0 && offset <= 240;
         }""",
         timeout=5000,
     )
@@ -1221,7 +1222,7 @@ def test_antigravity_login_catalog_verification_and_disconnect(browser_runtime):
     context, page, api = signed_in_page(browser, live)
     open_connection_dialog(page, "#launcher-antigravity")
 
-    expect(page.get_by_role("heading", name="Google Antigravity")).to_be_visible()
+    expect(page.get_by_role("heading", name="Google Antigravity", level=4)).to_be_visible()
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
     expect(page.locator("#antigravity-login-link")).to_be_visible()
     expect(page.locator("#antigravity-login-link")).to_have_attribute(

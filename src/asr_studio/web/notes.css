@@ -250,27 +250,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Prototype pipeline-box: opens directly under the status strip; the strip button is its only control. */
 .notes-task-details {
-  margin: 12px 0 0;
-  padding: 10px 12px;
+  margin: -10px 0 20px;
+  padding: 17px;
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  border-radius: 9px;
+  background: var(--surface);
 }
 
-.notes-task-details > summary {
-  cursor: pointer;
-  color: var(--ink-2);
-  font-size: var(--text-control);
+.notes-task-details:not([open]),
+.notes-task-details[data-off-tab] {
+  display: none;
 }
 
-.notes-task-details[open] > summary {
-  margin-bottom: 12px;
-}
-
-.notes-task-details > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
+@media (max-width: 680px) {
+  .notes-task-details { margin: 0 0 12px; padding: 14px; }
 }
 
 .notes-steps {

@@ -384,14 +384,14 @@ def test_design_system_theme_fonts_focus_and_offline_assets(live, signed_in, tmp
         "overflow": 0,
         "bodyFont": '"Inter Variable", system-ui, -apple-system, sans-serif',
         "headingFont": '"Newsreader Variable", Georgia, "Times New Roman", serif',
-        "monoFont": '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+        "monoFont": '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace',
         "storedTheme": None,
     }
     assert page.evaluate(
         """() => [
           document.fonts.check('16px "Inter Variable"', "Điều phối cuộc họp"),
           document.fonts.check('32px "Newsreader Variable"', "Mở không gian làm việc"),
-          document.fonts.check('12px "JetBrains Mono"', "Tiếng Việt EN VI"),
+          document.fonts.check('12px "IBM Plex Mono"', "Tiếng Việt EN VI"),
         ].every(Boolean)"""
     )
     assert min(_semantic_contrast_ratios(page).values()) >= 4.5
@@ -503,7 +503,7 @@ def test_design_system_history_and_transcript_are_responsive(live, signed_in, tm
     runtime_font = page.locator("#runtime-profile dd").first.evaluate(
         "element => getComputedStyle(element).fontFamily"
     )
-    assert runtime_font.startswith('"JetBrains Mono"')
+    assert runtime_font.startswith('"IBM Plex Mono"')
     assert _design_metrics(page)["overflow"] == 0
     meeting_snapshot = tmp_path / "meeting-dark.png"
     page.screenshot(path=meeting_snapshot, full_page=True, animations="disabled")

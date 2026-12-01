@@ -24,7 +24,7 @@
   <body>
     <!--
       THESIS: A meeting workbench rendered as an editorial engineering ledger, not a teal SaaS dashboard.
-      OWN-WORLD: Warm paper or charcoal fields, burgundy actions, fine hairlines, Newsreader headings, Inter controls, and JetBrains Mono operational data.
+      OWN-WORLD: Warm paper or charcoal fields, burgundy actions, fine hairlines, Newsreader headings, Inter controls, and IBM Plex Mono operational data.
       STORY: The operator can scan local state, import a recording, follow processing, and verify every transcript result without losing context.
       FIRST VIEWPORT: A narrow navigation rail frames a spacious workspace; the current task and its primary action stay above the fold while technical state remains compact.
       FORM: Pinned bibo editorial-engineering system, first of seven grounded operator-world directions; seed issue-29-pinned.
@@ -329,12 +329,28 @@
             <li class="meeting-status-item" id="count-speakers" data-state="idle" hidden><span aria-hidden="true"></span><span></span></li>
           </ul>
           <span class="processing-details-slot" id="processing-details-slot">
-            <button class="secondary-button meeting-details-toggle" id="processing-details-toggle" type="button" aria-controls="notes-task-details" aria-expanded="false" hidden>
+            <button class="meeting-details-toggle" id="processing-details-toggle" type="button" aria-controls="notes-task-details" aria-expanded="false" hidden>
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M4 14h12" /><circle cx="8" cy="6" r="1.8" fill="var(--surface)" /><circle cx="12" cy="14" r="1.8" fill="var(--surface)" /></svg>
               <span>Chi tiết xử lý</span>
+              <svg class="meeting-details-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
             </button>
           </span>
           </div>
+          <details class="notes-task-details" id="notes-task-details" hidden>
+            <summary hidden>Chi tiết xử lý</summary>
+            <ol class="notes-steps" id="notes-steps">
+              <li data-step-state="upcoming"><span>Nhận yêu cầu</span><span class="notes-step-state"></span></li>
+              <li data-step-state="upcoming"><span>Khởi chạy</span><span class="notes-step-state"></span></li>
+              <li data-step-state="upcoming"><span>Tạo notes</span><span class="notes-step-state"></span></li>
+              <li data-step-state="upcoming"><span>Lưu notes</span><span class="notes-step-state"></span></li>
+              <li id="notes-step-end" hidden><span></span></li>
+            </ol>
+            <p class="notes-task-meta">
+              <span id="notes-task-elapsed"></span>
+              <span id="notes-task-provider-model"></span>
+              <span id="notes-task-progress"></span>
+            </p>
+          </details>
           <div class="meeting-tabs" id="meeting-tabs" role="tablist" aria-label="Nội dung cuộc họp">
             <button class="meeting-tab" id="meeting-tab-notes" type="button" role="tab" data-meeting-tab="notes" aria-selected="false" aria-controls="meeting-panel-notes" tabindex="0">Meeting notes</button>
             <button class="meeting-tab" id="meeting-tab-transcript" type="button" role="tab" data-meeting-tab="transcript" aria-selected="false" aria-controls="meeting-panel-transcript" tabindex="-1"><span>Transcript &amp; bản ghi</span> <span class="meeting-tab-count" id="meeting-tab-count"></span></button>
@@ -400,21 +416,6 @@
             </div>
             <p class="notes-lock-status" id="notes-lock-status" role="status" aria-live="polite" hidden></p>
             <p class="notes-status" id="notes-status" tabindex="-1" role="status" aria-live="polite">Đang kiểm tra trạng thái notes…</p>
-            <details class="notes-task-details" id="notes-task-details" hidden>
-              <summary>Chi tiết xử lý</summary>
-              <ol class="notes-steps" id="notes-steps">
-                <li data-step-state="upcoming"><span>Nhận yêu cầu</span><span class="notes-step-state"></span></li>
-                <li data-step-state="upcoming"><span>Khởi chạy</span><span class="notes-step-state"></span></li>
-                <li data-step-state="upcoming"><span>Tạo notes</span><span class="notes-step-state"></span></li>
-                <li data-step-state="upcoming"><span>Lưu notes</span><span class="notes-step-state"></span></li>
-                <li id="notes-step-end" hidden><span></span></li>
-              </ol>
-              <p class="notes-task-meta">
-                <span id="notes-task-elapsed"></span>
-                <span id="notes-task-provider-model"></span>
-                <span id="notes-task-progress"></span>
-              </p>
-            </details>
             <div class="notes-error" id="notes-error" role="alert" hidden>
               <p id="notes-error-message"></p>
             </div>
@@ -1068,19 +1069,19 @@
           </button>
         </header>
         <div class="settings-tabs" id="settings-tabs" role="tablist" aria-label="Các mục cài đặt" aria-orientation="vertical">
-          <span class="settings-nav-group" role="presentation">Nhà cung cấp</span>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-7.5 9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5.5h4V20"/></svg>Nhà cung cấp</span>
           <button class="settings-tab" id="settings-tab-ai" type="button" role="tab" data-settings-tab="ai" aria-selected="true" aria-controls="settings-panel-ai">Tổng quan kết nối</button>
           <button class="settings-tab settings-subtab" id="settings-tab-openai" type="button" role="tab" data-settings-tab="openai" data-settings-parent="ai" aria-selected="false" aria-controls="settings-panel-ai" tabindex="-1">OpenAI</button>
           <button class="settings-tab settings-subtab" id="settings-tab-antigravity" type="button" role="tab" data-settings-tab="antigravity" data-settings-parent="ai" aria-selected="false" aria-controls="settings-panel-ai" tabindex="-1">Google Antigravity</button>
           <button class="settings-tab settings-subtab" id="settings-tab-local" type="button" role="tab" data-settings-tab="local" data-settings-parent="ai" aria-selected="false" aria-controls="settings-panel-ai" aria-disabled="true" disabled tabindex="-1">Local AI <span class="settings-tab-state">Sắp hỗ trợ</span></button>
-          <span class="settings-nav-group" role="presentation">Model và xử lý</span>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>Model và xử lý</span>
           <button class="settings-tab" id="settings-tab-processing" type="button" role="tab" data-settings-tab="processing" aria-selected="false" aria-controls="settings-panel-processing" tabindex="-1">Xử lý tự động</button>
           <button class="settings-tab" id="settings-tab-asr" type="button" role="tab" data-settings-tab="asr" aria-selected="false" aria-controls="settings-panel-asr" tabindex="-1">ASR Model</button>
           <button class="settings-tab" id="settings-tab-diarization" type="button" role="tab" data-settings-tab="diarization" aria-selected="false" aria-controls="settings-panel-diarization" tabindex="-1">Diarization</button>
-          <span class="settings-nav-group" role="presentation">Ghi âm và kết nối</span>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Ghi âm và kết nối</span>
           <button class="settings-tab" id="settings-tab-devices" type="button" role="tab" data-settings-tab="devices" aria-selected="false" aria-controls="settings-panel-devices" tabindex="-1">Thiết bị</button>
           <button class="settings-tab" id="settings-tab-extension" type="button" role="tab" data-settings-tab="extension" aria-selected="false" aria-controls="settings-panel-extension" tabindex="-1">Chrome Extension</button>
-          <span class="settings-nav-group" role="presentation">Ứng dụng</span>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>Ứng dụng</span>
           <button class="settings-tab" id="settings-tab-theme" type="button" role="tab" data-settings-tab="theme" aria-selected="false" aria-controls="settings-panel-theme" tabindex="-1">Giao diện</button>
           <button class="settings-tab" id="settings-tab-about" type="button" role="tab" data-settings-tab="about" aria-selected="false" aria-controls="settings-panel-about" tabindex="-1">Giới thiệu</button>
         </div>
@@ -1095,6 +1096,11 @@
 
             <section class="settings-provider-page" id="settings-page-openai" data-settings-page="openai" aria-labelledby="connection-section-title" hidden>
               <a class="connection-back-link" href="#settings-panel-ai" data-settings-tab="ai">← AI Provider</a>
+              <header class="settings-page-header">
+                <p class="settings-kicker">AI &amp; PROVIDERS / OPENAI</p>
+                <h3 class="settings-group-title">OpenAI</h3>
+                <p class="connections-intro">Đăng nhập ChatGPT để tạo notes; thông tin đăng nhập được lưu trong workspace.</p>
+              </header>
               <section class="connection-section" aria-labelledby="connection-section-title">
                 <div class="connection-section-heading">
                   <h4 id="connection-section-title" tabindex="-1">OpenAI</h4>
@@ -1191,6 +1197,11 @@
 
             <section class="settings-provider-page" id="settings-page-antigravity" data-settings-page="antigravity" aria-labelledby="antigravity-title" hidden>
               <a class="connection-back-link" href="#settings-panel-ai" data-settings-tab="ai">← AI Provider</a>
+              <header class="settings-page-header">
+                <p class="settings-kicker">AI &amp; PROVIDERS / GOOGLE ANTIGRAVITY</p>
+                <h3 class="settings-group-title">Google Antigravity</h3>
+                <p class="connections-intro">Đăng nhập OMP trên máy chủ; quyền dùng model và hạn mức do tài khoản Google quyết định.</p>
+              </header>
               <section class="connection-section connection-provider-divider" id="antigravity-section" aria-labelledby="antigravity-title">
                 <div class="connection-section-heading">
                   <h4 id="antigravity-title" tabindex="-1">Google Antigravity</h4>
@@ -1363,6 +1374,7 @@
           </div>
 
           <div class="settings-panel" id="settings-panel-diarization" role="tabpanel" aria-labelledby="settings-tab-diarization" tabindex="0" hidden>
+            <p class="settings-kicker">LOCAL AI / MODEL CATALOG</p>
             <h3 class="settings-group-title">Diarization</h3>
             <p class="connections-intro">Tách người nói trong transcript bằng model chạy trên máy chủ này.</p>
             <ul class="diarization-models" aria-label="Model tách người nói">
@@ -1377,6 +1389,7 @@
           </div>
 
           <div class="settings-panel" id="settings-panel-extension" role="tabpanel" aria-labelledby="settings-tab-extension" tabindex="0" hidden>
+            <p class="settings-kicker">CHROME EXTENSION / RECORDING</p>
             <h3 class="settings-group-title">Chrome Extension</h3>
             <p class="connections-intro">Ghi tab hoặc micro trong Chrome rồi gửi bản ghi tới máy chủ này.</p>
             <ol class="extension-steps">

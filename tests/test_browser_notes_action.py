@@ -166,9 +166,9 @@ def test_open_processing_details_keeps_selection_across_an_unrelated_notes_refre
     open_notes(page, live, meeting_id)
 
     details = page.locator("#notes-task-details")
-    expect(details).to_be_visible(timeout=10_000)
+    expect(page.locator("#processing-details-toggle")).to_be_visible(timeout=10_000)
     expect(details).not_to_have_attribute("open")
-    details.locator("summary").click()
+    page.locator("#processing-details-toggle").click()
     before = page.evaluate(
         """() => {
           const details = document.querySelector('#notes-task-details');

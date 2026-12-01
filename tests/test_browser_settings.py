@@ -1056,7 +1056,7 @@ def test_settings_heading_levels_and_provider_titles_use_the_two_sans_roles(live
     assert page_title.evaluate(
         "e => [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight]"
     ) == [
-        "24px",
+        "38px",  # prototype page title: clamp(29px, 3vw, 38px)
         "500",
     ]
     assert {
@@ -1065,7 +1065,7 @@ def test_settings_heading_levels_and_provider_titles_use_the_two_sans_roles(live
             "items => items.map("
             "e => [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight])"
         )
-    } == {("15px", "600")}
+    } == {("14px", "700")}  # prototype card title
 
     # Every panel starts with its mono kicker above the serif title.
     title_top = page.locator("#settings-panel-devices .settings-kicker").evaluate(
@@ -1074,8 +1074,12 @@ def test_settings_heading_levels_and_provider_titles_use_the_two_sans_roles(live
     page.get_by_role("tab", name="Tổng quan kết nối").click()
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
     provider_title = page.locator("#connection-section-title")
-    # Provider pages use bordered cards. Align the card with the section start,
-    # then keep the heading inside its padding rather than flush with the edge.
+    # Provider pages open with the page header (kicker, title, lede), then the bordered
+    # card; keep the heading inside the card's padding rather than flush with the edge.
+    header_bottom = page.locator("#settings-page-openai .settings-page-header").evaluate(
+        "e => e.getBoundingClientRect().bottom"
+    )
+    assert page.locator("#settings-page-openai .settings-page-header h3").inner_text() == "OpenAI"
     card = provider_title.evaluate(
         """title => {
           const card = title.closest('.connection-section');
@@ -1093,7 +1097,7 @@ def test_settings_heading_levels_and_provider_titles_use_the_two_sans_roles(live
           };
         }"""
     )
-    assert abs(card["top"] - title_top) <= 4, card
+    assert title_top < header_bottom <= card["top"] <= header_bottom + 32, card
     assert all(width > 0 for width in card["borders"]), card
     assert card["paddingTop"] > 0, card
     assert card["titleTop"] >= card["top"] + card["borders"][0] + card["paddingTop"] - 1, card
@@ -1103,8 +1107,8 @@ def test_settings_heading_levels_and_provider_titles_use_the_two_sans_roles(live
     assert provider_title.evaluate(
         "e => [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight]"
     ) == [
-        "18px",
-        "600",
+        "14px",
+        "700",
     ]
 
 

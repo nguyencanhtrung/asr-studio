@@ -65,7 +65,7 @@ Màu sắc dùng semantic tokens trong [`design-system.css`](../src/asr_studio/w
 
 ### 3.2. Chữ, biểu tượng và bề mặt
 
-- Newsreader Variable dùng cho tiêu đề; Inter Variable dùng cho điều khiển và nội dung chính; JetBrains Mono dùng cho timestamp, version và metadata kỹ thuật. Cả ba được self-host với Vietnamese subset.
+- Newsreader Variable dùng cho tiêu đề; Inter Variable dùng cho điều khiển và nội dung chính; IBM Plex Mono dùng cho timestamp, version và metadata kỹ thuật. Cả ba được self-host với Vietnamese subset.
 - Dùng font có sẵn hoặc đóng gói cùng frontend; không tải font hay icon từ Internet trong runtime.
 - Giữ mật độ gọn của prototype: tiêu đề rõ, metadata nhẹ hơn, phân cấp nội dung bằng cỡ chữ, độ đậm và khoảng cách.
 - Icon nét đơn, đồng nhất; logo ứng dụng là biểu tượng sóng âm trong ô vuông bo góc. GitHub dùng biểu tượng GitHub riêng.
@@ -176,9 +176,9 @@ Theo quyết định backend được chốt sau khi duyệt prototype, khi đan
 
 Panel **Meeting notes** có hành động tạo notes, chọn bản notes, chỉnh sửa, copy và xuất Markdown. Nội dung có thứ bậc đọc rõ và các nhóm theo đặc tả: **Overview**, **Key Topics and Rationale**, **Decisions**, **Open Questions**, **Confirmed Action Items**, **Items Requiring Confirmation**.
 
-Bố cục [#282](https://github.com/nguyencanhtrung/asr-studio/issues/282) ưu tiên tài liệu đã lưu: thanh phiên bản và thao tác, trạng thái bản nháp/xung đột, dòng nguồn cùng **Xem | Viết | Markdown**, rồi nội dung. Không dành hàng trống cho thông báo chưa có nội dung; tiêu đề panel vẫn có tên truy cập khi được ẩn thị giác. Nhóm **Tạo lại notes / Đổi…**, lựa chọn và mô tả dữ liệu gửi đi nằm sau tài liệu khi ổn định. Khi tác vụ đang chạy, thất bại, bị hủy, gián đoạn hoặc chưa rõ trạng thái, nhóm thao tác trở lại trước tài liệu và tiến độ/provider/model vẫn mở rõ. Chỉ chi tiết tác vụ thành công mới nằm trong disclosure **Chi tiết xử lý** đóng sẵn sau tài liệu; Enter/Space mở đóng và refresh thông thường giữ lựa chọn đó. Không đổi API, lưu trữ, nguồn snapshot hoặc cơ chế bản nháp.
+Bố cục [#282](https://github.com/nguyencanhtrung/asr-studio/issues/282) ưu tiên tài liệu đã lưu: thanh phiên bản và thao tác, trạng thái bản nháp/xung đột, dòng nguồn cùng **Xem | Viết | Markdown**, rồi nội dung. Không dành hàng trống cho thông báo chưa có nội dung; tiêu đề panel vẫn có tên truy cập khi được ẩn thị giác. Nhóm **Tạo lại notes / Đổi…**, lựa chọn và mô tả dữ liệu gửi đi nằm sau tài liệu khi ổn định. Khi tác vụ đang chạy, thất bại, bị hủy, gián đoạn hoặc chưa rõ trạng thái, nhóm thao tác trở lại trước tài liệu và tiến độ/provider/model vẫn mở rõ. Chi tiết tác vụ nằm trong panel ngay dưới thanh trạng thái, đóng sẵn khi tác vụ thành công; nút ghost **Chi tiết xử lý** ở cuối thanh trạng thái là điều khiển duy nhất (`aria-expanded`), refresh thông thường giữ lựa chọn đó. Tác vụ đang chạy/lỗi tự mở panel. Không đổi API, lưu trữ, nguồn snapshot hoặc cơ chế bản nháp.
 
-Khi một tác vụ mới đồng bộ từ server làm ẩn summary đang được focus, focus chuyển đến **Hủy** nếu còn dùng được, hoặc dòng trạng thái nếu không có thao tác hủy. Điều khiển nhận focus được cuộn vào vùng nhìn thấy. Nếu focus đang ở điều khiển khác, refresh giữ nguyên focus; refresh thông thường vẫn giữ disclosure và vùng chọn văn bản. Kiểm thử: `tests/test_browser_notes_disclosure_focus.py`.
+Focus ở nút **Chi tiết xử lý** hoặc điều khiển khác được giữ nguyên khi refresh; refresh thông thường vẫn giữ disclosure và vùng chọn văn bản. Kiểm thử: `tests/test_browser_notes_disclosure_focus.py`.
 
 Bộ ảnh dùng cùng dữ liệu giả lập đã lưu, cả VI/EN và light/dark: [trước desktop](assets/frontend/issue-282/before-1440-light-vi.png), [sau desktop](assets/frontend/issue-282/after-1440-light-vi.png), [trước mobile](assets/frontend/issue-282/before-390-dark-en.png), [sau mobile](assets/frontend/issue-282/after-390-dark-en.png), [focus bàn phím](assets/frontend/issue-282/after-1440-light-vi-focus.png). [Số đo và điều kiện](assets/frontend/issue-282/measurements.json) giữ tọa độ thực từ trình duyệt; kiểm tra tương tác nằm ở `tests/test_browser_notes_layout.py` và các bộ Notes/editor/provider hiện có.
 

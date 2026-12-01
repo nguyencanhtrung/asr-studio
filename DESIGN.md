@@ -127,7 +127,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.6
   metadata:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.5
@@ -137,7 +137,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.4
   label:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
     fontSize: "0.75rem"
     fontWeight: 650
     lineHeight: 1.5
@@ -202,7 +202,7 @@ components:
 
 ASR Studio feels like a precise working ledger: calm enough for long review sessions, editorial enough to belong to the bibo product family, and technical enough to expose provenance, runtime state, and recoverable errors without ceremony. Warm paper and charcoal fields carry the visual world; burgundy signal lines, fine rules, and disciplined typography establish hierarchy.
 
-The brand foundation is portable: palette roles, the Newsreader–Inter–JetBrains Mono relationship, hairlines, compact radii, accessible focus, and restrained motion. The sidebar, calendars, transcript generations, runtime panels, speaker tools, and one-step create-meeting dialog are ASR-specific operational components. Future products may reuse the foundation without copying this application's information architecture.
+The brand foundation is portable: palette roles, the Newsreader–Inter–IBM Plex Mono relationship, hairlines, compact radii, accessible focus, and restrained motion. The sidebar, calendars, transcript generations, runtime panels, speaker tools, and one-step create-meeting dialog are ASR-specific operational components. Future products may reuse the foundation without copying this application's information architecture.
 
 **Key Characteristics:**
 
@@ -239,17 +239,17 @@ The palette pairs warm paper neutrals with charcoal dark surfaces and a reserved
 
 - **Display Font:** Newsreader Variable (with Georgia and Times New Roman fallbacks)
 - **Body Font:** Inter Variable (with system UI fallbacks)
-- **Label/Mono Font:** JetBrains Mono (with platform monospace fallbacks)
+- **Label/Mono Font:** IBM Plex Mono (with platform monospace fallbacks)
 
-**Character:** Newsreader gives saved work and section titles an editorial voice. Inter keeps Vietnamese and English controls compact and readable; JetBrains Mono turns runtime state, timestamps, versions, IDs, and small uppercase labels into a distinct technical layer.
+**Character:** Newsreader gives saved work and section titles an editorial voice. Inter keeps Vietnamese and English controls compact and readable; IBM Plex Mono turns runtime state, timestamps, versions, IDs, and small uppercase labels into a distinct technical layer.
 
 ### Hierarchy
 
 - **Headline:** Medium-weight Newsreader with tight tracking for access, empty-state, and meeting titles.
 - **Title:** Medium-weight Newsreader for workspace and calendar headings.
 - **Body:** Inter at compact dashboard sizes with generous line height for explanations and transcript prose.
-- **Reading:** Inter at 16px, with a 1.7 line height for rendered meeting notes and 1.6 for transcript text; the Markdown editor stays in JetBrains Mono at 15px.
-- **Label:** JetBrains Mono at 12px, usually uppercase with at most 0.08em tracking, for operational metadata rather than long content.
+- **Reading:** Inter at 16px, with a 1.7 line height for rendered meeting notes and 1.6 for transcript text; the Markdown editor stays in IBM Plex Mono at 15px.
+- **Label:** IBM Plex Mono at 12px, usually uppercase with at most 0.08em tracking, for operational metadata rather than long content.
 - **Scale:** Every size comes from the `--text-*` tokens in `design-system.css`: label 12, small 13, control 14, body 15, reading 16, subtitle 18, heading 20, title 24, title-lg 28 (px at the default 16px root).
 
 ### Named Rules
@@ -385,7 +385,7 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 - **States:** done (success mark, "Đã xong"), current (accent mark, semibold, "Đang chạy", `aria-current="step"`), upcoming (hollow mark, "Chưa tới"). The step that ended a run reads "Thất bại" in danger ink, or "Đã hủy" / "Bị gián đoạn" in warning ink. The word carries the state; the mark only repeats it.
 - **Unknown step:** The backend overwrites the stage when a run ends, so the page remembers the last step it saw running. A run first seen after it ended shows dashed marks without state words and one closing row naming how it ended; it never claims "Đã xong" for steps it cannot vouch for.
 - **Meta:** Below a hairline, the elapsed time (ink, mono) and one sub-line of provider · model · effort (secondary ink).
-- **Placement:** A successful run lives in a closed native **Chi tiết xử lý** disclosure after the saved document and regeneration controls. Keyboard activation opens it; ordinary refreshes preserve the reader’s choice. Running, failed, canceled, interrupted and unknown states stay expanded above saved content, with generation/cancel/retry controls nearby. Only successful details offer a collapse control.
+- **Placement:** The details are a panel (surface, 9px radius, soft border, 17px padding) directly below the meeting status strip. The ghost **Chi tiết xử lý** button at the strip's right end (sliders icon, chevron right when closed, down when open; `aria-expanded`/`aria-controls`) is the only control; the panel's own summary is hidden. A successful run is closed by default; ordinary refreshes preserve the reader’s choice. Running, failed, canceled, interrupted and unknown states open the panel automatically, with generation/cancel/retry controls nearby. The panel shows only on the Notes tab.
 
 ### Processing Details
 
@@ -401,7 +401,7 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 
 ### Inputs / Fields
 
-- **Style:** Neutral surface, one-pixel border, compact radius, and Inter for ordinary values; tokens, commands, and technical values may use JetBrains Mono.
+- **Style:** Neutral surface, one-pixel border, compact radius, and Inter for ordinary values; tokens, commands, and technical values may use IBM Plex Mono.
 - **Focus:** Accent outline and/or border shift with sufficient contrast in both themes.
 - **Error / Disabled:** Danger copy accompanies invalid state; disabled fields retain readable value text.
 

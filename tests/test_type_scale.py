@@ -101,6 +101,11 @@ def open_phone_drawer(page):
         expect(page.locator(".sidebar")).to_be_visible()
 
 
+_SETTINGS_11PX = re.compile(
+    r"\.(stage-policy-row|connection-help|field-help|device-help|diarization-model-help)|^SMALL\."
+)
+
+
 def _screens(live, page, meeting_id):
     """Yield once per screen a person reads, with that screen open."""
     page.goto(f"{live.url}/")
@@ -164,6 +169,25 @@ def test_every_screen_keeps_the_type_floor(live, signed_in, width):
     meeting_id, *_ = _seed_saved_notes(live.settings.data_dir)
     for screen in _screens(live, page, meeting_id):
         sizes = page.evaluate(VISIBLE_TEXT_JS)
+        if screen.startswith(("connections dialog", "settings")):
+            # Settings reproduces the prototype's type roles (user decision): 12px controls
+            # and body, an 11px mono kicker and 10px uppercase mono nav group titles.
+            # Those two roles are the only text below 12px; nothing else may be.
+            # The prototype's row descriptions and help text are 11px too (measured live).
+            allowed = {"SPAN.settings-nav-group": 10.0, "P.settings-kicker": 11.0}
+            below = {
+                size: [
+                    e
+                    for e in elements
+                    if allowed.get(e) != float(size)
+                    and not (float(size) == 11.0 and _SETTINGS_11PX.search(e))
+                ]
+                for size, elements in sizes.items()
+                if float(size) < 12
+            }
+            assert {size: e for size, e in below.items() if e} == {}, screen
+            assert page.evaluate(SMALL_CONTROLS_JS, 12) == [], screen
+            continue
         assert {s: e for s, e in sizes.items() if float(s) < 12} == {}, screen
         assert page.evaluate(SMALL_CONTROLS_JS, 14) == [], screen
 
@@ -216,6 +240,19 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
           return {
             title: style("#connections-title"),
             group: style("#settings-panel-devices > h3"),
+            openaiPage: {
+              kicker: style("#settings-page-openai .settings-kicker"),
+              title: style("#settings-page-openai .settings-page-header h3"),
+              lede: style("#settings-page-openai .settings-page-header .connections-intro"),
+            },
+            antigravityTitle: style("#settings-page-antigravity .settings-page-header h3"),
+            navItem: style("#settings-tab-devices"),
+            navGroup: style(".settings-nav-group"),
+            navGroupIcons: document.querySelectorAll(
+              ".settings-nav-group > svg[aria-hidden]"
+            ).length,
+            button: style("#extension-device-code-button"),
+            buttonHeight: document.querySelector("#extension-device-code-button").offsetHeight,
             section: style("#connection-section-title"),
             subsection: style("#connection-verification-title"),
             label: style("label[for='connection-model']"),
@@ -240,33 +277,50 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
           };
         }"""
     )
+    # The modal title stays 24px; the panels inside use the prototype's page-header roles.
     assert "Newsreader" in typography["title"]["family"]
     assert typography["title"]["size"] == "24px"
     assert typography["title"]["weight"] == "500"
     assert float(typography["title"]["spacing"].removesuffix("px")) >= -0.36
-    assert "Newsreader" in typography["group"]["family"]
-    assert typography["group"]["size"] == "24px"
-    assert typography["group"]["weight"] == "500"
-    assert typography["group"]["spacing"] in {"normal", "0px"} or (
-        float(typography["group"]["spacing"].removesuffix("px")) >= -0.36
-    )
+    for page_title in (typography["group"], typography["openaiPage"]["title"]):
+        assert "Newsreader" in page_title["family"]
+        assert page_title["size"] == "38px"  # clamp(29px, 3vw, 38px) at this width
+        assert page_title["weight"] == "500"
+        assert round(float(page_title["spacing"].removesuffix("px")) / 38, 3) == -0.027
+    assert typography["antigravityTitle"]["size"] == "38px"
+    assert "IBM Plex Mono" in typography["openaiPage"]["kicker"]["family"]
+    assert typography["openaiPage"]["kicker"]["size"] == "11px"
+    assert typography["openaiPage"]["lede"]["size"] == "13px"
+    assert typography["navItem"]["size"] == "12px"
+    assert "IBM Plex Mono" in typography["navGroup"]["family"]
+    assert typography["navGroup"]["size"] == "10px"  # the one 10px role: uppercase mono nav groups
+    assert typography["navGroupIcons"] == 4
+    assert typography["button"]["size"] == "12px"
+    assert typography["button"]["weight"] == "600"
+    assert typography["buttonHeight"] == 36
+    assert "Inter Variable" in typography["section"]["family"]
+    assert typography["section"]["size"] == "14px"
+    assert typography["section"]["weight"] == "700"
+    assert typography["subsection"]["size"] == "14px"
+    assert typography["subsection"]["weight"] == "700"
     for role in ("section", "subsection"):
-        assert "Inter Variable" in typography[role]["family"], role
-        assert typography[role]["weight"] == "600", role
         assert typography[role]["spacing"] in {"normal", "0px"}, role
     assert typography["label"]["weight"] == "600"
     reference = typography["fieldLabels"]["openai"]
-    assert reference["size"] == "13px"
+    assert reference["size"] == "12px"
     assert reference["weight"] == "600"
     for role, label in typography["fieldLabels"].items():
         assert label["size"] == reference["size"], role
         assert label["weight"] == reference["weight"], role
         assert label["color"] == reference["color"], role
-    assert typography["intro"]["size"] == "14px"
+    assert typography["intro"]["size"] == "13px"
     assert "Inter Variable" in typography["badge"]["family"]
     assert typography["badge"]["weight"] == "600"
     assert set(typography["weights"]) <= {"400", "500", "600", "700"}
-    assert set(typography["headings"]) <= {"normal", "0px"}
+    # Page titles carry the prototype's -0.027em; card headings stay untracked.
+    assert {spacing for spacing in typography["headings"] if spacing not in {"normal", "0px"}} <= {
+        "-1.026px"
+    }
 
 
 @pytest.mark.browser
@@ -327,7 +381,8 @@ def test_the_chatgpt_usage_link_is_a_control_size(browser_runtime, width):  # no
     link = page.get_by_role("link", name="Xem mức sử dụng ChatGPT")
     expect(link).to_be_visible()
     link.scroll_into_view_if_needed()
-    assert link.evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 14
+    # Settings controls and links use the prototype's 12px role.
+    assert link.evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 12
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
     context.close()
 

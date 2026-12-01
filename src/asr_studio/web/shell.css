@@ -3660,9 +3660,23 @@ textarea:focus-visible {
   gap: 6px;
   min-height: 30px;
   padding: 0 10px;
+  border: 1px solid transparent;
   border-radius: var(--radius-control, 7px);
+  background: transparent;
+  color: var(--ink-2);
   font-size: var(--text-control);
   font-weight: 600;
+  cursor: pointer;
+}
+
+.meeting-details-toggle:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.meeting-details-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .meeting-details-toggle[hidden] {
@@ -3674,9 +3688,8 @@ textarea:focus-visible {
   height: 15px;
 }
 
-.meeting-details-toggle[aria-expanded="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
+.meeting-details-toggle[aria-expanded="true"] .meeting-details-chevron {
+  transform: rotate(90deg);
 }
 
 .meeting-tabs {
@@ -3823,7 +3836,7 @@ textarea:focus-visible {
 }
 /* Desktop: status pills, count pills and the details button share one row; they wrap only when the width runs out. */
 @media (min-width: 1280px) {
-  .meeting-status-bar { display: flex; flex-wrap: wrap; justify-content: flex-start; }
+  .meeting-status-bar { display: flex; flex-wrap: wrap; justify-content: flex-start; column-gap: 8px; }
   .meeting-status-bar .meeting-status-strip { flex: 0 1 auto; }
   .meeting-status-bar .processing-details-slot { margin-left: auto; }
 }

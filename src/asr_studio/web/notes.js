@@ -716,9 +716,7 @@ function renderRegenerateDialog(view) {
 
 function renderTask(view) {
   const task = view.task;
-  const summary = els.details.querySelector("summary");
   const completed = Boolean(task && task.steps.every((step) => step === "done"));
-  const transferSummaryFocus = Boolean(task && !completed && document.activeElement === summary);
   setProp(els.details, "hidden", !task);
   // Polling must not close a disclosure the reader opened. Only a transition
   // into/out of successful completion changes its default presentation.
@@ -727,21 +725,10 @@ function renderTask(view) {
     setProp(els.details, "open", Boolean(task && !completed));
     setData(els.details, "presentation", presentation);
   }
-  // Active progress and failures are always exposed; only success is collapsible.
-  setProp(summary, "hidden", Boolean(task && !completed));
   setProp(els.status, "textContent", tr(view.status));
   if (!task) {
     setProp(els.cancel, "hidden", true);
     return;
-  }
-  if (transferSummaryFocus || !els.details.contains(document.activeElement)) {
-    const inPosition = completed
-      ? els.savedWork.nextSibling === els.details
-      : els.details.nextSibling === els.savedWork;
-    if (!inPosition) {
-      const anchor = completed ? els.savedWork.nextSibling : els.savedWork;
-      els.savedWork.parentElement.insertBefore(els.details, anchor);
-    }
   }
   const items = [...els.steps.children];
   const end = items.pop();
@@ -761,9 +748,6 @@ function renderTask(view) {
   setProp(els.cancel, "hidden", task.cancelHidden);
   setProp(els.cancel, "disabled", task.cancelDisabled);
   setProp(els.cancel, "textContent", tr(task.cancelLabel));
-  // Focus only after the complete render has settled the generation controls.
-  if (!transferSummaryFocus) return null;
-  return task.cancelHidden || task.cancelDisabled ? els.status : els.cancel;
 }
 
 // The saved Markdown's source links that open no source, said in words above the notes.
@@ -1070,7 +1054,7 @@ function render(state) {
   const names = view.reminder.names;
   setProp(els.reminder, "hidden", !names.length || view.reminder.blocked);
   setProp(els.reminderNames, "textContent", tr(speakerReminder(names)));
-  const taskFocusTarget = renderTask(view);
+  renderTask(view);
   setProp(els.error, "hidden", !view.error);
   setProp(els.errorMessage, "textContent", tr(view.error));
   renderSavedWork(view.savedWork);
@@ -1083,7 +1067,6 @@ function render(state) {
   setProp(els.copyStatus, "textContent", tr(view.actionMessage));
   renderSource(view.source);
   renderCopyPreview(state.activeTab === "notes" ? view.copyPreview : null);
-  taskFocusTarget?.focus();
 }
 
 function renderCopyPreview(preview) {

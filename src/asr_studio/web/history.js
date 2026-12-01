@@ -651,7 +651,7 @@ function renderTabCounts(generation) {
   $("#count-segments").lastElementChild.textContent = t("{count} đoạn transcript", { count: segments.length });
   const reviewPill = $("#count-review");
   reviewPill.dataset.state = review ? "warning" : "done";
-  reviewPill.lastElementChild.textContent = review ? t("{review} đoạn cần rà soát", { review }) : t("Không có đoạn cần rà soát");
+  reviewPill.lastElementChild.textContent = t("{review} đoạn cần rà soát", { review }); // prototype wording, also at 0
   $("#count-speakers").hidden = speakers === 0;
   $("#count-speakers").lastElementChild.textContent = t("{count} người nói", { count: speakers });
 }
@@ -663,6 +663,7 @@ function initProcessingDetailsToggle() {
   const panel = $("#meeting-panel-notes");
   const sync = () => {
     button.hidden = details.hidden || panel.hidden;
+    details.toggleAttribute("data-off-tab", panel.hidden);
     button.setAttribute("aria-expanded", String(details.open));
   };
   button.addEventListener("click", () => {
