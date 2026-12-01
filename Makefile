@@ -8,8 +8,6 @@ UV_RUN := uv run --no-sync
 NODE_TESTS := 'tests/web/*.test.mjs' 'extensions/chrome/tests/*.test.mjs'
 XVFB := xvfb-run -a -s '-screen 0 1280x1024x24'
 ARGS ?=
-AUTH_DIR ?=
-URL ?=
 
 .PHONY: help venv browsers env start key fast check lint format test test-browser test-ci \
 	test-web test-extension workflows wait-ci finish-pr
@@ -29,13 +27,8 @@ env: ## Preflight: uv cache, loopback sockets, async file I/O
 start: ## Start the app with Docker (ARGS="--source", "--pull" or "--offline")
 	./scripts/start.sh $(ARGS)
 
-key: ## Print the access link (Docker app; local: AUTH_DIR=<auth dir> URL=http://127.0.0.1:PORT)
-	@if [ -n "$(AUTH_DIR)" ]; then \
-		ASR_AUTH_DIR="$(AUTH_DIR)" $(if $(URL),ASR_PUBLIC_URL="$(URL)") \
-			$(UV_RUN) python -m asr_studio.cli access show; \
-	else \
-		docker compose exec -T app python -m asr_studio.cli access show; \
-	fi
+key: ## Print the access link and QR (ARGS="--origin https://<configured GUI origin>")
+	docker compose exec -T app python -m asr_studio.cli access show $(ARGS)
 
 fast: ## Writer gate: ruff plus pytest without browser tests
 	./scripts/check.sh --fast

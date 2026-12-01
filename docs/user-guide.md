@@ -125,8 +125,11 @@ After these checks pass, an interactive terminal shows the access link and a QR 
 CI or redirect, the script hides the token. To show it:
 
 ```sh
-docker compose exec -T app python -m asr_studio.cli access show
+make key
 ```
+
+`make key` runs `docker compose exec -T app python -m asr_studio.cli access show`; use that
+command directly on a host without `make`.
 
 To check a running installation:
 
@@ -357,9 +360,8 @@ The notes adapter's provider request still uses transcript/source data rather th
 The link contains the token in the URL fragment (after `#`). The access page deletes the
 fragment and sends the token in a JSON body to get a browser session.
 
-- Show the current link and QR: `docker compose exec -T app python -m asr_studio.cli access show`
-  (shortcut: `make key`; for a local server add `AUTH_DIR=<auth dir> URL=http://127.0.0.1:PORT`)
-- Show a configured GUI alias link: `docker compose exec -T app python -m asr_studio.cli access show --origin https://asr.example.test`
+- Show the current link and QR: `make key`
+- Show a configured GUI alias link: `make key ARGS="--origin https://asr.example.test"`
 - Replace the token and revoke old links and sessions: `./scripts/rotate-token.sh`
 
 Each GUI origin has its own origin-bound, host-only session cookie. A session from one scheme, host
