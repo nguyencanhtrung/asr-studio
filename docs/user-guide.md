@@ -358,6 +358,7 @@ The link contains the token in the URL fragment (after `#`). The access page del
 fragment and sends the token in a JSON body to get a browser session.
 
 - Show the current link and QR: `docker compose exec -T app python -m asr_studio.cli access show`
+  (shortcut: `make key`; for a local server add `AUTH_DIR=<auth dir> URL=http://127.0.0.1:PORT`)
 - Show a configured GUI alias link: `docker compose exec -T app python -m asr_studio.cli access show --origin https://asr.example.test`
 - Replace the token and revoke old links and sessions: `./scripts/rotate-token.sh`
 
