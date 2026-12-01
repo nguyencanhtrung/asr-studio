@@ -261,7 +261,7 @@ def test_the_install_block_fits_a_phone_and_keeps_the_type_floor(live, signed_in
     )
     assert sizes and min(sizes) >= 12
     button = row.get_by_role("button", name="Hủy")
-    expect(button).to_have_css("font-size", "14px")
+    expect(button).to_have_css("font-size", "12px")  # Settings buttons use the prototype 12px role
     box = page.evaluate(
         """() => {
           const cancel = [...document.querySelectorAll(".asr-install button")]

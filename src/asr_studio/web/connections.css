@@ -3138,6 +3138,13 @@ button.provider-overview-row:focus-visible {
   line-height: 1.2;
 }
 
+/* Phones keep the 40px touch target; desktop uses the prototype's 36px. */
+@media (max-width: 680px) {
+  #connections-dialog .connections-body :is(.primary-button, .secondary-button, .text-button, .danger-button) {
+    min-height: 40px;
+  }
+}
+
 @media (max-width: 680px) {
   #connections-dialog .settings-nav-group {
     display: none;
