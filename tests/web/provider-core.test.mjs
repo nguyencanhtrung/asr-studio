@@ -175,12 +175,11 @@ test("the provider overview is read-only and summarizes status and selected mode
     antigravity: { ...initialState.antigravity, savedModel: "g1", models: [{ id: "g1", display_name: "G1" }] },
   };
   const rows = selectProviderOverview(state);
-  assert.deepEqual(rows.map((row) => row.id), ["openai", "antigravity", "local", "processing"]);
+  assert.deepEqual(rows.map((row) => row.id), ["openai", "antigravity", "local"]);
   assert.equal(rows[0].model, "Saved model");
   assert.equal(rows[1].name, "Google Antigravity");
   assert.equal(rows[2].disabled, true);
   assert.equal(rows[2].status.text, "Sắp hỗ trợ");
-  assert.equal(rows[3].disabled, false);
 });
 
 // ---- load ----

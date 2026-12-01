@@ -1585,7 +1585,6 @@ export function selectProviderOverview(state) {
     overviewProvider(CHATGPT, state.chatgpt, "openai"),
     overviewProvider(ANTIGRAVITY, state.antigravity, "antigravity"),
     { id: "local", name: "Local AI", status: t("Sắp hỗ trợ"), model: null, disabled: true },
-    { id: "processing", name: t("Xử lý tự động"), status: t("Ngôn ngữ transcript và provider notes cho bản ghi mới từ extension."), model: null, disabled: false },
   ];
 }
 

@@ -60,12 +60,8 @@ def _page(signed_in, language, width):
 
 
 def _enter_processing(page, width):
-    """Enter the section as the layout offers it: subtab on desktop, overview row on a phone."""
-    if width > 680:
-        page.locator("#settings-tab-processing").click()
-    else:
-        page.locator("#settings-tab-ai").click()
-        page.locator("[data-settings-overview='processing'] .provider-overview-row").click()
+    """Enter the section through its own top-level settings tab."""
+    page.locator("#settings-tab-processing").click()
     expect(page.locator("#settings-panel-processing")).to_be_visible()
 
 

@@ -2445,7 +2445,8 @@ button.provider-overview-row:focus-visible {
 }
 
 .settings-panel > .settings-group-title,
-.settings-panel > .settings-title-row > .settings-group-title {
+.settings-panel > .settings-title-row > .settings-group-title,
+.settings-provider-overview > .settings-group-title {
   font-family: var(--font-serif);
   font-size: var(--text-title);
   font-weight: 500;

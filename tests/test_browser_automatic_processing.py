@@ -42,12 +42,7 @@ def _processing_request(page, path, method="GET", payload=None):
 def _open_automatic_processing(page, language="vi"):
     page.locator("#settings-open").click()
     label = "Xử lý tự động" if language == "vi" else "Automatic processing"
-    tab = page.get_by_role("tab", name=label)
-    if tab.is_visible():
-        tab.click()
-    else:
-        page.locator("#settings-tab-ai").click()
-        page.locator("[data-settings-overview='processing'] .provider-overview-row").click()
+    page.get_by_role("tab", name=label).click()
     expect(page.locator("#automatic-preferences-form")).to_have_attribute("aria-busy", "false")
 
 

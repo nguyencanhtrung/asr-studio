@@ -116,7 +116,7 @@ def capture_settings(out: Path) -> None:
                         "theme",
                         "about",
                     ):
-                        if section in ("openai", "antigravity", "processing"):
+                        if section in ("openai", "antigravity"):
                             page.locator("#settings-tab-ai").click()
                             page.locator(
                                 f"#provider-overview-list button[data-settings-tab={section}]"

@@ -83,8 +83,7 @@ def test_grouped_settings_keep_provider_fields_and_all_sections_reachable(
             assert google_model_box["x"] + google_model_box["width"] <= google_effort_box["x"]
         else:
             assert google_effort_box["y"] > google_model_box["y"]
-        page.locator("#settings-tab-ai").click()
-        page.locator("#provider-overview-list button[data-settings-tab=processing]").click()
+        page.locator("#settings-tab-processing").click()
         expect(page.locator("#settings-panel-processing")).to_be_visible()
         for section in ("asr", "devices", "theme", "about"):
             tab = page.locator(f"#settings-tab-{section}")
