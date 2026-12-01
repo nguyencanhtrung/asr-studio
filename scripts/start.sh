@@ -334,5 +334,5 @@ if [ -t 1 ]; then
 else
     printf '%s\n' \
         "Startup complete; access details are withheld from non-interactive output." \
-        "Run 'docker compose exec -T app python -m asr_studio.cli access show' to display the access link and QR."
+        "Run 'make key' to display the access link and QR."
 fi
