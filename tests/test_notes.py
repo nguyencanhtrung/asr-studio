@@ -1438,6 +1438,19 @@ def _edit_source(data_dir, meeting_id, generation_id, segment_ids, riley_id, kin
         add_current_generation_speaker(data_dir, meeting_id, **transcript, display_name="Casey")
 
 
+def test_notes_made_while_the_meeting_was_undated_read_stale_after_the_v26_fill(tmp_path):
+    # Before v26 an undated meeting stored a NULL snapshot date; v26 then filled the meeting's date.
+    data_dir = tmp_path / "data"
+    meeting_id, generation_id, _ = seed_completed_transcript(data_dir, meeting_date="2026-10-19")
+    revision = _publish(data_dir, meeting_id, generation_id, source_version=1)
+    assert revision["source_state"] == "current"
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute("DROP TRIGGER notes_sources_update_guard")
+        connection.execute("UPDATE notes_sources SET meeting_date = NULL")
+
+    assert get_note(data_dir, revision["id"])["source_state"] == "stale"
+
+
 @pytest.mark.parametrize(
     ("kind", "versions", "state"), _SOURCE_EDITS, ids=[case[0] for case in _SOURCE_EDITS]
 )

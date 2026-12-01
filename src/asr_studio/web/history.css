@@ -256,8 +256,6 @@
   text-align: center;
 }
 
-
-
 /* ---- large calendar ---- */
 .calendar-view {
   display: flex;
@@ -367,7 +365,6 @@
   font-size: var(--text-control);
   text-align: left;
 }
-
 
 .day-panel header {
   display: flex;

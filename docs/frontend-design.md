@@ -115,7 +115,7 @@ Hai icon có tên truy cập và tooltip dù không có text hiển thị; Cài 
 ### 5.3. Quy tắc dữ liệu và trạng thái
 
 - Lịch nhỏ và lịch lớn dùng chung tháng/ngày đang chọn. Duyệt tháng hoặc năm không thay đổi metadata cuộc họp.
-- Xếp lịch theo **ngày họp**. Mọi cuộc họp đều có ngày: upload điền sẵn từ metadata file hoặc người dùng nhập tay, Extension dùng ngày ghi.
+- Xếp lịch theo **ngày họp**. Mọi cuộc họp đều có ngày: upload điền sẵn từ metadata file hoặc người dùng nhập tay, Extension dùng ngày bắt đầu phiên ghi (UTC).
 - Ngày họp là giá trị ngày, không tự lệch sang ngày khác do chuyển đổi UTC. UI trình bày theo dạng `dd/mm/yyyy` như prototype.
 - Nhập/xóa cuộc họp cập nhật dấu ngày, số lượng và danh sách tương ứng. Frontend sản phẩm phải đọc dữ liệu thật từ backend.
 - Không hiển thị giờ bắt đầu giả khi chỉ có ngày và thời lượng. Lịch v1 phục vụ duyệt lịch sử; không có đặt lịch tương lai, kéo thả đổi lịch hay đồng bộ Google Calendar.
@@ -388,7 +388,7 @@ Cờ bổ sung: `checkingSince` (mốc `action.now` đầu tiên khi server ki�
 | mở | `asr-models-load-failed` | giữ `asrModels = null`, ẩn control; tạo meeting vẫn được | |
 | không bận | `file-selected` hợp lệ | `selected`, xóa ngày tự gợi ý của file trước; giữ ngày nhập tay | hủy `shell/recording-date` cũ; DELETE upload cũ và các upload chờ dọn; `call shell/recording-date` với MP4/MOV/M4A/WebM |
 | `selected`, `dateReading` | `recording-date-read` đúng `dateRequest` | hết chờ; điền ngày hợp lệ nếu ô trống và chưa được người dùng sửa | |
-| `selected`, `dateReading` | `recording-date-failed` đúng `dateRequest` | hết chờ; giữ ngày hiện tại, vẫn cho tạo | |
+| `selected`, `dateReading` | `recording-date-failed` đúng `dateRequest` | hết chờ; giữ ngày hiện tại; ô trống thì người dùng phải nhập ngày mới tạo được | |
 | bất kỳ | `recording-date-*` với id cũ hoặc dialog đã đóng | không đổi | |
 | không bận | `file-selected` sai đuôi, quá lớn, chưa có chính sách | `error` | như trên |
 | đang bận hoặc tạo không rõ | `file-selected` | không đổi | |
@@ -452,7 +452,7 @@ Cờ bổ sung: `checkingSince` (mốc `action.now` đầu tiên khi server ki�
 
 Khi input file bị khóa bởi policy hoặc một lượt upload đang chạy, input vẫn dùng `disabled`; dropzone giữ semantics của button native để trình duyệt còn gửi drag events cho handler, nhưng view đặt `aria-disabled="true"` và `tabindex="-1"`. Handler luôn `preventDefault()` cho dragenter/dragover/drop rồi bỏ qua file khi input bị khóa, nên external file drop không điều hướng hoặc thay file đang upload.
 
-**Ngày từ metadata file.** Khi chọn MP4/MOV/M4A/WebM hợp lệ, effect `call shell/recording-date` gọi `readRecordingDate(file)` trong `audio-extract.js` ngay trên file gốc của máy người dùng, trước khi tách audio; không tạo upload hay gửi byte media để đọc ngày. Ưu tiên tag `com.apple.quicktime.creationdate` hoặc `DATE_RECORDED` (giữ ngày tại offset ghi trong tag); MP4/MOV/M4A còn đọc ngày tạo trong `moov/mvhd` v0/v1, dùng múi giờ trình duyệt khi header chỉ có UTC. Không lấy `lastModified`, ngày upload hoặc tag ngày phát hành. Bỏ ngày trống, không hợp lệ, mốc epoch và ngày vượt đồng hồ máy hơn một ngày. Hết thời gian chờ metadata thì để trống và vẫn cho tạo. `dateReading` khóa nút tạo trong lúc đọc nhưng vẫn cho nhập; `dateTouched` bảo vệ cả thao tác xóa ngày khi đang đọc, `autoDate` ghi nhận ngày tự điền, `dateRequest` tăng khi chọn file hoặc reset dialog để bỏ kết quả cũ. Dòng trợ giúp cạnh ngày báo nguồn metadata và cho phép sửa. Header được đọc bằng các lát nhỏ, nhảy qua payload theo độ dài box (có giới hạn số box); Mediabunny đọc tag, không giải mã video.
+**Ngày từ metadata file.** Khi chọn MP4/MOV/M4A/WebM hợp lệ, effect `call shell/recording-date` gọi `readRecordingDate(file)` trong `audio-extract.js` ngay trên file gốc của máy người dùng, trước khi tách audio; không tạo upload hay gửi byte media để đọc ngày. Ưu tiên tag `com.apple.quicktime.creationdate` hoặc `DATE_RECORDED` (giữ ngày tại offset ghi trong tag); MP4/MOV/M4A còn đọc ngày tạo trong `moov/mvhd` v0/v1, dùng múi giờ trình duyệt khi header chỉ có UTC. Không lấy `lastModified`, ngày upload hoặc tag ngày phát hành. Bỏ ngày trống, không hợp lệ, mốc epoch và ngày vượt đồng hồ máy hơn một ngày. Hết thời gian chờ metadata thì để trống; ngày họp bắt buộc nên người dùng phải nhập tay trước khi tạo. `dateReading` khóa nút tạo trong lúc đọc nhưng vẫn cho nhập; `dateTouched` bảo vệ cả thao tác xóa ngày khi đang đọc, `autoDate` ghi nhận ngày tự điền, `dateRequest` tăng khi chọn file hoặc reset dialog để bỏ kết quả cũ. Dòng trợ giúp cạnh ngày báo nguồn metadata và cho phép sửa. Header được đọc bằng các lát nhỏ, nhảy qua payload theo độ dài box (có giới hạn số box); Mediabunny đọc tag, không giải mã video.
 
 **Tách audio khỏi video (#117).** Với `.mp4`, `.mov`, `.webm`, trước khi tạo slot upload, `audio-extract.js` đọc file theo luồng và copy gói audio sang file audio-only, không giải mã hay mã hóa lại; mỗi tên file audio giữ phần tên và đổi đuôi. Thư viện là Mediabunny 1.61.6 (MPL-2.0), vendor nguyên bản ở `web/vendor/mediabunny/`, nạp bằng `import()` cùng origin khi chọn file đầu tiên cần đọc metadata hoặc tách audio; CSP không đổi (`script-src 'self'`, không `wasm-unsafe-eval`). Hiệu ứng `extract` chạy qua `deps.extract(file, {signal, onProgress})` của runner (core vẫn thuần, test bằng bản giả). Quyết định theo container:
 
@@ -814,7 +814,7 @@ Core `history-core.js` (`initialState`, `reduce`, các selector `selectHeading`,
 | --- | --- | --- | --- |
 | có cuộc họp | `editor-opened` | `editor` mới từ cuộc họp (`original`, `version`), focus tên | |
 | đang sửa | `editor-edited {title|date}` | giá trị trong `editor` | |
-| đang sửa, không bận | `editor-submitted` tên rỗng hoặc dài hơn 200 ký tự, ngày nhập dở (`badInput`), hoặc đổi ngày khi khóa | `editor.error`; ngày nhập dở: focus ô ngày | |
+| đang sửa, không bận | `editor-submitted` tên rỗng hoặc dài hơn 200 ký tự, ngày trống hoặc nhập dở (`badInput`), hoặc đổi ngày khi khóa | `editor.error`; ngày nhập dở: focus ô ngày | |
 | đang sửa, không bận | `editor-submitted` không đổi gì | editor đóng | |
 | đang sửa, không bận | `editor-submitted` có đổi | `busy = true`, `saveId + 1` | `fetch PATCH` chỉ các trường đổi cùng `expected_metadata_version` |
 | bận | `editor-submitted` | không đổi (không gửi lần hai) | |

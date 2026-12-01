@@ -36,7 +36,7 @@ một `processing_slot`; owner role không thay thế lifetime lock.
 
 | Dữ liệu | Các trường/quan hệ chính và bất biến |
 | --- | --- |
-| `meetings` | ID, title, meeting date bắt buộc (trigger chặn NULL từ schema v26), metadata version, current generation ID, trạng thái xóa; ngày họp là ngày lịch, không phải timestamp upload |
+| `meetings` | ID, title, meeting date bắt buộc (trigger chặn NULL từ schema v26; API trả 400 `invalid_meeting_date` khi thiếu hoặc null), metadata version, current generation ID, trạng thái xóa; ngày họp là ngày lịch, không phải timestamp upload |
 | `recordings` / `uploads` | Meeting ID, đường dẫn do backend tạo, trạng thái nhận/kiểm tra/ready, metadata âm thanh; upload chưa ready không được xử lý |
 | `transcript_generations` | ID, meeting ID, ngôn ngữ gợi ý và cấu hình model của lần chạy, source version, thời điểm hoàn tất; chỉ current generation hoàn tất được sửa |
 | `segments` / `speakers` | Thuộc generation, ID ổn định, thời gian đoạn, văn bản, `original_speaker_id` do model gán và `speaker_id` đang dùng, display name và dấu chưa chắc chắn. Cho thêm nhãn thủ công trong generation; không sửa original assignment hoặc ghép speaker giữa hai generation |
