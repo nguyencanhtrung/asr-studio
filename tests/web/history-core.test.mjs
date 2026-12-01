@@ -344,6 +344,13 @@ test("a failed list refresh keeps the last known list", async () => {
   assert.equal(selectSidebar(env.state()).emptyHidden, false);
 });
 
+test("the sidebar footer count is the library total, not the capped recent list; a search counts its results", () => {
+  const recent = [meeting("m1"), meeting("m2"), meeting("m3")];
+  const state = { ...initialState, total: 50, recent, results: [meeting("m1")], shownQuery: "" };
+  assert.equal(selectSidebar(state).count, 50);
+  assert.equal(selectSidebar({ ...state, shownQuery: "weekly" }).count, 1);
+});
+
 test("a list refresh that overtakes an older one wins", async () => {
   const env = await booted("/");
   env.dispatch("calendar-opened");

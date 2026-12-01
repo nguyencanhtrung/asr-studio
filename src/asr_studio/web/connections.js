@@ -1,7 +1,7 @@
 // View of the connections dialog and the header buttons: reads store state, renders the DOM, dispatches actions.
 // All state and rules live in provider-core.js (contract: docs/adr/0010-frontend-reducer-core.md). This module
 // also creates the one store both providers share; antigravity.js imports it and renders the Google section.
-import { asrSettings, providerChoice } from "./channel.js";
+import { asrSettings, providerChoice, settingsRequests } from "./channel.js";
 import { selectDevices } from "./extension-devices-core.js";
 import { createRunner, createStore } from "./store.js";
 import { setAttr, setProp, tr } from "./shell.js";
@@ -1116,6 +1116,7 @@ function openDialog(launcher, section) {
   focusSettingsDestination(active);
 }
 settingsButton.addEventListener("click", () => openDialog(null));
+settingsRequests.subscribe(({ section }) => openDialog(null, section));
 for (const provider of [CHATGPT.id, ANTIGRAVITY.id]) {
   launcherElements[provider].addEventListener("click", () => openDialog(provider));
 }

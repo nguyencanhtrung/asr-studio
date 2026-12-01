@@ -443,6 +443,31 @@ def test_mobile_history_lives_in_a_drawer_opened_by_the_top_bar_button(live, sig
     expect(toggle).to_be_focused()
 
 
+def test_phone_drawer_closes_when_the_large_calendar_opens(live, signed_in):
+    _context, page = signed_in(viewport={"width": 390, "height": 700})
+    page.goto(f"{live.url}/")
+    page.locator("#sidebar-toggle").click()
+    expect(page.locator("#sidebar")).to_be_visible()
+    page.locator("#open-calendar-large").click()
+    expect(page.locator("#large-calendar")).to_be_visible()
+    expect(page.locator("#sidebar")).to_be_hidden()
+    expect(page.locator("#sidebar-toggle")).to_have_attribute("aria-expanded", "false")
+    expect(page.locator("#workspace")).not_to_have_attribute("inert", "")
+    expect(page.locator("#calendar-title")).to_be_focused()
+
+
+def test_extension_choice_opens_settings_on_the_selected_devices_tab(live, signed_in, gpu_worker):
+    _context, page = signed_in(viewport={"width": 1280, "height": 800})
+    mock_providers(page, live)
+    page.goto(f"{live.url}/")
+    page.get_by_role("button", name="Cuộc họp mới").first.click()
+    page.locator("#new-meeting-extension").click()
+    devices = page.get_by_role("tab", name="Thiết bị")
+    expect(devices).to_have_attribute("aria-selected", "true")
+    expect(devices).to_be_focused()
+    expect(page.locator("#settings-panel-devices")).to_be_visible()
+
+
 def test_settings_is_complete_in_english(live, signed_in, gpu_worker):
     context, page = signed_in(viewport={"width": 1280, "height": 900})
     page.evaluate("localStorage.setItem('asr-studio:lang', 'en')")

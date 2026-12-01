@@ -34,6 +34,7 @@ const changeFileButton = document.querySelector("#change-file");
 const retryUploadButton = document.querySelector("#retry-upload");
 const cancelUploadButton = document.querySelector("#cancel-upload");
 const closeDialogButton = document.querySelector("#close-dialog");
+const cancelDialogButton = document.querySelector("#cancel-dialog");
 const workflowState = document.querySelector("#workflow-state");
 const stateLabel = document.querySelector("#state-label");
 const validationState = document.querySelector("#validation-state");
@@ -146,6 +147,7 @@ function render(state) {
   setProp(createButton, "disabled", view.createDisabled);
   setProp(createButton, "textContent", tr(view.createLabel));
   setProp(closeDialogButton, "disabled", view.closeDisabled);
+  setProp(cancelDialogButton, "disabled", view.closeDisabled);
 
   if (state.open && !dialog.open) {
     dialog.showModal();
@@ -207,6 +209,7 @@ for (const button of document.querySelectorAll("[data-open-meeting-dialog]")) {
 
 const requestClose = () => dispatch({ type: "shell/dialog-close-requested" });
 closeDialogButton.addEventListener("click", requestClose);
+cancelDialogButton.addEventListener("click", requestClose);
 const openFilePicker = (origin) => {
   if (fileInput.disabled) return;
   const restore = () => {

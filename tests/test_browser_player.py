@@ -298,7 +298,24 @@ def assert_pinned(page, viewport):
     assert rect(page.locator("#audio-heading"))["bottom"] <= 0
     # The phone dock/footer use fractional fixed geometry; Chromium can leave a
     # small three-pixel subpixel sliver at the document's maximum scroll.
-    assert rect(page.locator(".audio-hint"))["bottom"] <= 4
+    assert rect(page.locator(".audio-hint"))["bottom"] <= 4, page.evaluate(
+        """() => {
+          const box = (selector) => {
+            const element = document.querySelector(selector);
+            if (!element) return null;
+            const { top, bottom } = element.getBoundingClientRect();
+            return { top, bottom, hidden: element.hidden };
+          };
+          return {
+            hint: box(".audio-hint"), heading: box("#audio-heading"),
+            tools: box(".transcript-processing-tools"), list: box("#transcript-segments"),
+            processingOpen: document.querySelector("#transcript-processing")?.open,
+            tab: document.querySelector("[role=tab][aria-selected=true]")?.id,
+            scrollY, innerHeight, scrollHeight: document.documentElement.scrollHeight,
+            agent: navigator.userAgent,
+          };
+        }"""
+    )
     button = page.locator("#audio-play-toggle")
     assert button.evaluate("""element => {
       const box = element.getBoundingClientRect();

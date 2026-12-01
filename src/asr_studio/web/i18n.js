@@ -184,6 +184,7 @@ const { t, UI_LOCALE } = (() => {
       " · lần tạo mới {result}": " · new run {result}",
       " · lịch sử": " · history",
       " · mức suy nghĩ {effort}": " · thinking level {effort}",
+      " · effort {effort} · ": " · thinking level {effort} · ",
       " Ứng dụng chưa xác nhận đã dọn phần upload dở; hãy thử lại để tạo lượt upload mới.": " The app has not confirmed the partial upload was cleaned up; try again to start a new upload.",
       "(để trống; máy chủ sẽ đặt tên mặc định)": "(left empty; the server will assign a default name)",
       "+{count} khác": "+{count} more",

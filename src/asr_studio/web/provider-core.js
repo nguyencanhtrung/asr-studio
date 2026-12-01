@@ -449,7 +449,7 @@ function summaryOf(d, s, verification) {
   if (!(verification && verification.model && verification.verified_at)) return null;
   const name = modelName(s, verification.model);
   if (!d.verifyWithEffort) return [name, " · ", timestamp(verification.verified_at)];
-  return [name, " · effort ", verification.reasoning_effort || "default", " · ", timestamp(verification.verified_at)];
+  return [name, t(" · effort {effort} · ", { effort: verification.reasoning_effort || "default" }), timestamp(verification.verified_at)];
 }
 
 function applyVerification(d, s, verification) {

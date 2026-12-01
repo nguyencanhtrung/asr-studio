@@ -7,7 +7,7 @@
 // Contract: docs/adr/0010-frontend-reducer-core.md; state tables: docs/frontend-design.md §11.8 to §11.11.
 // Announces the open meeting on the channel (channel.js) and offers notes.js its commands (meetingHistory).
 import { combine, createRunner, createStore } from "./store.js";
-import { asrSettings, meetingChanges, meetingContext } from "./channel.js";
+import { asrSettings, meetingChanges, meetingContext, settingsRequests } from "./channel.js";
 import { formatMeetingDate, meetingIdFromPath, sameOriginAudioSource, setAttr, setProp, tr } from "./shell.js";
 import {
   ACTIVE_TASK_STATES,
@@ -705,8 +705,8 @@ function renderSidebar(s) {
   const focused = document.activeElement;
   const focusedId = focused && focused.closest("#recent-list") ? focused.dataset.meetingLink : null;
   const foot = $("#recent-foot");
-  foot.hidden = view.items.length === 0;
-  $("#recent-count").textContent = t("{count} cuộc họp", { count: view.items.length });
+  foot.hidden = view.count === 0;
+  $("#recent-count").textContent = t("{count} cuộc họp", { count: view.count });
   $("#recent-list").replaceChildren(
     ...view.items.map((meeting) => {
       const link = meetingLink(meeting, "recent-link");
@@ -2112,6 +2112,12 @@ function renderTranscriptGeneration(generation, editable) {
     context.dataset.generationId = generation.id;
     delete context.dataset.segmentId;
     delete context.dataset.contextKey;
+  }
+  // Another meeting starts on the segment details; a generation switch inside one meeting keeps the chosen mode.
+  const meetingId = nav().meeting?.id || "";
+  if (context.dataset.meetingId !== meetingId) {
+    context.dataset.meetingId = meetingId;
+    setContextMode("detail");
   }
   const renderKey = transcriptRenderKey(generation, editable);
   const mode = $("#generation-mode");
@@ -3721,10 +3727,10 @@ sidebar.addEventListener("keydown", (event) => {
 });
 // Choosing a meeting, a day or the home link leaves the drawer; dialogs it opens keep it underneath.
 sidebar.addEventListener("click", (event) => {
-  if (event.target.closest("a[href]:not(.github-link, .version-link), .cal-day, .cal-undated, .cal-chip, .cal-more")) {
+  if (event.target.closest("a[href]:not(.github-link, .version-link), .cal-day, .cal-undated, .cal-chip, .cal-more, .calendar-expand")) {
     setSidebarDrawer(false, { restoreFocus: false });
   }
-});
+}, true); // capture: the drawer is closed (page no longer inert) before the click's own handler moves focus
 document.addEventListener("click", (event) => {
   if (event.target.closest("[data-open-meeting-dialog]")) setSidebarDrawer(false, { restoreFocus: false });
 });
@@ -3775,11 +3781,9 @@ document.addEventListener("click", (event) => {
 $("#open-calendar").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
 $("#meeting-open-calendar").addEventListener("click", openCalendarAtMeeting);
 $("#open-calendar-large").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
-$("#cancel-dialog").addEventListener("click", () => $("#close-dialog").click());
 // "Ghi bằng Extension" only points to Settings > Thiết bị (pairing); recording happens in the Extension itself.
 $("#new-meeting-extension").addEventListener("click", () => {
-  $("#settings-open").click();
-  $("#settings-tab-devices").click();
+  settingsRequests.dispatch({ type: "channel/settings-requested", section: "devices" });
 });
 $("#calendar-back").addEventListener("click", leaveCalendar);
 const actionsMenu = $("#meeting-actions-menu");

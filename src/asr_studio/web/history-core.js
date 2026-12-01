@@ -1258,6 +1258,7 @@ export function selectSidebar(state) {
   const noDated = !searching && state.total > 0 && state.recent.length === 0;
   return {
     items,
+    count: searching ? items.length : state.total,
     heading: searching ? t("Kết quả") : t("Gần đây"),
     emptyHidden: !(noMeetings || noDated),
     emptyText: noMeetings ? t("Cuộc họp đã lưu sẽ xuất hiện tại đây.") : t("Chưa có cuộc họp nào có ngày. Mở nhóm Chưa đặt ngày trong lịch."),

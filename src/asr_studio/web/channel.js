@@ -23,6 +23,12 @@ export const meetingChanges = createStore({
   reduce: (state, action) => (action.type === "channel/meeting-changed" ? { state: action.detail } : { state }),
 });
 
+// state = the last request to open Settings at a section ({count, section}); connections.js owns the dialog.
+export const settingsRequests = createStore({
+  initialState: { count: 0, section: null },
+  reduce: (state, action) => (action.type === "channel/settings-requested" ? { state: { count: state.count + 1, section: action.section } } : { state }),
+});
+
 // state = how many times Settings may have changed what this machine runs (a default saved, Settings closed).
 export const asrSettings = createStore({
   initialState: 0,

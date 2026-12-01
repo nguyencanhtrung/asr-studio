@@ -202,10 +202,9 @@ export function selectSegments(state, generation) {
     segment.text, segment.speaker_id, names.get(segment.speaker_id),
     ...timestampVariants(segment.start_seconds), ...timestampVariants(segment.end_seconds),
   ].some((value) => String(value ?? "").toLocaleLowerCase().includes(query))));
-  const review = matching.filter(needsReview);
-  const shown = state.reviewOnly ? review
+  const shown = state.reviewOnly ? matching.filter(needsReview)
     : state.reviewedOnly ? matching.filter((segment) => isReviewed(state, generation, segment.id)) : matching;
-  return { segments: shown, review, total: segments.length };
+  return { segments: shown, review: shown.filter(needsReview), total: segments.length };
 }
 
 // ---- drafts ----

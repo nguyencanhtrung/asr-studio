@@ -1676,3 +1676,21 @@ test("merge and Undo retain the original wire request across refresh and rerun",
     assert.equal(env.pending("POST").length, 0);
   }
 });
+
+test("review stepping in the reviewed mode only visits rows that mode shows", () => {
+  const g = {
+    ...generation("g", 1, { segments: [segment("a", { uncertain: true }), segment("b", { uncertain: true }), segment("c")] }),
+    reviews: { b: { checked: true, review_version: 1 } },
+  };
+  const shown = { meeting: meeting("m", g, []) };
+  let state = reduce(initialState, { type: "transcript/review-mode-changed", mode: "reviewed", shown }).state;
+  assert.deepEqual(selectSegments(state, g).review.map((s) => s.id), ["b"]);
+  for (const direction of [1, 1, -1]) {
+    state = reduce(state, { type: "transcript/review-stepped", direction, shown }).state;
+    assert.equal(state.ops.at(-1).id, "b");
+  }
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "reviewed", shown }).state;
+  const none = { ...generation("g", 1, { segments: [segment("a", { uncertain: true })] }), reviews: {} };
+  state = reduce(state, { type: "transcript/review-stepped", direction: 1, shown: { meeting: meeting("m", none, []) } }).state;
+  assert.deepEqual(selectSegments(state, none).review, []);
+});
