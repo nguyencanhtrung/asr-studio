@@ -129,7 +129,7 @@ function requestError(error, provider = null) {
     ? detail.code
     : `HTTP_${status}`;
   if (code === "notes_owner_unconfigured") {
-    const owner = provider === "antigravity" ? "Google Antigravity" : "AI Provider";
+    const owner = provider === "antigravity" ? "Google Antigravity" : provider === "openai" ? "OpenAI" : t("Tổng quan");
     return {
       code,
       text: t("Chưa có model notes đã lưu. Mở Cài đặt → {owner} để chọn model trước khi lưu xử lý tự động.", { owner }),
