@@ -248,7 +248,7 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
             antigravityTitle: style("#settings-page-antigravity .settings-page-header h3"),
             navItem: style("#settings-tab-devices"),
             navGroup: style(".settings-nav-group"),
-            navIndent: (() => {
+            navAlign: (() => {
               const textLeft = element => {
                 const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
                 let node;
@@ -257,14 +257,31 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
                 range.selectNodeContents(node);
                 return Math.round(range.getBoundingClientRect().left);
               };
+              const tabs = [...document.querySelectorAll(".settings-tab")];
               return {
-                group: textLeft(document.querySelector(".settings-nav-group")),
-                items: [...document.querySelectorAll(".settings-tab")].map(textLeft),
+                groups: [...document.querySelectorAll(".settings-nav-group")].map(textLeft),
+                groupSvgs: document.querySelectorAll(".settings-nav-group svg").length,
+                icons: tabs.map(tab => Math.round(
+                  tab.querySelector(":scope > svg").getBoundingClientRect().left)),
+                tabSvgs: tabs.map(tab => [
+                  tab.querySelectorAll("svg").length,
+                  tab.firstElementChild.matches("svg[aria-hidden='true']"),
+                ]),
+                gaps: tabs.map(tab => {
+                  const icon = tab.querySelector(":scope > svg").getBoundingClientRect();
+                  const range = document.createRange();
+                  range.selectNodeContents(
+                    [...tab.childNodes].find(n => n.nodeType === 3 && n.data.trim()));
+                  const text = range.getBoundingClientRect();
+                  const centred = Math.abs(
+                    (text.top + text.bottom) / 2 - (icon.top + icon.bottom) / 2) < 2;
+                  return [
+                    Math.round(text.left - icon.right),
+                    centred || tab.querySelector(".settings-tab-state") !== null,
+                  ];
+                }),
               };
             })(),
-            navGroupIcons: document.querySelectorAll(
-              ".settings-nav-group > svg[aria-hidden]"
-            ).length,
             button: style("#extension-device-code-button"),
             buttonHeight: document.querySelector("#extension-device-code-button").offsetHeight,
             section: style("#connection-section-title"),
@@ -308,10 +325,12 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
     assert typography["navItem"]["size"] == "12px"
     assert "IBM Plex Mono" in typography["navGroup"]["family"]
     assert typography["navGroup"]["size"] == "10px"  # the one 10px role: uppercase mono nav groups
-    assert typography["navGroupIcons"] == 4
-    # Items under an icon-led group title line up with the title text, not the icon.
-    indent = typography["navIndent"]
-    assert set(indent["items"]) == {indent["group"]}, indent
+    # Group titles are plain text; each item's one leading icon starts at the title text.
+    align = typography["navAlign"]
+    assert align["groupSvgs"] == 0
+    assert len(align["tabSvgs"]) == 11 and all(pair == [1, True] for pair in align["tabSvgs"])
+    assert set(align["icons"]) == set(align["groups"]) and len(set(align["groups"])) == 1, align
+    assert all(gap == [10, True] for gap in align["gaps"]), align["gaps"]
     assert typography["button"]["size"] == "12px"
     assert typography["button"]["weight"] == "600"
     assert typography["buttonHeight"] == 36

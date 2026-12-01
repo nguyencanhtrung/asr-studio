@@ -489,6 +489,10 @@ at the bottom, above the persistent phone footer. An accessible Details disclosu
 exposes the browser's native controls on the same audio element. Seek, playback,
 volume, follow scrolling, source pins and generation ownership remain real.
 
+Settings rail: group titles are plain uppercase mono text with a wide gap
+between groups; each item leads with a 16px line icon, left-aligned with the
+title text. Page kickers read `<group title> / <item label>`.
+
 Settings remains a native modal with its full provider-specific forms. Its rail,
 selected states and quiet grouped surfaces share the workspace grammar; it does
 not become the prototype's workspace route. Calendar retains month/year selection,

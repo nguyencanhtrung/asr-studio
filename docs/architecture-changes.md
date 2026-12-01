@@ -3529,3 +3529,11 @@ remain unchanged.
 **Tag / target.** privacy, architecture, UX. Targets: Extension stage policy,
 automatic processing and frontend guidance. Scope: [#277](https://github.com/nguyencanhtrung/asr-studio/issues/277),
 [PR #294](https://github.com/nguyencanhtrung/asr-studio/pull/294).
+
+### Settings rail: item icons and uniform kickers
+
+**Problem.** Group titles carried icons and indented their items, the gap between groups was small, and page kickers followed no rule (`AI & PROVIDERS`, `MODEL / PIPELINE`, one shared `LOCAL AI / MODEL CATALOG`).
+
+**Change.** Group titles are plain text; every nav item has a leading 16px static SVG icon aligned with the title text. The indent rule is removed and group spacing grows. "Tổng quan kết nối" becomes "Tổng quan". Each page kicker reads `<group title> / <item label>`, with matching English strings. Browser tests derive the expected kicker from the nav DOM and check icon alignment.
+
+**Tag / target:** design, UX. Target: Settings modal rail, `shell.html`, `connections.css`, `i18n.js`.

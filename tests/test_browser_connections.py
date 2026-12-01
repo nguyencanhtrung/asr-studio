@@ -1147,7 +1147,7 @@ def test_slow_page_load_status_cannot_overwrite_state_read_through_the_dialog(br
     page.locator("#antigravity-disconnect").click()
     page.locator("#antigravity-disconnect-confirm-button").click()
     expect(google).to_have_attribute("data-state", "disconnected")
-    page.get_by_role("tab", name="Tổng quan kết nối").click()
+    page.get_by_role("tab", name="Tổng quan").click()
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
     open_account_details(page)
     page.get_by_role("button", name="Ngắt kết nối").click()

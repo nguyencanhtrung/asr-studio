@@ -71,7 +71,7 @@ def overflow(page):
 
 
 SECTIONS = [
-    "Tổng quan kết nối",
+    "Tổng quan",
     "Xử lý tự động",
     "ASR Model",
     "Diarization",
@@ -253,7 +253,7 @@ def test_a_busy_provider_keeps_its_message_and_the_running_task_keeps_its_model(
     expect(page.locator("#antigravity-disconnect")).to_be_disabled()
 
     # The other provider is free; changing it leaves the running task as it was accepted.
-    page.get_by_role("tab", name="Tổng quan kết nối").click()
+    page.get_by_role("tab", name="Tổng quan").click()
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
     page.locator("#connection-model").select_option("gpt-6-luna")
     page.locator("#connection-model-save").click()
@@ -492,6 +492,47 @@ def test_settings_is_complete_in_english(live, signed_in, gpu_worker):
     context.close()
 
 
+@pytest.mark.parametrize("lang", ["vi", "en"])
+def test_every_kicker_reads_nav_group_slash_item(live, signed_in, lang):
+    _context, page = signed_in(viewport={"width": 1280, "height": 900})
+    page.evaluate("lang => localStorage.setItem('asr-studio:lang', lang)", lang)
+    mock_providers(page, live)
+    page.goto(f"{live.url}/")
+    page.get_by_role("button", name="Cài đặt" if lang == "vi" else "Settings").click()
+    pairs = page.evaluate(
+        """() => {
+          const label = tab => [...tab.childNodes]
+            .find(node => node.nodeType === Node.TEXT_NODE && node.data.trim()).data.trim();
+          const key = kicker => {
+            const page = kicker.closest("[data-settings-page]");
+            if (page) return page.dataset.settingsPage;
+            return kicker.closest(".settings-panel").id.replace("settings-panel-", "");
+          };
+          const kickers = document.querySelectorAll("#connections-dialog .settings-kicker");
+          return [...kickers].map(kicker => {
+            const tab = document.getElementById("settings-tab-" + key(kicker));
+            let group = tab;
+            while (group && !group.matches(".settings-nav-group")) {
+              group = group.previousElementSibling;
+            }
+            return [
+              kicker.textContent.trim(),
+              group.textContent.trim() + " / " + label(tab),
+              getComputedStyle(kicker).textTransform,
+            ];
+          });
+        }"""
+    )
+    # Ten pages, one per nav item except the disabled Local AI; each has its own kicker.
+    assert len(pairs) == 10, pairs
+    assert len({actual for actual, _expected, _case in pairs}) == 10, pairs
+    for actual, expected, case in pairs:
+        assert actual == expected, pairs
+        assert case == "uppercase", pairs
+    if lang == "en":
+        assert VIETNAMESE.findall(" ".join(actual for actual, *_ in pairs)) == []
+
+
 @pytest.mark.parametrize("width", [1440, 1024, 768, 681], ids=str)
 def test_sections_sit_left_of_the_content_and_each_shows_alone(live, signed_in, gpu_worker, width):
     _context, page = signed_in(viewport={"width": width, "height": 800})
@@ -500,7 +541,7 @@ def test_sections_sit_left_of_the_content_and_each_shows_alone(live, signed_in, 
     page.get_by_role("button", name="Cài đặt").click()
     tabs = page.locator("#settings-tabs [role=tab]:visible")
     assert [re.sub(r"\s+", " ", tab.inner_text()).strip() for tab in tabs.all()] == [
-        "Tổng quan kết nối",
+        "Tổng quan",
         "OpenAI",
         "Google Antigravity",
         "Local AI Sắp hỗ trợ",
@@ -516,7 +557,7 @@ def test_sections_sit_left_of_the_content_and_each_shows_alone(live, signed_in, 
     size = shell.bounding_box()
     body = page.locator(".connections-body")
     headings = {
-        "Tổng quan kết nối": ("AI Provider", 3),
+        "Tổng quan": ("Tổng quan", 3),
         "OpenAI": ("OpenAI", 4),
         "Google Antigravity": ("Google Antigravity", 4),
         "Xử lý tự động": ("Xử lý tự động", 3),
@@ -533,7 +574,7 @@ def test_sections_sit_left_of_the_content_and_each_shows_alone(live, signed_in, 
     if width > 680:
         page.get_by_role("tab", name="OpenAI").click()
         expect(page.locator("#settings-page-openai")).to_be_visible()
-        expect(page.get_by_role("link", name="← AI Provider")).to_be_hidden()
+        expect(page.get_by_role("link", name="← Tổng quan")).to_be_hidden()
     for name, (heading, level) in headings.items():
         tab = page.get_by_role("tab", name=name)
         tab.click()
@@ -557,7 +598,7 @@ def test_sections_move_with_the_keyboard_and_tab_goes_into_the_content(live, sig
     _context, page = signed_in(viewport={"width": 1280, "height": 800})
     page.goto(f"{live.url}/")
     page.get_by_role("button", name="Cài đặt").click()
-    page.get_by_role("tab", name="Tổng quan kết nối").focus()
+    page.get_by_role("tab", name="Tổng quan").focus()
     for key, name in (
         ("ArrowDown", "OpenAI"),
         ("ArrowDown", "Google Antigravity"),
@@ -567,9 +608,9 @@ def test_sections_move_with_the_keyboard_and_tab_goes_into_the_content(live, sig
         ("ArrowRight", "Thiết bị"),
         ("ArrowDown", "Chrome Extension"),
         ("End", "Giới thiệu"),
-        ("ArrowDown", "Tổng quan kết nối"),
+        ("ArrowDown", "Tổng quan"),
         ("ArrowUp", "Giới thiệu"),
-        ("Home", "Tổng quan kết nối"),
+        ("Home", "Tổng quan"),
         ("ArrowLeft", "Giới thiệu"),
         ("ArrowUp", "Giao diện"),
     ):
@@ -604,7 +645,7 @@ def test_in_forced_colors_only_the_selected_section_draws_a_border(live, signed_
     page.goto(f"{live.url}/")
     page.get_by_role("button", name="Cài đặt").click()
     color = "element => getComputedStyle(element).borderTopColor"
-    selected = page.get_by_role("tab", name="Tổng quan kết nối").evaluate(color)
+    selected = page.get_by_role("tab", name="Tổng quan").evaluate(color)
     canvas = page.locator(".connections-shell").evaluate("e => getComputedStyle(e).backgroundColor")
     for name in ("ASR Model", "Thiết bị", "Giao diện", "Giới thiệu"):
         assert page.get_by_role("tab", name=name).evaluate(color) == canvas, name
@@ -642,7 +683,7 @@ def test_the_open_section_has_focus_so_arrows_work_at_once(live, signed_in):
     page.goto(f"{live.url}/")
     page.get_by_role("button", name="Cài đặt").focus()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("tab", name="Tổng quan kết nối")).to_be_focused()
+    expect(page.get_by_role("tab", name="Tổng quan")).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(page.get_by_role("tab", name="OpenAI")).to_be_focused()
     orientation = page.locator("#settings-tabs")
@@ -663,7 +704,7 @@ def test_settings_breakpoint_change_reconciles_tabs_selection_and_arrows(live, s
     page.wait_for_timeout(100)
     visible = page.locator("#settings-tabs [role=tab]:visible")
     assert [re.sub(r"\s+", " ", tab.inner_text()).strip() for tab in visible.all()] == [
-        "Tổng quan kết nối",
+        "Tổng quan",
         "Xử lý tự động",
         "ASR Model",
         "Diarization",
@@ -672,7 +713,7 @@ def test_settings_breakpoint_change_reconciles_tabs_selection_and_arrows(live, s
         "Giao diện",
         "Giới thiệu",
     ]
-    ai = page.get_by_role("tab", name="Tổng quan kết nối")
+    ai = page.get_by_role("tab", name="Tổng quan")
     expect(ai).to_have_attribute("aria-selected", "true")
     expect(ai).to_have_attribute("tabindex", "0")
     expect(ai).to_have_attribute("aria-controls", "settings-panel-ai")
@@ -691,7 +732,7 @@ def test_settings_breakpoint_change_reconciles_tabs_selection_and_arrows(live, s
     page.wait_for_timeout(100)
     visible = page.locator("#settings-tabs [role=tab]:visible")
     assert [re.sub(r"\s+", " ", tab.inner_text()).strip() for tab in visible.all()] == [
-        "Tổng quan kết nối",
+        "Tổng quan",
         "OpenAI",
         "Google Antigravity",
         "Local AI Sắp hỗ trợ",
@@ -719,10 +760,10 @@ def test_settings_breakpoint_reconciles_focus_for_layout_only_controls(live, sig
     _context, page = signed_in(viewport={"width": 390, "height": 700})
     page.goto(f"{live.url}/")
     page.get_by_role("button", name="Cài đặt").click()
-    page.get_by_role("tab", name="Tổng quan kết nối").click()
+    page.get_by_role("tab", name="Tổng quan").click()
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
 
-    back_link = page.get_by_role("link", name="← AI Provider")
+    back_link = page.get_by_role("link", name="← Tổng quan")
     expect(back_link).to_be_visible()
     back_link.focus()
     expect(back_link).to_be_focused()
@@ -732,7 +773,7 @@ def test_settings_breakpoint_reconciles_focus_for_layout_only_controls(live, sig
     openai_tab = page.get_by_role("tab", name="OpenAI")
     openai_tab.focus()
     page.set_viewport_size({"width": 390, "height": 700})
-    expect(page.get_by_role("tab", name="Tổng quan kết nối")).to_be_focused()
+    expect(page.get_by_role("tab", name="Tổng quan")).to_be_focused()
 
     sign_in = page.locator("#connection-sign-in")
     sign_in.focus()
@@ -824,7 +865,7 @@ def test_each_opener_lands_on_its_provider_page_and_a_new_section_starts_at_its_
     _context, page = signed_in(viewport={"width": 1280, "height": 700})
     page.goto(f"{live.url}/")
     gear = page.get_by_role("button", name="Cài đặt")
-    ai = page.get_by_role("tab", name="Tổng quan kết nối")
+    ai = page.get_by_role("tab", name="Tổng quan")
     body = page.locator(".connections-body")
 
     open_section(page, "Giới thiệu")
@@ -1030,7 +1071,7 @@ def test_provider_settings_use_model_and_notes_copy(live, signed_in):
         "Mức suy luận"
     )
 
-    page.get_by_role("tab", name="Tổng quan kết nối").click()
+    page.get_by_role("tab", name="Tổng quan").click()
     page.get_by_role("button", name=re.compile(r"^Google Antigravity:")).click()
     model_section = page.locator("#antigravity-model-section")
     assert model_section.get_attribute("aria-label") == "Model notes"
@@ -1071,7 +1112,7 @@ def test_settings_heading_levels_and_provider_titles_use_the_two_sans_roles(live
     title_top = page.locator("#settings-panel-devices .settings-kicker").evaluate(
         "e => e.getBoundingClientRect().top"
     )
-    page.get_by_role("tab", name="Tổng quan kết nối").click()
+    page.get_by_role("tab", name="Tổng quan").click()
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
     provider_title = page.locator("#connection-section-title")
     # Provider pages open with the page header (kicker, title, lede), then the bordered
@@ -1219,7 +1260,7 @@ def test_visual_capture_rejects_the_existing_loading_processing_fixture(
 def test_provider_overview_secondary_lines_share_one_line_height(live, signed_in):
     _context, page = signed_in(viewport={"width": 390, "height": 640})
     page.goto(f"{live.url}/")
-    open_section(page, "Tổng quan kết nối")
+    open_section(page, "Tổng quan")
     overview = page.get_by_role("list", name="Các nhà cung cấp AI")
     antigravity = overview.get_by_role("button", name=re.compile(r"^Google Antigravity:")).locator(
         ".provider-overview-status"
@@ -1252,18 +1293,16 @@ def test_phone_sections_become_a_row_above_the_content(live, signed_in, gpu_work
     visible_tabs = page.locator("#settings-tabs [role=tab]:visible")
     assert [re.sub(r"\s+", " ", tab.inner_text()).strip() for tab in visible_tabs.all()] == SECTIONS
     expect(page.locator("#settings-tab-local")).to_be_hidden()
-    page.get_by_role("tab", name="Tổng quan kết nối").click()
+    page.get_by_role("tab", name="Tổng quan").click()
     expect(page.locator("#provider-overview-list").get_by_role("button")).to_have_count(2)
     expect(page.locator("#provider-overview-list [aria-disabled=true]")).to_have_count(1)
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
-    expect(page.get_by_role("tab", name="Tổng quan kết nối")).to_have_attribute(
-        "aria-selected", "true"
-    )
+    expect(page.get_by_role("tab", name="Tổng quan")).to_have_attribute("aria-selected", "true")
     expect(page.locator("#settings-page-openai")).to_be_visible()
-    expect(page.get_by_role("link", name="← AI Provider")).to_be_visible()
+    expect(page.get_by_role("link", name="← Tổng quan")).to_be_visible()
     expect(page.locator("#connection-section-title")).to_be_focused()
     assert overflow(page) <= 0
-    page.get_by_role("link", name="← AI Provider").click()
+    page.get_by_role("link", name="← Tổng quan").click()
     expect(page.locator("#settings-provider-overview")).to_be_visible()
 
     # Both sections are longer than the column here, so a kept scroll would really show.
@@ -1271,7 +1310,7 @@ def test_phone_sections_become_a_row_above_the_content(live, signed_in, gpu_work
     expect(asr_rows(page)).to_have_count(4)
     body.evaluate("element => { element.scrollTop = element.scrollHeight; }")
     assert body.evaluate("element => element.scrollTop") > 0
-    page.get_by_role("tab", name="Tổng quan kết nối").click()
+    page.get_by_role("tab", name="Tổng quan").click()
     assert body.evaluate("element => element.scrollTop") == 0
 
     for name in SECTIONS:
