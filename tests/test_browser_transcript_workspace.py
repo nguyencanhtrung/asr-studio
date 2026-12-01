@@ -30,6 +30,7 @@ pytestmark = pytest.mark.browser
 def test_transcript_first_view_and_context_preserve_editor(live, signed_in, theme, language):
     _context, page = signed_in(viewport={"width": 1440, "height": 900}, color_scheme=theme)
     page.evaluate("lang => localStorage.setItem('asr-studio:lang', lang)", language)
+    seed_meeting(live.settings.data_dir, "No transcript yet", "2026-10-13", duration_seconds=5)
     open_reading_meeting(live, page, title="Transcript workspace")
     page.evaluate("document.fonts.ready")
     search = page.locator("#transcript-search").bounding_box()
@@ -82,6 +83,16 @@ def test_transcript_first_view_and_context_preserve_editor(live, signed_in, them
     expect(first.locator(".segment-timestamp")).to_be_focused()
     expect(page.locator("#selected-segment-text")).to_have_text("We open with the launch plan.")
     assert page.locator("#meeting-audio").evaluate("audio => audio.playbackRate") == 1.5
+    # The card mode is core state: another meeting, even one without a transcript, resets it.
+    page.locator("#context-mode-speakers").click()
+    expect(page.locator("#context-mode-speakers")).to_have_attribute("aria-pressed", "true")
+    page.locator("#recent-list a").filter(has_text="No transcript yet").click()
+    expect(page.locator("#transcript-generation")).to_be_hidden()
+    page.locator("#recent-list a").filter(has_text="Transcript workspace").click()
+    expect(page.locator(".transcript-segment").first).to_be_visible()
+    expect(page.locator("#context-mode-detail")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#context-mode-speakers")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#context-panel-detail")).to_be_visible()
     assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
 
 

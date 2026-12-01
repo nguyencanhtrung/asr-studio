@@ -70,6 +70,7 @@ export const initialState = {
   reviewOnly: false, // existing flags; never a processing or verified status
   reviewedOnly: false, // segments the user marked checked; exclusive with reviewOnly
   speaker: "", // speaker_id the list is narrowed to, "" for everyone
+  contextMode: "detail", // context card mode: "detail" (selected segment) or "speakers" (catalog); a meeting switch resets it
   reviewCursor: null, // last explicitly navigated review row
   selected: null, // id of the generation on screen
   lastCurrent: null, // id of the current generation when the page last looked: a new one takes the selection
@@ -1218,7 +1219,7 @@ function step(state, action) {
       return action.requestEditHistory ? requestHistory(next, shown, next.history.generationId) : out(next);
     }
     case "transcript/meeting-switched":
-      return out(repaint({ ...state, selected: null, lastCurrent: null, error: null, editing: null, renaming: null, query: "", reviewOnly: false, reviewedOnly: false, speaker: "", reviewCursor: null, addName: "", ops: [], history: emptyHistory(state.history.request) }));
+      return out(repaint({ ...state, selected: null, lastCurrent: null, error: null, editing: null, renaming: null, query: "", reviewOnly: false, reviewedOnly: false, speaker: "", contextMode: "detail", reviewCursor: null, addName: "", ops: [], history: emptyHistory(state.history.request) }));
     case "transcript/painted":
       return out(state.ops.some((op) => op.n <= action.through) ? { ...state, ops: state.ops.filter((op) => op.n > action.through) } : state);
 
@@ -1226,6 +1227,8 @@ function step(state, action) {
       return out(repaint({ ...state, query: action.value, reviewCursor: null }));
     case "transcript/review-mode-changed":
       return out(repaint({ ...state, reviewOnly: action.mode === "flagged", reviewedOnly: action.mode === "reviewed", reviewCursor: null }));
+    case "transcript/context-mode-chosen":
+      return out(action.mode === "detail" || action.mode === "speakers" ? repaint({ ...state, contextMode: action.mode }) : state);
     case "transcript/speaker-filter-changed":
       return out(repaint({ ...state, speaker: typeof action.value === "string" ? action.value : "", reviewCursor: null }));
     case "transcript/filters-cleared": {

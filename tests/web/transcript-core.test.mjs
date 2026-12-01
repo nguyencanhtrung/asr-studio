@@ -187,6 +187,21 @@ test("a meeting without transcripts has nothing selected; another meeting starts
   assert.deepEqual(navigation({ ...env.t(), selected: "g2", lastCurrent: "g2" }, empty.transcription).selected, null);
 });
 
+test("the context card mode defaults to detail, accepts only known modes, resets with the meeting and survives a generation change", async () => {
+  const env = await setup();
+  assert.equal(env.t().contextMode, "detail");
+  env.send("transcript/context-mode-chosen", { mode: "speakers" });
+  assert.equal(env.t().contextMode, "speakers");
+  const rev = env.t().rev;
+  env.send("transcript/context-mode-chosen", { mode: "bogus" });
+  assert.equal(env.t().contextMode, "speakers", "an unknown mode is ignored");
+  assert.equal(env.t().rev, rev);
+  env.send("transcript/generation-chosen", { id: "g1" });
+  assert.equal(env.t().contextMode, "speakers", "another transcript of the same meeting keeps the mode");
+  env.send("transcript/meeting-switched");
+  assert.equal(env.t().contextMode, "detail", "another meeting starts on the segment details");
+});
+
 // ---- the one open editor ----
 
 test("opening a second editor closes the first and keeps its unsaved text as a draft", async () => {

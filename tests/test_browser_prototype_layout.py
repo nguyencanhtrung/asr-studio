@@ -58,7 +58,8 @@ def test_notes_shell_matches_prototype_composition(live, signed_in, width, schem
     if width == 390:
         # The document, not a stack of action buttons, must be reached in the
         # initial viewport with navigation collapsed (the prototype's first item
-        # sits at about 800px on a 390x844 phone, labelled actions included).
+        # sits at about 800px, labelled actions included). The test viewport is
+        # 390x900, so `<= 900` is the bottom of the initial viewport.
         first_paragraph = page.locator("#notes-preview li").first.bounding_box()
         assert first_paragraph
         assert first_paragraph["y"] + first_paragraph["height"] <= 900

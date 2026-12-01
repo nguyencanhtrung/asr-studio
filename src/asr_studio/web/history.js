@@ -1429,7 +1429,7 @@ function focusSpeakerCatalog() {
     selector.value = current.id;
     selector.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  setContextMode("speakers");
+  dispatch({ type: "transcript/context-mode-chosen", mode: "speakers" });
   $("#speaker-catalog-title").focus();
 }
 
@@ -2044,6 +2044,7 @@ function renderSpeakerFilter(generation, chosen) {
 
 // Filtering only hides rows: typing, selection and an open editor survive each keystroke.
 function renderTranscriptFilters() {
+  renderContextMode(tstate().contextMode);
   const generation = shownGeneration().generation;
   if (!generation) return;
   const state = tstate();
@@ -2100,12 +2101,6 @@ function renderTranscriptGeneration(generation, editable) {
     context.dataset.generationId = generation.id;
     delete context.dataset.segmentId;
     delete context.dataset.contextKey;
-  }
-  // Another meeting starts on the segment details; a generation switch inside one meeting keeps the chosen mode.
-  const meetingId = nav().meeting?.id || "";
-  if (context.dataset.meetingId !== meetingId) {
-    context.dataset.meetingId = meetingId;
-    setContextMode("detail");
   }
   const renderKey = transcriptRenderKey(generation, editable);
   const mode = $("#generation-mode");
@@ -2238,9 +2233,8 @@ function renderContextActions(generation, segment, visible) {
   for (const id of ["prev", "next"]) $("#context-review-" + id).disabled = !selectSegments(tstate(), generation).review.length;
 }
 
-function setContextMode(mode) {
+function renderContextMode(mode) {
   const context = $("#transcript-context");
-  context.dataset.mode = mode;
   for (const button of context.querySelectorAll("[data-context-mode]")) {
     button.setAttribute("aria-pressed", String(button.dataset.contextMode === mode));
   }
@@ -4066,7 +4060,7 @@ $("#transcript-generation").addEventListener("keydown", (event) => {
   }
 });
 for (const button of document.querySelectorAll("#transcript-context [data-context-mode]")) {
-  button.addEventListener("click", () => setContextMode(button.dataset.contextMode));
+  button.addEventListener("click", () => dispatch({ type: "transcript/context-mode-chosen", mode: button.dataset.contextMode }));
 }
 $("#selected-segment-seek").addEventListener("click", () => {
   segmentRow($("#transcript-context").dataset.segmentId)?.querySelector("button[data-seek-seconds]")?.click();
@@ -4096,7 +4090,7 @@ $("#transcript-segments").addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("button[data-select-segment]")) {
-    setContextMode("detail");
+    dispatch({ type: "transcript/context-mode-chosen", mode: "detail" });
     return;
   }
   const edit = event.target.closest("button[data-edit-segment]");
