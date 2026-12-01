@@ -38,7 +38,6 @@ async def test_history_requires_authentication(client, settings):
 
 async def test_history_orders_by_meeting_date_and_limits_recent_to_three(client, settings):
     await _authorize(client, settings)
-    seed_meeting(settings.data_dir, "undated")
     for day in ("2026-01-31", "2026-02-01", "2025-12-31", "2026-02-01", "2024-02-29"):
         seed_meeting(settings.data_dir, f"m {day}", day)
 
@@ -51,10 +50,9 @@ async def test_history_orders_by_meeting_date_and_limits_recent_to_three(client,
         "2026-01-31",
         "2025-12-31",
         "2024-02-29",
-        None,
     ]
     assert [item["meeting_date"] for item in body["recent"]] == dates[:3]
-    assert body["total"] == 6
+    assert body["total"] == 5
     assert "created_at" not in body["meetings"][0]
 
 
@@ -108,20 +106,20 @@ async def test_patch_title_keeps_notes_source_and_date_edit_bumps_it(client, set
     cleared = await client.patch(
         url, headers=headers, json={"expected_metadata_version": 3, "meeting_date": None}
     )
-    assert cleared.json()["meeting_date"] is None
-    assert cleared.json()["notes_source_version"] == 3
+    assert cleared.status_code == 400
+    assert cleared.json()["detail"]["code"] == "invalid_meeting_date"
 
     added = await client.patch(
-        url, headers=headers, json={"expected_metadata_version": 4, "meeting_date": "2024-02-29"}
+        url, headers=headers, json={"expected_metadata_version": 3, "meeting_date": "2024-02-29"}
     )
     assert added.json()["meeting_date"] == "2024-02-29"
-    assert added.json()["notes_source_version"] == 4
+    assert added.json()["notes_source_version"] == 3
     assert added.json()["language_hint"] == "vi"
 
     noop = await client.patch(
-        url, headers=headers, json={"expected_metadata_version": 5, "meeting_date": "2024-02-29"}
+        url, headers=headers, json={"expected_metadata_version": 4, "meeting_date": "2024-02-29"}
     )
-    assert noop.json()["metadata_version"] == 5
+    assert noop.json()["metadata_version"] == 4
 
 
 async def test_stale_write_is_rejected_with_distinct_code_and_changes_nothing(client, settings):
@@ -214,12 +212,12 @@ async def test_edits_persist_in_sqlite_across_a_new_app(settings):
         await http.patch(
             f"/api/meetings/{meeting_id}",
             headers=headers,
-            json={"expected_metadata_version": 1, "title": "After", "meeting_date": None},
+            json={"expected_metadata_version": 1, "title": "After", "meeting_date": "2026-10-16"},
         )
     async for http in run_app():
         body = (await http.get("/api/meetings")).json()
-    assert [(m["title"], m["meeting_date"]) for m in body["meetings"]] == [("After", None)]
-    assert body["recent"] == []
+    assert [(m["title"], m["meeting_date"]) for m in body["meetings"]] == [("After", "2026-10-16")]
+    assert len(body["recent"]) == 1
     with sqlite3.connect(database_path(settings.data_dir)) as connection:
         assert connection.execute("SELECT notes_source_version FROM meetings").fetchone() == (2,)
     connection.close()

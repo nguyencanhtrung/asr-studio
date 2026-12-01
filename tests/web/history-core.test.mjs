@@ -43,7 +43,7 @@ const meeting = (id = "m1", extra = {}) => ({
   transcription: { generation: GENERATION, task: null },
   ...extra,
 });
-const LIST = { meetings: [meeting("m1"), meeting("m2", { meeting_date: null })], recent: [meeting("m1")], total: 2 };
+const LIST = { meetings: [meeting("m1"), meeting("m2", { meeting_date: "2025-04-10" })], recent: [meeting("m1")], total: 2 };
 
 // The real store and runner over fakes: requests wait in `requests` until a test answers them. The address is a
 // variable the test moves, and every action is stamped with it as the view does.
@@ -271,7 +271,7 @@ test("boot at home shows home, fetches the list and keeps today selected", async
   assert.equal(selectHeading(s).documentTitle, "Workspace · ASR Studio");
 });
 
-test("the calendars share one state: month steps, year entry, month choice, today and undated", async () => {
+test("the calendars share one state: month steps, year entry, month choice, today", async () => {
   const env = await booted("/");
   env.dispatch("calendar-step-clicked", { step: -3 });
   assert.deepEqual(env.state().calendar, { year: 2024, month: 11, selected: "2025-03-04" });
@@ -287,9 +287,6 @@ test("the calendars share one state: month steps, year entry, month choice, toda
   assert.equal(env.state().calendar.selected, "2025-01-09");
   env.dispatch("calendar-arrow-pressed", { date: "9999-12-31", step: 1 });
   assert.equal(env.state().calendar.selected, "2025-01-09", "the year range ends at 9999");
-  env.dispatch("calendar-undated-clicked", { mini: false });
-  assert.equal(env.state().calendar.selected, "undated");
-  assert.equal(env.state().view, "home");
   env.dispatch("calendar-today-clicked", { today: "2025-03-04" });
   assert.deepEqual(env.state().calendar, { year: 2025, month: 2, selected: "2025-03-04" });
   env.dispatch("calendar-step-clicked", { step: 1 });
@@ -299,17 +296,15 @@ test("the calendars share one state: month steps, year entry, month choice, toda
   assert.deepEqual([env.state().calendar.year, env.state().calendar.month], [9999, 11], "no month past the last year");
 });
 
-test("the calendar selector counts the month, the undated group and the day panel", async () => {
+test("the calendar selector counts the month and the day panel", async () => {
   const env = await booted("/");
   const view = selectCalendar(env.state());
   assert.equal(text(view.summary), "2 cuộc họp trong tháng".replace("2", "1"));
-  assert.equal(view.undatedCount, 1);
+  assert.equal("undatedCount" in view, false, "no undated bucket");
   assert.equal(view.day.meetings.length, 1);
   assert.equal(view.cells.length, 42);
   env.dispatch("calendar-undated-clicked", { mini: false });
-  const undated = selectCalendar(env.state());
-  assert.equal(text(undated.day.title), "Chưa đặt ngày");
-  assert.equal(undated.day.meetings[0].id, "m2");
+  assert.equal(env.state().calendar.selected, "2025-03-04", "the removed undated action does nothing");
   env.dispatch("calendar-date-clicked", { date: "2025-03-20", mini: false });
   assert.equal(text(selectCalendar(env.state()).day.emptyText), "Không có cuộc họp trong ngày này.");
 });
@@ -328,7 +323,7 @@ test("a mini calendar click opens the large calendar once, refreshing the list",
   assert.equal(env.state().calendar.selected, "2025-03-06");
 });
 
-test("the meeting header calendar opens on the month of the open meeting's date; an undated meeting keeps the calendar where it was", async () => {
+test("the meeting header calendar opens on the month of the open meeting's date; with no open meeting it keeps the calendar where it was", async () => {
   const env = await booted("/meetings/m1", "m1");
   env.store.dispatch({ type: "history/meeting-loaded", meta: { loadId: env.state().loadId, meetingId: "m1" }, response: { status: 200, body: meeting("m1", { meeting_date: "2024-11-09" }) }, at: at("/meetings/m1") });
   env.dispatch("meeting-calendar-opened");
@@ -339,9 +334,9 @@ test("the meeting header calendar opens on the month of the open meeting's date;
   assert.equal(s.calendar.selected, "2025-03-04", "the selected day is not changed");
   assert.equal(s.focus.target, "calendar-title");
 
-  const undated = await booted("/meetings/m2", "m2");
-  undated.dispatch("meeting-calendar-opened");
-  s = undated.state();
+  const unloaded = await booted("/meetings/m2", "m2");
+  unloaded.dispatch("meeting-calendar-opened");
+  s = unloaded.state();
   assert.equal(s.view, "calendar");
   assert.equal(s.calendar.year, 2025);
   assert.equal(s.calendar.month, 2);
@@ -891,6 +886,13 @@ test("the editor refuses an empty or too long name, a half-typed date and a lock
   env.dispatch("editor-submitted", { title: "New", date: "", badInput: true });
   assert.match(text(env.state().editor.error), /chưa đầy đủ/);
   assert.equal(env.state().editor.focusDate, 1);
+  // An empty date never saves, and the message no longer offers to clear it.
+  env.dispatch("editor-submitted", { title: "New", date: "", badInput: false });
+  assert.match(text(env.state().editor.error), /chưa đầy đủ/);
+  assert.doesNotMatch(text(env.state().editor.error), /Xóa ngày/);
+  assert.equal(env.state().editor.busy, false);
+  assert.equal(env.waiting(PATCH("m1")).length, 0);
+  assert.equal(validMeetingDate(""), false);
   env.dispatch("editor-submitted", { title: "New", date: "0999-04-05", badInput: false });
   assert.match(text(env.state().editor.error), /chưa đầy đủ/);
   assert.equal(validMeetingDate("1000-02-29"), false);
@@ -910,7 +912,7 @@ test("the lock disables the date and the save only while the date differs from t
   let editor = selectEditor(env.state());
   assert.equal(editor.dateDisabled, true);
   assert.match(text(editor.status), /Nguồn đang được dùng để tạo notes/);
-  assert.equal(editor.clearDisabled, true);
+  assert.equal("clearDisabled" in editor, false, "no clear-date control");
   assert.equal(editor.saveDisabled, false);
   env.dispatch("editor-edited", { date: "" });
   editor = selectEditor(env.state());
@@ -1351,9 +1353,7 @@ test("the sidebar marks the open meeting and explains an empty library", async (
   const none = { ...initialState, total: 0 };
   assert.equal(selectSidebar(none).emptyHidden, false);
   assert.equal(text(selectSidebar(none).emptyText), "Cuộc họp đã lưu sẽ xuất hiện tại đây.");
-  const undated = { ...initialState, total: 3, recent: [] };
-  assert.equal(text(selectSidebar(undated).emptyText), "Chưa có cuộc họp nào có ngày. Mở nhóm Chưa đặt ngày trong lịch.");
-  assert.equal(selectSidebar(undated).workspaceEmptyHidden, true);
+  assert.equal(selectSidebar({ ...initialState, total: 3, recent: [] }).workspaceEmptyHidden, true);
 });
 
 // ---- the reducer's own guards, driven without the runner (which would also drop most stale answers) ----
@@ -1528,4 +1528,13 @@ test("Settings changing rereads the open meeting, and a failed read leaves it on
   assert.deepEqual(s.meeting.transcription.asr_models, [{ id: "auto", chosen: true }]);
 
   assert.deepEqual(step(bootedState(), { type: "history/asr-settings-changed" }).effects, []); // no meeting open
+});
+
+test("no undated wording or clear-date control is left in the web UI", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../../src/asr_studio/web/", import.meta.url);
+  for (const name of readdirSync(dir).filter((file) => /\.(js|html|css)$/.test(file))) {
+    const source = readFileSync(new URL(name, dir), "utf8");
+    assert.doesNotMatch(source, /Chưa đặt ngày|Undated|cal-undated|edit-clear-date|Xóa ngày/, name);
+  }
 });

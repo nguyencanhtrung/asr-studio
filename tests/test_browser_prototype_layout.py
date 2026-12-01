@@ -82,7 +82,6 @@ def test_notes_shell_matches_prototype_composition(live, signed_in, width, schem
         page.locator("#sidebar-toggle").click()
     mini_calendar = page.locator("#mini-calendar")
     expect(mini_calendar.locator(".cal-step")).to_have_count(2)
-    expect(mini_calendar.locator(".cal-undated")).to_be_visible()
     expect(mini_calendar.locator(".calendar-picker-disclosure")).to_be_visible()
     expect(mini_calendar.locator(".calendar-picker-disclosure .cal-month")).to_be_hidden()
     expect(mini_calendar.locator(".calendar-picker-disclosure .cal-year")).to_be_hidden()

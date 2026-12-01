@@ -59,7 +59,7 @@ test("server error details are resolved by code instead of leaking raw English",
 });
 
 // Real store and runner over fakes: requests wait in `calls` until a test answers them.
-function setup({ readDate = () => null } = {}) {
+function setup({ readDate = () => null, date = "2026-10-14" } = {}) {
   const calls = [];
   const fetch = (url, init) =>
     new Promise((resolve, reject) => {
@@ -128,7 +128,7 @@ function setup({ readDate = () => null } = {}) {
     await tick();
   };
   const is = (method, path) => (c) => c.method === method && c.url.includes(path);
-  const form = { title: "Weekly sync", date: "", language: "en" };
+  const form = { title: "Weekly sync", date, language: "en" };
   return {
     store,
     calls,
@@ -352,6 +352,8 @@ test("form validation gates the one button", async () => {
   assert.equal(canSubmit(env.state()), false);
   edit({ language: "" });
   assert.equal(canSubmit(env.state()), false);
+  edit({ date: "" });
+  assert.equal(canSubmit(env.state()), false);
   edit({ date: "2026-1-2" });
   assert.equal(canSubmit(env.state()), false);
   edit({ date: "0999-10-28" });
@@ -381,7 +383,7 @@ test("one button: cleans, creates the upload, uploads with progress, checks, the
   await env.answer(env.is("POST", "/u1/complete"), 200, { status: "ready" });
   assert.equal(env.state().phase, "creating");
   const create = env.calls.find((c) => c.url === "/api/meetings");
-  assert.deepEqual(JSON.parse(create.init.body), { upload_id: "u1", title: "Weekly sync", meeting_date: null, language_hint: "en" });
+  assert.deepEqual(JSON.parse(create.init.body), { upload_id: "u1", title: "Weekly sync", meeting_date: "2026-10-14", language_hint: "en" });
   await env.answer(env.is("POST", "/api/meetings"), 201, { meeting: { id: "m 1" } });
   assert.equal(env.state().phase, "saved");
   assert.deepEqual(env.written, [
@@ -1161,7 +1163,7 @@ const AUDIO = { name: "Weekly sync.m4a", size: 60 };
 
 test("a local metadata read fills the date before any upload and sends it with the meeting", async () => {
   let finish;
-  const env = setup({ readDate: (file) => {
+  const env = setup({ date: "", readDate: (file) => {
     assert.equal(file, VIDEO);
     return new Promise((resolve) => { finish = resolve; });
   } });
@@ -1193,7 +1195,7 @@ test("a local metadata read fills the date before any upload and sends it with t
 test("metadata never overwrites a manual date or a date cleared during the read", async () => {
   for (const date of ["2026-10-15", ""]) {
     let finish;
-    const env = setup({ readDate: () => new Promise((resolve) => { finish = resolve; }) });
+    const env = setup({ date: "", readDate: () => new Promise((resolve) => { finish = resolve; }) });
     await selected(env, VIDEO);
     env.store.dispatch({ type: "shell/form-edited", form: { ...env.form, date }, dateEdited: true });
     finish("2026-10-14");
@@ -1205,7 +1207,7 @@ test("metadata never overwrites a manual date or a date cleared during the read"
 });
 
 test("a new file clears the old suggested date but preserves a manual one", async () => {
-  const env = setup({ readDate: () => "2026-10-14" });
+  const env = setup({ date: "", readDate: () => "2026-10-14" });
   await selected(env, VIDEO);
   await tick();
   env.store.dispatch({ type: "shell/file-selected", file: FILE });
@@ -1218,7 +1220,7 @@ test("a new file clears the old suggested date but preserves a manual one", asyn
 
 test("old metadata replies are ignored after replacement or closing and reopening", async () => {
   const pending = [];
-  const env = setup({ readDate: () => new Promise((resolve) => pending.push(resolve)) });
+  const env = setup({ date: "", readDate: () => new Promise((resolve) => pending.push(resolve)) });
   await selected(env, VIDEO);
   const oldRequest = env.state().dateRequest;
   env.store.dispatch({ type: "shell/file-selected", file: { ...VIDEO, name: "other.mp4" } });
@@ -1235,13 +1237,17 @@ test("old metadata replies are ignored after replacement or closing and reopenin
   assert.equal(env.state().form.date, "");
 });
 
-test("missing, invalid and unreadable metadata leave upload available", async () => {
+test("missing, invalid and unreadable metadata leave the date to the user", async () => {
   for (const readDate of [() => null, () => "2026-02-30", () => { throw new Error("unreadable"); }]) {
-    const env = setup({ readDate });
+    const env = setup({ date: "", readDate });
     await selected(env, VIDEO);
     await tick();
     assert.equal(env.state().dateReading, false);
     assert.equal(env.state().form.date, "");
+    assert.equal(canSubmit(env.state()), false); // no date from metadata: the user must type one
+    assert.equal(selectView(env.state()).createDisabled, true);
+    assert.equal(selectView(env.state()).guidance.text, "Nhập ngày họp hợp lệ để tiếp tục.");
+    env.store.dispatch({ type: "shell/form-edited", form: { ...env.form, date: "2026-10-15" }, dateEdited: true });
     assert.equal(canSubmit(env.state()), true);
   }
 });

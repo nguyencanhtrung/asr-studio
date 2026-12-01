@@ -9,6 +9,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -228,6 +229,7 @@ def run(duration: int, edge_limit: int) -> None:
                         json={
                             "upload_id": upload_id,
                             "title": "Chunk proxy proof",
+                            "meeting_date": date.today().isoformat(),
                             "language_hint": "en",
                         },
                     ),

@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 from seeding import seed_meeting
 from test_browser_history import live as live
@@ -22,36 +21,17 @@ SPEC.loader.exec_module(offline_smoke)
 pytestmark = pytest.mark.browser
 
 
-def test_undated_history_fixture_supports_title_edit_and_save(live, signed_in):
-    meeting_title = "Offline smoke undated history target"
+def test_history_fixture_supports_title_edit_and_save(live, signed_in):
+    meeting_title = "Offline smoke history target"
     meeting_id = seed_meeting(live.settings.data_dir, meeting_title)
     _context, page = signed_in()
     page.set_default_timeout(5_000)
     assert page.url == f"{live.url}/"
 
-    # The smoke previously waited for this link immediately after opening `/`.
-    # An undated meeting is not in the recent list until its calendar group is selected.
-    meeting_link = page.locator(f'a[href="/meetings/{meeting_id}"]')
-    with pytest.raises(PlaywrightTimeoutError):
-        meeting_link.wait_for(state="visible", timeout=350)
-
     stages: list[str] = []
+    offline_smoke.open_history_meeting(page, meeting_id, on_stage=stages.append)
 
-    def record_stage(name: str) -> None:
-        stages.append(name)
-        if name == "open_matching_day_panel_link":
-            expect(page.locator("#day-panel-title")).to_have_text("Chưa đặt ngày")
-            expect(
-                page.locator(f'#day-panel-list a[href="/meetings/{meeting_id}"]')
-            ).to_be_visible()
-
-    offline_smoke.open_undated_history_meeting(page, meeting_id, on_stage=record_stage)
-
-    assert stages == [
-        "select_undated_calendar_group",
-        "open_matching_day_panel_link",
-        "wait_for_meeting_view",
-    ]
+    assert stages == ["open_recent_list_link", "wait_for_meeting_view"]
     expect(page.locator("#meeting-title")).to_have_text(meeting_title, timeout=5_000)
 
     edited_title = "Offline smoke title edit saved"

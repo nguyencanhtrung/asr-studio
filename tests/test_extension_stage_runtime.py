@@ -169,7 +169,8 @@ def _ready_capable_workflow(
             (gate_admission, None if gate_admission == "enabled" else "maintenance"),
         )
         connection.execute(
-            "INSERT INTO meetings(id, title, language_hint) VALUES (?, 'Stage fixture', 'vi')",
+            "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+            "VALUES (?, 'Stage fixture', '2026-01-15', 'vi')",
             (meeting_id,),
         )
         if source_changed:
@@ -2535,7 +2536,8 @@ def test_diarization_rollback_fence_does_not_starve_later_community_work(tmp_pat
             meeting_id = f"fence-meeting-{index}"
             session_id = f"{index:032x}"
             connection.execute(
-                "INSERT INTO meetings(id, title, language_hint) VALUES (?, 'Fence', 'vi')",
+                "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+                "VALUES (?, 'Fence', '2026-01-15', 'vi')",
                 (meeting_id,),
             )
             connection.execute(

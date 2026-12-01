@@ -8,6 +8,8 @@ loaded page gives.
 
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 from notes_helpers import rerun_transcript, seed_cited_notes, seed_completed_transcript
 from playwright.sync_api import expect
@@ -20,11 +22,11 @@ from test_browser_task_progress import CONTRAST_JS, record_requests, running_not
 
 from asr_studio.notes import update_note
 from asr_studio.recordings import update_meeting
+from asr_studio.storage import database_path
 from asr_studio.tasks import finish_canceled_task, update_current_generation_speaker_name
 
 pytestmark = pytest.mark.browser
 
-NO_DATE = "Chưa đặt ngày"
 RE_RUN_NOTE = (
     "Transcript hiện tại là một lần chép lời khác với bản chụp này, "
     "nên đoạn được đánh dấu chỉ khớp theo mốc thời gian."
@@ -66,10 +68,8 @@ def test_a_transcript_edit_marks_the_saved_notes_as_changed(live, signed_in):
     [
         ("2026-10-19", {"title": "Renamed"}, "Nguồn hiện tại"),
         ("2026-10-19", {"date": "2026-10-20"}, "Nguồn đã thay đổi"),
-        ("2026-10-19", {"date": ""}, "Nguồn đã thay đổi"),
-        (None, {"date": "2026-10-20"}, "Nguồn đã thay đổi"),
     ],
-    ids=["title only", "date changed", "date cleared", "date added"],
+    ids=["title only", "date changed"],
 )
 def test_only_a_date_edit_marks_the_notes_as_changed_never_the_title(
     live, signed_in, date, fields, label
@@ -87,8 +87,6 @@ def test_only_a_date_edit_marks_the_notes_as_changed_never_the_title(
         page.locator("#edit-title").fill(fields["title"])
     if fields.get("date"):
         page.locator("#edit-date").fill(fields["date"])
-    elif "date" in fields:
-        page.locator("#edit-clear-date").click()
     # The save makes the page read the notes again; wait for that answer before asserting.
     with page.expect_response(
         lambda response: (
@@ -111,19 +109,31 @@ def test_only_a_date_edit_marks_the_notes_as_changed_never_the_title(
 
 @pytest.mark.parametrize("viewport", [DESKTOP, NARROW], ids=["desktop", "narrow"])
 @pytest.mark.parametrize(
-    ("date", "shown"), [("2026-10-19", "2026-10-19"), (None, NO_DATE)], ids=["dated", "undated"]
+    ("legacy_null", "shown"), [(False, "2026-10-19"), (True, "—")], ids=["dated", "legacy-null"]
 )
 def test_the_card_shows_the_meeting_date_the_snapshot_was_made_with(
-    live, signed_in, viewport, date, shown
+    live, signed_in, viewport, legacy_null, shown
 ):
     _context, page = signed_in(viewport=viewport)
-    meeting_id, _revision, snapshot, _ids = dated_notes(live, date)
+    meeting_id, _revision, snapshot, _ids = dated_notes(live, "2026-10-19")
+    if legacy_null:  # a snapshot made before every meeting had a date; no meeting is undated now
+        with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
+            connection.execute("DROP TRIGGER notes_sources_update_guard")
+            connection.execute(
+                "UPDATE notes_sources "
+                "SET snapshot_json = json_set(snapshot_json, '$.meeting_date', NULL)"
+            )
     open_notes(live, page, meeting_id)
     page.locator(CHIP).first.click()
     expect(page.locator("#notes-source-text")).to_have_text(snapshot["segments"][0]["text"])
 
     expect(page.locator("#notes-source-date")).to_have_text(shown)
-    expect(page.locator("#notes-source-difference")).to_be_hidden()
+    if legacy_null:
+        expect(page.locator("#notes-source-difference")).to_have_text(
+            "Ngày họp hiện tại (2026-10-19) khác ngày họp trong bản chụp (—)."
+        )
+    else:
+        expect(page.locator("#notes-source-difference")).to_be_hidden()
     assert page.evaluate(OVERFLOW) == 0
 
 
@@ -135,18 +145,8 @@ def test_the_card_shows_the_meeting_date_the_snapshot_was_made_with(
             "2026-10-20",
             "Ngày họp hiện tại (2026-10-20) khác ngày họp trong bản chụp (2026-10-19).",
         ),
-        (
-            "2026-10-19",
-            None,
-            f"Ngày họp hiện tại ({NO_DATE}) khác ngày họp trong bản chụp (2026-10-19).",
-        ),
-        (
-            None,
-            "2026-10-20",
-            f"Ngày họp hiện tại (2026-10-20) khác ngày họp trong bản chụp ({NO_DATE}).",
-        ),
     ],
-    ids=["changed", "cleared", "added"],
+    ids=["changed"],
 )
 def test_a_date_edited_after_the_notes_is_said_on_the_card_which_keeps_the_saved_date(
     live, signed_in, date, later, note
@@ -157,7 +157,7 @@ def test_a_date_edited_after_the_notes_is_said_on_the_card_which_keeps_the_saved
     page.locator(CHIP).first.click()
     difference = page.locator("#notes-source-difference")
     expect(page.locator("#notes-source-text")).to_have_text(snapshot["segments"][0]["text"])
-    expect(page.locator("#notes-source-date")).to_have_text(date or NO_DATE)
+    expect(page.locator("#notes-source-date")).to_have_text(date)
     expect(difference).to_be_hidden()
 
     update_meeting(
@@ -169,7 +169,7 @@ def test_a_date_edited_after_the_notes_is_said_on_the_card_which_keeps_the_saved
     )
 
     expect(difference).to_have_text(note, timeout=10_000)
-    expect(page.locator("#notes-source-date")).to_have_text(date or NO_DATE)  # still the snapshot's
+    expect(page.locator("#notes-source-date")).to_have_text(date)  # still the snapshot's
 
 
 @pytest.mark.parametrize(
@@ -179,9 +179,8 @@ def test_a_date_edited_after_the_notes_is_said_on_the_card_which_keeps_the_saved
             "2026-10-20",
             "Ngày họp hiện tại (2026-10-20) khác ngày họp trong bản chụp (2026-10-19).",
         ),
-        (None, f"Ngày họp hiện tại ({NO_DATE}) khác ngày họp trong bản chụp (2026-10-19)."),
     ],
-    ids=["changed", "cleared"],
+    ids=["changed"],
 )
 def test_a_card_opened_after_a_date_edit_shows_the_date_the_snapshot_was_made_with(
     live, signed_in, later, note
@@ -402,11 +401,9 @@ def test_the_lock_holds_through_a_cancel_request_until_the_run_has_stopped(live,
     page.locator("#meeting-actions").click()
 
     page.get_by_role("button", name="Sửa thông tin").click()
-    date, clear_date, title = (
-        page.locator(f"#edit-{name}") for name in ("date", "clear-date", "title")
-    )
+    date, title = (page.locator(f"#edit-{name}") for name in ("date", "title"))
     expect(date).to_be_disabled()
-    expect(clear_date).to_be_disabled()
+    expect(page.locator("#edit-clear-date")).to_have_count(0)
     expect(title).to_be_enabled()  # the title never touches the source
 
     cancel.click()
@@ -415,7 +412,6 @@ def test_the_lock_holds_through_a_cancel_request_until_the_run_has_stopped(live,
     settle(page, 1_500)  # and the next poll of the notes confirms it
     expect(lock).to_be_visible()
     expect(date).to_be_disabled()
-    expect(clear_date).to_be_disabled()
     page.locator("#meeting-tab-transcript").click()
     edits = page.locator(".segment-edit-button")
     expect(edits).to_have_count(2)
@@ -427,7 +423,6 @@ def test_the_lock_holds_through_a_cancel_request_until_the_run_has_stopped(live,
     )
     expect(lock).to_be_hidden(timeout=10_000)
     expect(date).to_be_enabled()
-    expect(clear_date).to_be_enabled()
     for edit in (edits.first, edits.last, page.locator(".speaker-chip").first):
         expect(edit).to_be_enabled()
     expect(page.locator("#notes-status")).to_contain_text("Worker đã xác nhận hủy")

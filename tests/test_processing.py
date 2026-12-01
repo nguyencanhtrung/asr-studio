@@ -565,7 +565,8 @@ def _ready_source(tmp_path: Path, label: str = "0") -> tuple[Path, str, str]:
     with sqlite3.connect(database_path(data_dir)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO meetings(id, title, language_hint) VALUES (?, ?, 'vi')",
+            "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+            "VALUES (?, ?, '2026-01-15', 'vi')",
             (meeting_id, "Processing fixture"),
         )
         connection.execute(
@@ -835,7 +836,8 @@ def test_ready_handoff_rolls_back_workflow_with_ready_publication(tmp_path):
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO meetings(id, title, language_hint) VALUES (?, 'Rollback', 'vi')",
+            "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+            "VALUES (?, 'Rollback', '2026-01-15', 'vi')",
             (meeting_id,),
         )
         connection.execute(

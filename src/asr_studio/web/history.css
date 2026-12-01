@@ -140,7 +140,6 @@
 .cal-today,
 .cal-month,
 .cal-year,
-.cal-undated,
 .cal-more {
   border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
@@ -159,7 +158,6 @@
 
 .cal-step:hover,
 .cal-today:hover,
-.cal-undated:hover,
 .cal-more:hover {
   border-color: var(--control-border);
   background: var(--surface);
@@ -258,19 +256,7 @@
   text-align: center;
 }
 
-.cal-undated {
-  display: flex;
-  min-height: 28px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 9px;
-  text-align: left;
-}
 
-.cal-undated.is-selected {
-  border-color: var(--line-strong);
-  background: var(--teal-wash);
-}
 
 /* ---- large calendar ---- */
 .calendar-view {
@@ -382,10 +368,6 @@
   text-align: left;
 }
 
-.calendar-large .cal-undated {
-  align-self: flex-start;
-  min-width: 220px;
-}
 
 .day-panel header {
   display: flex;
@@ -625,10 +607,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.edit-date-row .text-button {
-  white-space: nowrap;
 }
 
 .meeting-edit .field-help {
@@ -1113,7 +1091,7 @@ button.speaker-chip:disabled .speaker-chip-mark {
 .calendar-view .calendar-large .cal-month { width: 120px; }
 .calendar-view .calendar-large .cal-year { width: 74px; }
 .calendar-view .calendar-large .cal-summary { grid-column: 1 / -1; margin: 0 0 8px; font-family: var(--font-sans); font-size: var(--text-label); }
-.calendar-view .calendar-large :is(.cal-weekdays,.cal-days,.cal-undated) { grid-column: 1 / -1; }
+.calendar-view .calendar-large :is(.cal-weekdays,.cal-days) { grid-column: 1 / -1; }
 .calendar-view .calendar-large .cal-weekdays { padding: 4px 0; }
 .calendar-view .calendar-large .cal-cell { min-width: 0; min-height: 98px; padding: 8px; border: 1px solid transparent; border-radius: var(--radius-sm); }
 .calendar-view .calendar-large .cal-cell:has(.is-selected) { border-color: var(--accent); background: var(--accent-soft); }
@@ -1123,7 +1101,6 @@ button.speaker-chip:disabled .speaker-chip-mark {
 .calendar-view .calendar-large .cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .calendar-view .calendar-large .cal-count { min-width: 12px; padding: 0 2px; font-size: var(--text-label); }
 .calendar-view .calendar-large .cal-chip { padding: 3px 5px; border-left: 0; border-radius: 4px; font-size: var(--text-control); }
-.calendar-view .calendar-large .cal-undated { display: inline-flex; gap: 10px; justify-self: start; min-width: 0; width: auto; margin-top: 4px; background: var(--surface); }
 .calendar-view .day-panel { position: sticky; top: 84px; padding: 18px; }
 .calendar-view .day-panel h3 { font-family: var(--font-serif); font-size: var(--text-title); font-weight: 470; }
 .calendar-view .day-meeting { padding: 12px; border-radius: var(--radius-sm); background: var(--surface); }
@@ -1178,7 +1155,6 @@ button.speaker-chip:disabled .speaker-chip-mark {
 .cal-foot .cal-summary { min-width: 0; }
 .cal-foot .cal-today { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: var(--text-label); font-weight: 600; white-space: nowrap; }
 .cal-foot .cal-today:hover { background: transparent; text-decoration: underline; }
-.cal-undated { min-height: 28px; border-color: var(--control-border); border-radius: var(--radius-control, 7px); background: transparent; font-size: var(--text-control); }
 
 /* Full calendar */
 .calendar-eyebrow { margin: 0; color: var(--ink-3); font-family: var(--font-mono); font-size: var(--text-label); letter-spacing: .07em; text-transform: uppercase; }
@@ -1202,7 +1178,6 @@ button.speaker-chip:disabled .speaker-chip-mark {
 .calendar-view .calendar-large .cal-chip { padding: 4px 6px; border-radius: 4px; background: var(--accent-soft); font-size: var(--text-label); font-weight: 600; }
 .calendar-view .calendar-large .cal-chip:hover { text-decoration: underline; }
 .calendar-view .calendar-large .cal-more { border: 0; background: transparent; color: var(--accent); font-family: var(--font-mono); font-size: var(--text-label); }
-.calendar-view .calendar-large .cal-undated { border-radius: var(--radius-control, 7px); }
 .calendar-view .day-panel { top: 85px; padding: 18px; }
 .day-panel-empty-wrap { padding: 25px 8px; color: var(--ink-3); text-align: center; }
 .day-panel-empty-wrap[hidden] { display: none; }

@@ -3529,3 +3529,22 @@ remain unchanged.
 **Tag / target.** privacy, architecture, UX. Targets: Extension stage policy,
 automatic processing and frontend guidance. Scope: [#277](https://github.com/nguyencanhtrung/asr-studio/issues/277),
 [PR #294](https://github.com/nguyencanhtrung/asr-studio/pull/294).
+
+### Required meeting date
+
+**Problem.** Upload reads the date from file metadata and Extension recordings use the
+capture date, so the "Chưa đặt ngày" calendar bucket only served files without
+metadata and manual date clearing.
+
+**Change.** `meeting_date` is required. Schema v26 fills NULL rows from the date part
+of `created_at` and adds triggers that reject a NULL date on insert or update. The API
+returns 400 `invalid_meeting_date` for a missing or null date. The upload dialog
+requires a date (metadata prefills it), the editor loses **Xóa ngày**, and the calendar
+loses the undated bucket. Old notes snapshots without a date show **—**.
+
+**Compatibility.** Forward-only data fill; migration does not bump metadata or notes
+source versions, so existing notes are not marked stale. Clients that send no date get
+400.
+
+**Tag / target.** UX, data. Targets: `storage.py`, `recordings.py`, `routes.py`, upload
+dialog, meeting editor, calendar.

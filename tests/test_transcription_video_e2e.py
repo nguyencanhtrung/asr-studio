@@ -117,6 +117,7 @@ async def test_video_import_worker_transcription_and_saved_transcript(tmp_path):
                     json={
                         "upload_id": upload_id,
                         "title": f"Video proof: {video_path.stem}",
+                        "meeting_date": "2026-01-15",
                         "language_hint": "en",
                     },
                 )
