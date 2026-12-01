@@ -70,14 +70,13 @@ identity headers or infer a tailnet from the client address.
 Open the canonical link with:
 
 ```sh
-docker compose exec -T app python -m asr_studio.cli access show
+make key
 ```
 
 Select a configured GUI alias before the CLI reads authentication state:
 
 ```sh
-docker compose exec -T app python -m asr_studio.cli access show \
-  --origin https://asr.tailnet.example
+make key ARGS="--origin https://asr.tailnet.example"
 ```
 
 The command rejects an unconfigured origin and prints no access link. The token remains in the URL

@@ -442,7 +442,7 @@ def test_startup_checks_complete_community_model_then_preflights_before_services
     assert build < image_version < model_prepare < runtime_check < services < install_check
     assert "asr_studio.cli access show" not in commands
     assert "access details are withheld from non-interactive output" in result.stdout
-    assert "docker compose exec -T app python -m asr_studio.cli access show" in result.stdout
+    assert "make key" in result.stdout
     assert "--network none" in commands[image_version]
     assert "HF_HUB_OFFLINE=0" in commands[model_prepare]
     assert "TRANSFORMERS_OFFLINE=0" in commands[model_prepare]
