@@ -209,8 +209,6 @@ def test_transcript_layout_and_real_audio_transport(
               const controls = [
                 box('#transcript-search'),
                 box('#transcript-filters .transcript-review-filter'),
-                box('#transcript-review-prev'),
-                box('#transcript-review-next'),
               ];
               return {
                 controls,
@@ -222,20 +220,21 @@ def test_transcript_layout_and_real_audio_transport(
               };
             }"""
         )
+        # Search and the review segments share the top row; the wrapping navigation follows.
         assert toolbar["topDelta"] <= 8, toolbar
         assert toolbar["status"]["top"] >= toolbar["rowBottom"] - 1, toolbar
         assert toolbar["overflow"] <= 0, toolbar
         expect(page.locator("#transcript-filter-status")).to_contain_text("3/3")
 
         # A real query reveals the clear action; it remains reachable and inside the reading
-        # column rather than being clipped by the one-row default navigation treatment.
+        # toolbar rather than being clipped by the one-row default navigation treatment.
         page.locator("#transcript-search").fill("Costs look high")
         clear = page.locator("#transcript-clear-filters")
         expect(clear).to_be_visible()
         assert clear.evaluate(
             """element => {
               const box = element.getBoundingClientRect();
-              const column = document.querySelector('.transcript-reading-column')
+              const column = document.querySelector('#transcript-filters')
                 .getBoundingClientRect();
               return box.left >= column.left && box.right <= column.right
                 && box.top >= 0 && box.bottom <= innerHeight;
@@ -244,10 +243,10 @@ def test_transcript_layout_and_real_audio_transport(
         page.locator("#transcript-clear-filters").click()
         assert geometry["context"]["x"] >= geometry["reading"]["right"] - 1, geometry
         assert geometry["reading"]["width"] / geometry["context"]["width"] >= 1.6, geometry
-        assert page.locator("#transcript-context").evaluate("element => element.open")
+        expect(page.locator("#context-mode-detail")).to_have_attribute("aria-pressed", "true")
     else:
         assert geometry["context"]["width"] <= width, geometry
-        page.locator("#transcript-context > summary").click()
+        page.locator("#context-mode-speakers").click()
         expect(page.locator("#speaker-catalog-title")).to_be_visible()
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
 
@@ -310,7 +309,7 @@ def _place_context_at_sticky_edge(page):
             behavior: 'instant',
           });
           context.scrollTop = 0;
-          context.querySelector(':scope > summary').focus({preventScroll: true});
+          context.querySelector('#context-mode-detail').focus({preventScroll: true});
           await new Promise(requestAnimationFrame);
           await new Promise(requestAnimationFrame);
         }"""
@@ -400,6 +399,7 @@ def test_desktop_context_keyboard_controls_clear_of_actual_audio_dock(
     else:
         expect(page.locator("#meeting-audio")).to_be_hidden()
 
+    page.locator("#context-mode-speakers").click()
     _place_context_at_sticky_edge(page)
     _assert_context_and_focused_control_clear_of_dock(page)
     # Travel through the real native tab order to the controls below a long
@@ -456,7 +456,8 @@ def test_desktop_context_natural_tab_entry_stays_above_dock(
     )
     # No explicit page scroll or sticky-position setup: enter the real context
     # where the browser puts it, then check every native Tab stop in the catalog.
-    page.locator("#transcript-context > summary").focus()
+    page.locator("#context-mode-speakers").click()
+    page.locator("#context-mode-detail").focus()
     for _ in range(100):
         geometry = page.evaluate(
             """() => {
@@ -519,13 +520,17 @@ def test_phone_transcript_rows_keep_controls_above_full_width_text(
             };
           };
           const timestamp = rect(row.querySelector(':scope > .segment-timestamp'));
-          const head = rect(row.querySelector(':scope > .segment-head'));
+          const head = rect(row.querySelector(':scope > .segment-head .segment-speaker'));
           const speaker = rect(row.querySelector(':scope > .segment-head .segment-speaker'));
           const edit = rect(row.querySelector(':scope > .segment-head .segment-edit-button'));
           const reviewGroup = row.querySelector(':scope > .segment-review-group');
           const review = rect(reviewGroup.querySelector('.segment-review-control'));
           const checkbox = rect(reviewGroup.querySelector('input[data-segment-review]'));
-          const topControls = [timestamp, head, review];
+          const selectButton = row.querySelector(
+            ':scope > .segment-head .segment-select-button');
+          const select = selectButton && selectButton.getClientRects().length
+            ? rect(selectButton) : null;
+          const topControls = [timestamp, head, edit, review, select].filter(Boolean);
           const text = rect(row.querySelector(':scope > .segment-text'));
           const overlaps = (left, right) => left.left < right.right - 0.5
             && right.left < left.right - 0.5
@@ -540,6 +545,7 @@ def test_phone_transcript_rows_keep_controls_above_full_width_text(
             edit,
             review,
             checkbox,
+            select,
             topControls,
             overlap: topControls.some((left, index) =>
               topControls.slice(index + 1).some(right => overlaps(left, right))),
@@ -596,7 +602,7 @@ def test_phone_review_status_keeps_controls_and_live_actions_reachable(
               const visible = element => element && !element.hidden
                 && element.getClientRects().length ? rect(element) : null;
               const timestamp = rect(row.querySelector(':scope > .segment-timestamp'));
-              const head = rect(row.querySelector(':scope > .segment-head'));
+              const head = rect(row.querySelector(':scope > .segment-head .segment-speaker'));
               const speaker = rect(row.querySelector(':scope > .segment-head .segment-speaker'));
               const edit = rect(row.querySelector(':scope > .segment-head .segment-edit-button'));
               const reviewGroup = row.querySelector(':scope > .segment-review-group');
@@ -609,10 +615,14 @@ def test_phone_review_status_keeps_controls_and_live_actions_reachable(
                 && right.left < left.right - 0.5
                 && left.top < right.bottom - 0.5
                 && right.top < left.bottom - 0.5;
-              const metadata = [timestamp, head, review];
+              const selectButton = row.querySelector(
+                ':scope > .segment-head .segment-select-button');
+              const select = selectButton && selectButton.getClientRects().length
+                ? rect(selectButton) : null;
+              const metadata = [timestamp, head, edit, review, select].filter(Boolean);
               const actions = [status, reload].filter(Boolean);
               return {
-                row: rect(row), timestamp, head, speaker, edit, review, checkbox,
+                row: rect(row), timestamp, head, speaker, edit, review, checkbox, select,
                 status, reload, text,
                 metadataOverlap: metadata.some((left, index) =>
                   metadata.slice(index + 1).some(right => overlaps(left, right))),
@@ -640,6 +650,9 @@ def test_phone_review_status_keeps_controls_and_live_actions_reachable(
                 geometry["timestamp"]["bottom"],
                 geometry["head"]["bottom"],
                 geometry["review"]["bottom"],
+                geometry["edit"]["bottom"],
+                geometry["checkbox"]["bottom"],
+                geometry["select"]["bottom"] if geometry["select"] else geometry["edit"]["bottom"],
                 geometry["status"]["bottom"],
                 geometry["reload"]["bottom"]
                 if geometry["reload"]
@@ -707,6 +720,7 @@ def test_transcript_edit_search_and_speaker_controls_remain_usable(live, signed_
     page.locator("#transcript-clear-filters").click()
     expect(page.locator(".transcript-segment").first).to_be_visible()
 
+    page.locator("#context-mode-speakers").click()
     speaker = page.locator("#speaker-catalog-list > li").first
     speaker.locator(".speaker-chip").click()
     name_input = speaker.locator("input")
@@ -1033,3 +1047,36 @@ def test_review_reveal_preserves_focus_start_for_oversized_segment(live, signed_
     assert geometry["top"] < geometry["floor"] - 24, geometry
     assert geometry["timestampTop"] >= geometry["ceiling"] - 1, geometry
     assert geometry["timestampBottom"] <= geometry["floor"] + 1, geometry
+
+
+def test_toolbar_review_segments_and_speaker_filter_narrow_the_rows(live, signed_in, tmp_path):
+    _context, page = signed_in(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    segments = _tall_context_segments()
+    segments[1]["speaker_id"] = segments[1]["original_speaker_id"] = "SPEAKER_01"
+    segments[2]["review_reasons"] = ["overlap"]
+    _open_transcript(
+        live,
+        page,
+        tmp_path,
+        title="Toolbar filters",
+        segments=segments,
+        speakers=_tall_context_speakers(),
+    )
+    rows = page.locator(".transcript-segment:not([hidden])")
+    expect(page.locator("#transcript-review-all")).to_be_checked()
+    expect(rows).to_have_count(18)
+    # Radios keep keyboard semantics: focus the group, arrow to the next mode.
+    page.locator("#transcript-review-all").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#transcript-review-only")).to_be_checked()
+    expect(rows).to_have_count(1)
+    page.locator("#transcript-review-reviewed").check()
+    expect(rows).to_have_count(0)
+    page.locator("#transcript-review-all").check()
+    page.locator("#transcript-speaker-filter").select_option("SPEAKER_01")
+    expect(rows).to_have_count(1)
+    expect(page.locator("#transcript-clear-filters")).to_be_visible()
+    page.locator("#transcript-clear-filters").click()
+    expect(rows).to_have_count(18)
+    expect(page.locator("#transcript-speaker-filter")).to_have_value("")
+    expect(page.locator("#transcript-review-all")).to_be_checked()

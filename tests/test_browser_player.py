@@ -293,12 +293,16 @@ def assert_pinned(page, viewport):
     assert box["height"] <= MAX_BAR_HEIGHT, box
     assert box["left"] >= 0 and box["right"] <= page.evaluate("innerWidth"), box
     if page.evaluate("innerWidth") <= 680:
-        footer = rect(page.locator(".sidebar-footer"))
-        assert box["bottom"] <= footer["top"] - 8, (box, footer)
+        # The sidebar and its footer are an off-canvas drawer on phones; the dock owns the edge.
+        assert box["bottom"] <= height - 4, box
     assert rect(page.locator("#audio-heading"))["bottom"] <= 0
+    # The hint lives in the collapsed "ASR & Diarization" card. Newer Chromium still reports a
+    # box for content of a closed <details>, so only a rendered hint must have scrolled away.
     # The phone dock/footer use fractional fixed geometry; Chromium can leave a
     # small three-pixel subpixel sliver at the document's maximum scroll.
-    assert rect(page.locator(".audio-hint"))["bottom"] <= 4
+    hint = page.locator(".audio-hint")
+    if hint.evaluate("element => element.checkVisibility()"):
+        assert rect(hint)["bottom"] <= 4
     button = page.locator("#audio-play-toggle")
     assert button.evaluate("""element => {
       const box = element.getBoundingClientRect();
@@ -318,15 +322,27 @@ def test_player_bar_sticks_while_the_heading_and_hint_scroll_away(live, signed_i
     expect(page.locator("#audio-transport")).to_be_visible()
     expect(page.locator("#audio-native-options > summary")).to_be_visible()
     assert rect(bar)["height"] <= MAX_BAR_HEIGHT
+    # Open the collapsed "ASR & Diarization" card so its hint is rendered and must scroll away.
+    page.locator("#transcript-processing > summary").click()
+    expect(page.locator(".audio-hint")).to_be_visible()
 
-    list_top = page.evaluate(
-        "document.querySelector('#transcript-segments').getBoundingClientRect().top + scrollY"
-    )
-    middle_top = segment(page, SEGMENT_COUNT // 2).evaluate(
-        "element => element.getBoundingClientRect().top + window.scrollY - 300"
-    )
+    # Measure each target only once fonts and late-filled run details have laid out; a slow
+    # runner otherwise measures the list before the content above it has its final height.
     # Stuck where the transcript list starts, over its middle, and at the very end of the page.
-    for y in (list_top, middle_top, page.evaluate("document.documentElement.scrollHeight")):
+    for target in ("list", "middle", "end"):
+        y = page.evaluate(
+            """async ([target, middle]) => {
+              await document.fonts.ready;
+              await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+              if (target === "end") return document.documentElement.scrollHeight;
+              const element = target === "list"
+                ? document.querySelector("#transcript-segments")
+                : document.querySelectorAll(".transcript-segment")[middle];
+              const offset = target === "middle" ? 300 : 0;
+              return element.getBoundingClientRect().top + scrollY - offset;
+            }""",
+            [target, SEGMENT_COUNT // 2],
+        )
         scroll_to(page, y)
         assert_pinned(page, viewport)
 
@@ -584,6 +600,8 @@ def test_no_following_while_focus_is_in_a_transcript_edit_field(
     show_list(page)
     if editing:  # the textarea and the select exist only while a segment is being edited
         segment(page, 0).locator(".segment-edit-button").click()
+    if selector == "#speaker-add-name":  # the form is in the context card's speakers mode
+        page.locator("#context-mode-speakers").click()
     play_at(page, 0, paused=True)
     page.locator(selector).first.evaluate("element => element.focus({ preventScroll: true })")
     settle(page)
@@ -1652,3 +1670,43 @@ def test_newer_timestamp_wins_when_notes_seek_is_waiting_for_metadata(live, sign
     page.locator("#transcript-search").fill("nothing matches this")
     reveal = page.locator("#transcript-reveal-target")
     expect(reveal).to_have_attribute("data-segment-id", segment_ids[20])
+
+
+# ---- the dock's skip buttons seek through the playback core ----
+
+
+@BOTH_VIEWPORTS
+def test_skip_buttons_move_five_seconds_inside_the_recording(live, signed_in, viewport):
+    page = open_meeting(live, signed_in, viewport=viewport)
+    back, forward = page.locator("#audio-skip-back"), page.locator("#audio-skip-forward")
+    # No recording length yet: nothing to skip in.
+    expect(back).to_be_disabled()
+    expect(forward).to_be_disabled()
+    page.evaluate(
+        """() => {
+          const audio = document.querySelector("#meeting-audio");
+          Object.defineProperty(audio, "duration", { configurable: true, get: () => 60 });
+          audio.dispatchEvent(new Event("durationchange"));
+        }"""
+    )
+    expect(back).to_be_enabled()
+    expect(back).to_have_accessible_name("Lùi 5 giây")
+    expect(forward).to_have_accessible_name("Tiến 5 giây")
+    forward.click()
+    assert page.evaluate("window.__player.time") == 5
+    forward.click()
+    assert page.evaluate("window.__player.time") == 10
+    back.click()
+    assert page.evaluate("window.__player.time") == 5
+    back.click()
+    back.click()
+    assert page.evaluate("window.__player.time") == 0, "never before the start"
+    page.evaluate("window.__player.time = 58")
+    forward.click()
+    assert page.evaluate("window.__player.time") == 60, "never past the end"
+    # Keyboard activation skips like a click.
+    page.evaluate("window.__player.time = 0")
+    forward.focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("window.__player.time") == 5
+    expect(page.locator("#audio-play-toggle")).to_be_visible()

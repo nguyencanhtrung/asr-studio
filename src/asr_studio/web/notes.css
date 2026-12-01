@@ -250,27 +250,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Prototype pipeline-box: opens directly under the status strip; the strip button is its only control. */
 .notes-task-details {
-  margin: 12px 0 0;
-  padding: 10px 12px;
+  margin: -10px 0 20px;
+  padding: 17px;
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  border-radius: 9px;
+  background: var(--surface);
 }
 
-.notes-task-details > summary {
-  cursor: pointer;
-  color: var(--ink-2);
-  font-size: var(--text-control);
+.notes-task-details:not([open]),
+.notes-task-details[data-off-tab] {
+  display: none;
 }
 
-.notes-task-details[open] > summary {
-  margin-bottom: 12px;
-}
-
-.notes-task-details > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
+@media (max-width: 680px) {
+  .notes-task-details { margin: 0 0 12px; padding: 14px; }
 }
 
 .notes-steps {
@@ -1682,4 +1677,202 @@ a.notes-citation-chip:focus-visible {
   .notes-saved-work .notes-toolbar-actions > button,
   .notes-saved-work .notes-toolbar-actions > #notes-mode-controls { width: auto; grid-column: auto; }
   .notes-frame { margin-top: 14px; }
+}
+
+/* ---- ws-d: Notes toolbar recomposition (prototype parity) ----
+   Version label + narrow select + authorship badge on the left; primary Edit and the
+   copy/download/history actions on the right. Edit mode wraps the action group as a whole. */
+.notes-saved-work .notes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.notes-toolbar .notes-revision-select-wrap {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.notes-toolbar .notes-revision-select-wrap > label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.notes-toolbar .notes-revision-select-wrap > select {
+  width: 200px;
+  max-width: 100%;
+  min-height: var(--control-height, 36px);
+  border-radius: var(--radius-control, 7px);
+  font-size: var(--text-control);
+}
+.notes-authorship {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: 100px;
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.notes-authorship[data-authorship="edited"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.notes-saved-work .notes-toolbar-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.notes-saved-work .notes-toolbar-actions > button {
+  min-height: var(--control-height, 36px);
+  border-radius: var(--radius-control, 7px);
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+.notes-toolbar-icons {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+}
+.notes-saved-work .notes-toolbar-icons > .icon-button {
+  width: var(--control-height, 36px);
+  min-height: var(--control-height, 36px);
+  padding: 0;
+  border-radius: var(--radius-control, 7px);
+}
+.notes-saved-work .notes-toolbar-actions > .notes-edit-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 14px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  cursor: pointer;
+}
+.notes-saved-work .notes-toolbar-actions > .notes-edit-button:hover { filter: brightness(1.06); }
+.notes-saved-work .notes-toolbar-actions > .notes-edit-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.notes-edit-button svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.6; }
+.notes-saved-work .notes-mode-toggle {
+  border-radius: var(--radius-control, 7px);
+}
+/* Copy buttons keep their text labels at every width (prototype: "Copy notes", "Copy cho email"). */
+.notes-saved-work #notes-copy-rich .notes-action-label,
+.notes-saved-work #notes-copy-email .notes-action-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: nowrap;
+}
+.notes-saved-work #notes-copy-rich,
+.notes-saved-work #notes-copy-email {
+  width: auto;
+  padding-inline: 12px;
+}
+.notes-saved-work .notes-toolbar-actions > #notes-save {
+  min-width: 0;
+}
+
+/* Paper */
+.notes-frame {
+  border-color: var(--hairline);
+  border-radius: var(--radius-card, 11px);
+}
+.notes-frame > .notes-draft-banner:first-child {
+  border-radius: var(--radius-card, 11px) var(--radius-card, 11px) 0 0;
+}
+
+/* Slim regenerate line under the paper: ghost small button + quiet text link. */
+.notes-saved-work > .notes-run {
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.notes-saved-work > .notes-run .notes-run-actions {
+  gap: 6px 10px;
+}
+.notes-saved-work #notes-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--text-control);
+  font-weight: 600;
+  text-align: left;
+}
+.notes-saved-work #notes-start:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+.notes-saved-work #notes-start::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.notes-saved-work > .notes-run .text-button {
+  min-height: 30px;
+  font-size: var(--text-control);
+  font-weight: 600;
+  text-decoration: none;
+}
+.notes-saved-work > .notes-run .text-button:hover {
+  text-decoration: underline;
+}
+
+/* Mobile: label + select + badge row, then labelled actions; paper as a card. */
+@media (max-width: 760px) {
+  .notes-saved-work .notes-toolbar { gap: 10px; }
+  .notes-toolbar .notes-revision-select-wrap { flex: 1 1 100%; }
+  .notes-toolbar .notes-revision-select-wrap > select { flex: 1 1 auto; width: auto; min-width: 0; }
+  .notes-saved-work .notes-toolbar-actions { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
+  .notes-saved-work .notes-toolbar-actions > button { flex: 0 0 auto; }
+  .notes-saved-work .notes-toolbar-actions > .notes-edit-button { flex: 0 0 auto; }
+  .notes-saved-work #notes-copy-rich,
+  .notes-saved-work #notes-copy-email { flex: 0 0 auto; }
+  .notes-frame { border: 1px solid var(--hairline); background: var(--surface); }
+  .notes-saved-work .notes-frame .notes-markdown-preview { padding: 22px 18px; min-height: 0; }
+}
+@media (max-width: 520px) {
+  .notes-saved-work .notes-toolbar-actions { display: flex; flex-direction: row; }
+  .notes-saved-work .notes-toolbar-actions > button { width: auto; }
+  .notes-saved-work > .notes-run .notes-run-actions { flex-direction: row; align-items: center; }
+  .notes-run-actions > .secondary-button#notes-start { width: auto; }
+}
+
+/* Phones: copy actions keep their visible labels (prototype mobile); the paper starts close to the toolbar. */
+@media (max-width: 520px) {
+  .notes-saved-work .notes-toolbar { gap: 8px; padding-bottom: 8px; }
+  .notes-frame { margin-top: 10px; }
+  .notes-saved-work .notes-frame .notes-markdown-preview { padding-block: 12px 16px; }
+}
+@media (max-width: 520px) {
+  .notes-saved-work .notes-frame .notes-markdown-preview > :first-child { margin-top: 0; }
+}
+@media (max-width: 520px) {
+  .notes-frame { padding-block: 6px; }
+  .notes-saved-work .notes-frame .notes-markdown-preview { padding-block: 6px 12px; }
 }

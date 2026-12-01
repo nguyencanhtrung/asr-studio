@@ -178,10 +178,15 @@ def edit_segment(page, index=0):
     return row.locator(".segment-text-editor")
 
 
+def show_speakers(page):
+    """Switch the context card to its speakers panel unless it is showing; never steal focus."""
+    if page.locator("#context-panel-speakers").is_hidden():
+        page.locator("#context-mode-speakers").click()
+
+
 def rename_speaker(page, index=0):
     """Press a speaker chip, as a user does, and return the name input that opens in its place."""
-    if not page.locator("#transcript-context").evaluate("el => el.open"):
-        page.locator("#transcript-context > summary").click()
+    show_speakers(page)
     item = page.locator("#speaker-catalog-list > li").nth(index)
     item.locator(".speaker-chip").click()
     return item.locator("input")
@@ -379,14 +384,14 @@ def test_design_system_theme_fonts_focus_and_offline_assets(live, signed_in, tmp
         "overflow": 0,
         "bodyFont": '"Inter Variable", system-ui, -apple-system, sans-serif',
         "headingFont": '"Newsreader Variable", Georgia, "Times New Roman", serif',
-        "monoFont": '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+        "monoFont": '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace',
         "storedTheme": None,
     }
     assert page.evaluate(
         """() => [
           document.fonts.check('16px "Inter Variable"', "Điều phối cuộc họp"),
           document.fonts.check('32px "Newsreader Variable"', "Mở không gian làm việc"),
-          document.fonts.check('12px "JetBrains Mono"', "Tiếng Việt EN VI"),
+          document.fonts.check('12px "IBM Plex Mono"', "Tiếng Việt EN VI"),
         ].every(Boolean)"""
     )
     assert min(_semantic_contrast_ratios(page).values()) >= 4.5
@@ -498,7 +503,7 @@ def test_design_system_history_and_transcript_are_responsive(live, signed_in, tm
     runtime_font = page.locator("#runtime-profile dd").first.evaluate(
         "element => getComputedStyle(element).fontFamily"
     )
-    assert runtime_font.startswith('"JetBrains Mono"')
+    assert runtime_font.startswith('"IBM Plex Mono"')
     assert _design_metrics(page)["overflow"] == 0
     meeting_snapshot = tmp_path / "meeting-dark.png"
     page.screenshot(path=meeting_snapshot, full_page=True, animations="disabled")
@@ -556,21 +561,22 @@ def test_history_search_calendar_navigation_and_return(live, browser_context):
             }"""
         )
         # Above 680px the sidebar calendar is the way in, so the header button is hidden.
-        assert header_metrics["calendar"]["height"] == (40 if width <= 680 else 0)
-        assert header_metrics["create"]["height"] == 40
+        assert header_metrics["calendar"]["height"] == (36 if width <= 680 else 0)
+        assert header_metrics["create"]["height"] == 36
         assert not header_metrics["overflow"]
         if width <= 680:
-            assert header_metrics["gap"] == "8px"
-        if width <= 520:
-            assert header_metrics["create"]["width"] == 40
+            assert header_metrics["gap"] == "6px"
+        if width <= 360:
+            assert header_metrics["create"]["width"] == 36
             assert header_metrics["createLabelClip"] == "inset(50%)"
         else:
             assert header_metrics["createLabelClip"] == "none"
         if width == 681:
             assert header_metrics["gap"] == "11px"
-    page.locator(".version-link").focus()
+    # On a phone the top bar leads: drawer toggle, settings gear, calendar, then create.
+    page.locator("#sidebar-toggle").focus()
     page.keyboard.press("Tab")
-    expect(page.locator(".workspace-breadcrumb a")).to_be_focused()
+    expect(page.get_by_role("button", name="Cài đặt")).to_be_focused()
     page.keyboard.press("Tab")
     expect(page.locator("#open-calendar")).to_be_focused()
     page.keyboard.press("Tab")
@@ -633,14 +639,16 @@ def test_history_search_calendar_navigation_and_return(live, browser_context):
     large.locator('.cal-day[data-date="2026-10-14"]').click()
     expect(page.locator("#day-panel-title")).to_have_text("14/10/2026")
     expect(page.locator("#day-panel-count")).to_have_text("2")
-    expect(page.locator("#day-panel-list a")).to_have_count(2)
-    assert not any(":" in text for text in page.locator("#day-panel-list a").all_inner_texts()), (
-        "date-only meetings must not show a start time"
-    )
+    expect(page.locator("#day-panel-list a.day-meeting")).to_have_count(2)
+    assert not any(
+        ":" in text for text in page.locator("#day-panel-list a.day-meeting").all_inner_texts()
+    ), "date-only meetings must not show a start time"
 
     large.locator(".cal-undated").click()
     expect(page.locator("#day-panel-title")).to_have_text("Chưa đặt ngày")
-    expect(page.locator("#day-panel-list a")).to_have_text(["Zeta undatedChưa đặt ngày · 1 giây"])
+    expect(page.locator("#day-panel-list a.day-meeting")).to_have_text(
+        ["Zeta undatedChưa đặt ngày · 1 giâyUpload thủ công · Đã lưu"]
+    )
 
     large.get_by_role("button", name="Hôm nay").click()
     expect(page.locator("#day-panel-title")).to_have_text("17/10/2026")
@@ -692,7 +700,7 @@ def test_history_search_calendar_navigation_and_return(live, browser_context):
     # Choosing a different meeting from a calendar cell opens exactly that record.
     open_calendar(page)
     large.locator('.cal-day[data-date="2026-10-14"]').click()
-    page.locator("#day-panel-list a").filter(has_text="Beta sync").click()
+    page.locator("#day-panel-list a.day-meeting").filter(has_text="Beta sync").click()
     page.wait_for_url(f"{live.url}/meetings/{beta}")
     expect(page.locator("#meeting-title")).to_have_text("Beta sync")
     page.go_back()
@@ -778,7 +786,7 @@ def test_meeting_deletion_refreshes_recent_search_calendar_and_undated(live, bro
     open_calendar(page)
     expect(page.locator("#large-calendar .cal-undated-count")).to_have_text("0")
     page.locator("#large-calendar .cal-undated").click()
-    expect(page.locator("#day-panel-list a")).to_have_count(0)
+    expect(page.locator("#day-panel-list a.day-meeting")).to_have_count(0)
     expect(page.locator("#day-panel-empty")).to_have_text("Mọi cuộc họp đều đã có ngày.")
     assert context.request.get(f"{live.url}/api/meetings/{dated}").status == 404
     assert context.request.get(f"{live.url}/api/meetings/{undated}").status == 404
@@ -1312,19 +1320,21 @@ def test_sidebar_stays_viewport_high_and_in_place_while_a_long_transcript_scroll
     sidebar.evaluate("element => element.scrollTo(0, element.scrollHeight)")
     expect(page.locator(".version-link")).to_be_in_viewport()
 
-    # At 680px and below the sidebar is still the top bar that scrolls away with the page.
-    # Its layout positioning may remain relative to preserve the mobile stacking context;
-    # the behavior under test is that the whole rail leaves the viewport, not a CSS keyword.
+    # At 680px and below the sidebar is an off-canvas drawer: closed, it leaves the viewport and
+    # the page; the toggle brings it back.
     page.set_viewport_size({"width": 390, "height": 844})
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    expect(sidebar).to_be_hidden()
     mobile_box = sidebar.evaluate(
         """element => {
           const box = element.getBoundingClientRect();
-          return { bottom: box.bottom, width: box.width };
+          return { right: box.right, width: box.width };
         }"""
     )
-    assert mobile_box["bottom"] <= 0
+    assert mobile_box["right"] <= 0
     assert mobile_box["width"] <= page.evaluate("innerWidth") + 1
+    page.locator("#sidebar-toggle").click()
+    expect(sidebar).to_be_visible()
 
 
 RAIL_METRICS = """() => {
@@ -1401,9 +1411,14 @@ def test_calendar_opens_from_the_sidebar_and_the_mobile_header(live, signed_in):
     page.goto(f"{live.url}/", wait_until="domcontentloaded")
 
     expect(page.locator("#mini-open-calendar")).to_have_count(0)
-    expect(page.get_by_role("button", name="Mở lịch")).to_have_count(0)
+    expect(page.get_by_role("button", name="Mở lịch", exact=True)).to_have_count(0)
     expect(page.locator("#mini-calendar")).to_be_visible()
     expect(page.locator("#open-calendar")).to_be_hidden()
+    # The sidebar's expand control opens the full calendar on desktop, then Back returns.
+    page.get_by_role("button", name="Mở lịch lớn").click()
+    expect(page.locator("#calendar-view")).to_be_visible()
+    page.get_by_role("button", name="Quay lại notes").click()
+    expect(page.locator("#calendar-view")).to_be_hidden()
 
     page.locator('#mini-calendar .cal-day[data-date="2026-10-14"]').click()
     expect(page.locator("#calendar-view")).to_be_visible()
@@ -1424,11 +1439,12 @@ def test_calendar_opens_from_the_sidebar_and_the_mobile_header(live, signed_in):
     expect(page.locator("#calendar-view")).to_be_visible()
     page.get_by_role("button", name="Quay lại notes").click()
 
-    disclosure = page.locator("#sidebar-history > summary")
-    expect(disclosure).to_have_accessible_name("Cuộc họp và lịch")
-    disclosure.press("Enter")
+    # On a phone the history and calendar live in the off-canvas drawer behind the top-bar toggle.
+    toggle = page.locator("#sidebar-toggle")
+    expect(toggle).to_have_accessible_name("Menu điều hướng")
+    expect(page.locator("#sidebar-history > summary")).to_be_hidden()
+    toggle.click()
     expect(page.locator("#mini-calendar")).to_be_visible()
-    page.keyboard.press("Tab")
     search = page.get_by_role("searchbox", name="Tìm cuộc họp theo tên")
     expect(search).to_be_focused()
     search.fill("Undated")
@@ -1439,18 +1455,19 @@ def test_calendar_opens_from_the_sidebar_and_the_mobile_header(live, signed_in):
     mini_day = page.locator('#mini-calendar .cal-day[data-date="2026-10-14"]')
     mini_day.click()
     expect(page.locator("#day-panel-title")).to_have_text("14/10/2026")
-    expect(page.locator("#day-panel-list a")).to_contain_text("Dated meeting")
+    expect(page.locator("#day-panel-list a.day-meeting")).to_contain_text("Dated meeting")
+    expect(page.locator(".sidebar")).to_be_hidden()
     page.locator("#large-calendar").get_by_role("link", name="Dated meeting").click()
     page.wait_for_url(f"{live.url}/meetings/{dated}")
 
     page.set_viewport_size({"width": 1280, "height": 800})
-    expect(disclosure).to_be_hidden()
+    expect(page.locator("#sidebar-toggle")).to_be_hidden()
     expect(search).to_be_visible()
 
     page.set_viewport_size({"width": 375, "height": 800})
+    toggle.click()
     page.get_by_role("button", name="Switch to English").click()
-    expect(disclosure).to_be_visible()
-    expect(disclosure).to_have_accessible_name("Meetings and calendar")
+    expect(toggle).to_have_accessible_name("Navigation menu")
 
 
 def test_diarization_error_shows_sanitized_copyable_diagnostic_command(
@@ -1932,14 +1949,29 @@ def test_mini_calendar_opens_large_calendar_and_supports_keyboard(
         re.compile(r"is-selected")
     )
     expect(page.locator("#day-panel-title")).to_have_text("14/10/2026")
-    expect(page.locator("#day-panel-list a")).to_have_count(1)
+    expect(page.locator("#day-panel-list a.day-meeting")).to_have_count(1)
+    # Per-meeting Notes / Transcript buttons use the existing #notes / #transcript addresses.
+    expect(page.locator("#day-panel-list a.day-open-primary")).to_have_attribute(
+        "href", re.compile(r"/meetings/[^/#]+#notes$")
+    )
+    expect(page.locator("#day-panel-list a.day-open").nth(1)).to_have_attribute(
+        "href", re.compile(r"/meetings/[^/#]+#transcript$")
+    )
+    # Following one stays in the app (no page load) and opens the requested tab.
+    page.evaluate("window.__spaMarker = true")
+    page.locator("#day-panel-list a.day-open").nth(1).click()
+    expect(page.locator("#meeting-tab-transcript")).to_have_attribute("aria-selected", "true")
+    assert page.evaluate("window.__spaMarker === true")
+    assert page.url.endswith("#transcript")
+    page.locator("#meeting-open-calendar").click()
+    expect(calendar).to_be_visible()
     page.get_by_role("button", name="Quay lại notes").click()
     expect(calendar).to_be_hidden()
 
     mini.locator(".cal-undated").click()
     expect(calendar).to_be_visible()
     expect(page.locator("#day-panel-title")).to_have_text("Chưa đặt ngày")
-    expect(page.locator("#day-panel-list a")).to_contain_text(["Mini undated"])
+    expect(page.locator("#day-panel-list a.day-meeting")).to_contain_text(["Mini undated"])
 
 
 def hold_first(page, pattern, method):
@@ -2178,10 +2210,10 @@ def test_duration_rounds_before_choosing_the_unit(live, browser_context):
     page.goto(f"{live.url}/", wait_until="domcontentloaded")
     open_calendar(page)
     page.locator('#large-calendar .cal-day[data-date="2026-10-20"]').click()
-    expect(page.locator("#day-panel-list a")).to_have_count(6)
+    expect(page.locator("#day-panel-list a.day-meeting")).to_have_count(6)
     labels = {
         link.locator(".link-title").inner_text(): link.locator(".link-date").inner_text()
-        for link in page.locator("#day-panel-list a").all()
+        for link in page.locator("#day-panel-list a.day-meeting").all()
     }
     assert labels == {
         "d 0.4": "20/10/2026 · 1 giây",
@@ -2516,6 +2548,7 @@ def test_add_speaker_named_and_blank_names_use_the_real_api(live, browser_contex
 
     # This test intentionally does not intercept the add-speaker route.
     speakers_url = f"/transcript-generations/{generation['id']}/speakers"
+    page.locator("#context-mode-speakers").click()
     add_name = page.locator("#speaker-add-name")
     add_name.fill("Browser witness")
     with page.expect_response(
@@ -2657,6 +2690,7 @@ def test_add_speaker_current_generation_conflict_can_be_reapplied_to_latest(live
         return originalFetch(resource, options);
       };
     }""")
+    page.locator("#context-mode-speakers").click()
     add_name = page.locator("#speaker-add-name")
     add_name.fill("Recoverable speaker")
     add_name.press("Enter")
@@ -2681,7 +2715,7 @@ def test_add_speaker_current_generation_conflict_can_be_reapplied_to_latest(live
     assert page.evaluate("window.__speakerAddFetchCount") == 1
     assert len(add_requests) == 1
     reload_button.click()
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2")
     expect(add_name).to_be_empty()
     recovery = page.locator(".transcript-speaker-add-draft-review")
     expect(recovery).to_contain_text("Tên cần thêm: Recoverable speaker")
@@ -2812,6 +2846,7 @@ def test_add_speaker_source_conflict_recovers_after_new_generation_with_lower_ve
         return originalFetch(resource, options);
       };
     }""")
+    page.locator("#context-mode-speakers").click()
     add_name = page.locator("#speaker-add-name")
     add_name.fill("Race speaker")
     add_name.press("Enter")
@@ -2830,7 +2865,7 @@ def test_add_speaker_source_conflict_recovers_after_new_generation_with_lower_ve
     assert len(add_requests) == 1
 
     page.locator("#speaker-add-form [data-reload-latest]").click()
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2")
     expect(add_name).to_be_empty()
     reapply = page.get_by_role("button", name="Thêm vào transcript")
     expect(reapply).to_be_enabled()
@@ -2911,6 +2946,7 @@ def test_transcript_mutation_focus_restores_semantic_replacements_after_refresh(
     expect(page.locator(".segment-text")).to_have_text("Saved text focus survives refresh.")
 
     # Likewise a saved name closes its rename and focus lands on the chip.
+    page.locator("#context-mode-speakers").click()
     speaker_name = rename_speaker(page)
     speaker_name.fill("Saved speaker focus survives refresh.")
     page.evaluate("() => { window.__focusBeforeRefresh = document.activeElement; }")
@@ -3088,13 +3124,13 @@ def test_same_meeting_refresh_preserves_generation_missing_from_stale_snapshot(
 
     _publish_browser_generation(live, meeting_id)
     page.evaluate("window.dispatchEvent(new PopStateEvent('popstate'))")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1")
     expect(page.locator(".segment-text")).to_have_text("A saved sentence.")
 
     with page.expect_response(stale_route.request.url, timeout=5_000) as delivered:
         stale_route.fulfill(response=stale_response)
     assert delivered.value.finished() is None
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1")
     expect(page.locator(".segment-text")).to_have_text("A saved sentence.")
     expect(page.locator(".segment-edit-button")).to_be_enabled()
 
@@ -3133,8 +3169,9 @@ def test_speaker_add_name_clears_on_meeting_and_generation_switches(live, browse
 
     page.route(f"{live.url}/api/meetings/{first_meeting}", route_first_meeting)
     page.goto(f"{live.url}/meetings/{first_meeting}", wait_until="domcontentloaded")
+    page.locator("#context-mode-speakers").click()
     add_name = page.locator("#speaker-add-name")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1")
     add_name.fill("Unsent for history switch")
     page.locator("#generation-selector").select_option(history_generation["id"])
     expect(add_name).to_be_empty()
@@ -3143,7 +3180,7 @@ def test_speaker_add_name_clears_on_meeting_and_generation_switches(live, browse
     add_name.fill("Unsent for current publication")
     publish_next_generation["enabled"] = True
     page.evaluate("window.dispatchEvent(new PopStateEvent('popstate'))")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2")
     expect(add_name).to_be_empty()
 
     add_name.fill("Unsent for meeting switch")
@@ -3509,7 +3546,7 @@ def test_transcription_requires_explicit_start_and_renders_poll_cancel_and_rerun
         "data-worker-state", "checking-worker"
     )
     expect(page.locator("#transcript-generation")).to_be_visible(timeout=8_000)
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1")
     expect(page.locator(".segment-text")).to_have_text("Transcript generation 1.")
     expect(page.locator(".segment-timestamp")).to_have_text("0:01.25")
     assert "/api/meetings/" + meeting_id + "/audio" in page.locator("#meeting-audio").get_attribute(
@@ -3585,6 +3622,7 @@ def test_transcription_requires_explicit_start_and_renders_poll_cancel_and_rerun
     ]
 
     edit_segment(page)
+    page.locator("#context-mode-speakers").click()
     speaker_name = page.locator("#speaker-catalog-list .speaker-name-form input")
     rename_speaker(page).fill("Alice")
     page.locator("#speaker-catalog-list button[type=submit]").first.click()
@@ -3782,13 +3820,13 @@ def test_transcription_requires_explicit_start_and_renders_poll_cancel_and_rerun
     speaker_select.focus()
     expect(status).to_contain_text("Đang chép lời bằng model local")
     expect(speaker_select).to_be_focused()
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2", timeout=8_000)
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2", timeout=8_000)
     expect(page.locator("#transcript-draft-recovery")).to_be_visible()
     expect(page.locator("#transcript-draft-recovery .transcript-draft-value")).to_have_text(
         [f"Bản nháp chưa lưu: {stale_speaker_draft}", f"Bản nháp chưa lưu: {stale_draft}"]
     )
     page.locator("#generation-selector").select_option("generation-1")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1")
     expect(page.locator("#generation-mode")).to_have_text("Bản lịch sử · Chỉ đọc.")
     expect(page.locator(".segment-text")).to_have_text("Concurrent saved text.")
     # These two historical drafts live in separate reading/editor regions; assert each
@@ -3818,7 +3856,7 @@ def test_transcription_requires_explicit_start_and_renders_poll_cancel_and_rerun
     expect(page.locator(".segment-speaker-select")).to_have_count(0)
     expect(page.locator("#speaker-add-form")).to_be_hidden()
     page.locator("#generation-selector").select_option("generation-2")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2")
     assert post_bodies[2]["request_id"] != post_bodies[1]["request_id"]
 
     dialog = open_rerun()
@@ -3885,7 +3923,7 @@ def test_transcription_requires_explicit_start_and_renders_poll_cancel_and_rerun
 
     page.get_by_role("button", name="Hủy").click()
     expect(page.locator("#transcription-status")).to_contain_text("Đã hủy", timeout=5_000)
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2")
     assert len(post_bodies) == 5
 
 
@@ -3986,6 +4024,7 @@ def test_transcript_reload_cannot_replace_a_newer_successful_save(live, browser_
     reload_button = page.get_by_role("button", name="Tải lại bản mới nhất")
     expect(reload_button).to_be_visible()
 
+    page.locator("#context-mode-speakers").click()
     first_speaker_input = rename_speaker(page)
     first_speaker_input.fill("Held speaker save.")
     page.locator("#speaker-catalog-list button[type=submit]").first.click()
@@ -4678,6 +4717,7 @@ def test_assignment_source_conflict_survives_reload_and_can_be_reapplied(live, b
     expect(select).to_have_value("SPEAKER_01")
     reapply = page.get_by_role("button", name="Áp dụng lại")
     expect(reapply).to_be_enabled()
+    page.locator("#context-mode-speakers").click()
     rename_speaker(page, 1).fill("Alice")
     page.locator(
         'form[data-speaker-name][data-speaker-id="SPEAKER_01"] button[type="submit"]'
@@ -4777,13 +4817,13 @@ def test_assignment_current_generation_conflict_is_retained_for_recovery(live, b
     page.locator(".segment-speaker-select").select_option("SPEAKER_01")
     expect(page.locator(".segment-speaker-select")).to_have_value("SPEAKER_01")
     page.locator("#transcript-mutation-error [data-reload-latest]").click()
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2")
     recovery = page.locator("#transcript-draft-recovery")
     expect(recovery).to_be_visible()
     expect(recovery).to_contain_text("Bản mới nhất đã lưu: Speaker 1")
     expect(recovery).to_contain_text("Bản nháp chưa lưu: Speaker 2")
     recovery.get_by_role("button", name="Xem transcript này").click()
-    expect(page.locator("#generation-title")).to_have_text("Transcript #1")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 1")
     expect(page.locator(".transcript-assignment-draft-review")).to_contain_text(
         "Lựa chọn cần xem lại: Speaker 2"
     )
@@ -4849,8 +4889,7 @@ def open_reading_meeting(live, page, title="Reading mode"):
 
 def speaker_chip(page, index):
     """A speaker's chip by position; unlike `.speaker-chip`, stable while a rename replaces one."""
-    if not page.locator("#transcript-context").evaluate("el => el.open"):
-        page.locator("#transcript-context > summary").click()
+    show_speakers(page)
     return page.locator("#speaker-catalog-list > li").nth(index).locator(".speaker-chip")
 
 
@@ -5230,6 +5269,7 @@ def test_a_conflicted_speaker_name_keeps_a_reload_in_its_form_and_the_conflict_p
 ):
     context, page = browser_context
     meeting_id, generation_id = open_reading_meeting(live, page)
+    page.locator("#context-mode-speakers").click()
     catalog = page.locator("#speaker-catalog-list")
     panel = page.locator("#transcript-mutation-error")
     reloads = page.locator("[data-reload-latest]")  # every reload action on the page
@@ -5297,6 +5337,7 @@ def test_esc_and_cancel_keep_a_conflict_marked_speaker_name_draft(live, browser_
     context, page = browser_context
     show_a_past_generation(page)
     meeting_id, generation_id = open_reading_meeting(live, page)
+    page.locator("#context-mode-speakers").click()
     catalog = page.locator("#speaker-catalog-list")
     name = rename_speaker(page, 0)
     name.fill("My name")
@@ -5369,6 +5410,7 @@ def test_speakers_are_chips_with_inline_rename_restore_and_add(live, browser_con
     _context, page = browser_context
     open_reading_meeting(live, page)
     patches = record_patches(page)
+    page.locator("#context-mode-speakers").click()
     chips = page.locator("#speaker-catalog-list .speaker-chip")
     expect(chips).to_have_count(2)
     expect(speaker_chip(page, 0).locator(".speaker-chip-name")).to_have_text("Speaker 1")
@@ -5476,6 +5518,7 @@ def test_locked_source_disables_edit_buttons_and_chips_with_the_reason(live, bro
     expect(page.locator("#generation-mode")).to_be_visible()
     edits = page.locator(".segment-edit-button")
     expect(edits).to_have_count(2)
+    page.locator("#context-mode-speakers").click()
     for control in (edits.first, edits.last, page.locator(".speaker-chip").first):
         expect(control).to_be_disabled()
         expect(control).to_have_attribute("aria-describedby", "generation-mode")
@@ -5554,7 +5597,7 @@ def test_past_transcript_has_no_edit_buttons_or_rename_chips(live, browser_conte
     expect(page.locator("#speaker-catalog-list button.speaker-chip")).to_have_count(1)
 
     page.locator("#generation-selector").select_option(past["id"])
-    expect(page.locator("#generation-title")).to_have_text("Transcript #0")
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 0")
     expect(page.locator("#generation-mode")).to_have_text("Bản lịch sử · Chỉ đọc.")
     expect(page.locator(".segment-text")).to_have_text("A saved sentence.")
     for control in (
@@ -5740,7 +5783,7 @@ def test_reading_rows_editor_and_chips_fit_360px_in_both_themes(live, signed_in,
     assert page.evaluate(OVERFLOW_JS) == {"page": 0, "wide": []}
 
     # Open the mobile context disclosure before traversing its speaker controls.
-    page.locator("#transcript-context > summary").click()
+    page.locator("#context-mode-speakers").click()
     # Keyboard focus is a solid 2px ring on the chip and on the Sửa button.
     tab_until(page, "el => el.classList.contains('speaker-chip')")
     assert_focus_ring(page)
@@ -5871,6 +5914,7 @@ def test_failed_speaker_add_reapply_keeps_focus_on_its_button(live, browser_cont
         ),
     )
     page.goto(f"{live.url}/meetings/{meeting_id}#transcript", wait_until="domcontentloaded")
+    page.locator("#context-mode-speakers").click()
     add_name = page.locator("#speaker-add-name")
     add_name.fill("Zed")
     add_name.press("Enter")
@@ -6141,7 +6185,7 @@ def test_filtered_transcript_rerun_keeps_ready_language_and_community_contract(
     }
     assert accepted["diarization_mode"] == "community-1"
     new_generation = finish_run(live, "New rerun output")
-    expect(page.locator("#generation-title")).to_have_text("Transcript #2", timeout=8_000)
+    expect(page.locator("#generation-title")).to_have_text("Transcript · Bản 2", timeout=8_000)
     expect(page.locator("#generation-summary")).to_have_text("1 đoạn")
     if not page.locator("#transcript-processing").evaluate("el => el.open"):
         page.locator("#transcript-processing > summary").click()
@@ -6166,7 +6210,7 @@ def test_english_transcript_search_and_no_results_are_translated(live, signed_in
     page.evaluate("localStorage.setItem('asr-studio:lang', 'en')")
     open_reading_meeting(live, page)
 
-    search = page.get_by_role("searchbox", name="Search text, speaker, or timestamp")
+    search = page.get_by_role("searchbox", name="Search utterances, timestamps, speakers")
     expect(page.locator("#generation-details summary")).to_have_text("Transcript details")
     expect(page.locator("#generation-summary")).to_have_text("3 seg. · 2 to review")
     search.fill("no such transcript text")

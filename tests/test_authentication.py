@@ -35,7 +35,7 @@ async def test_shared_design_assets_and_fonts_are_public_and_local(client):
     assert design_css.headers["content-type"].startswith("text/css")
     assert "Newsreader Variable" in design_css.text
     assert "Inter Variable" in design_css.text
-    assert "JetBrains Mono" in design_css.text
+    assert "IBM Plex Mono" in design_css.text
     assert "https://" not in design_css.text
     assert "http://" not in design_css.text
     assert theme_js.status_code == 200

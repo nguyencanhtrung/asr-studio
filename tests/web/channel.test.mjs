@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { meetingChanges, meetingContext, providerChoice } from "../../src/asr_studio/web/channel.js";
+import { meetingChanges, meetingContext, providerChoice, settingsRequests } from "../../src/asr_studio/web/channel.js";
 import { reduce as reduceNotes, initialState as notesInitial } from "../../src/asr_studio/web/notes-core.js";
 import { initialState as providerInitial, reduce as reduceProvider } from "../../src/asr_studio/web/provider-core.js";
 import { createRunner, createStore } from "../../src/asr_studio/web/store.js";
@@ -225,4 +225,13 @@ test("publishes made while a subscriber runs are queued and reach the others as 
   assert.equal(providerChoice.getState(), before + 4);
   assert.deepEqual(nested, [before + 1, before + 4], "the three nested publishes arrive as one delivery");
   assert.deepEqual(log, [before + 1, before + 4], "no delivery for the intermediate counts");
+});
+
+test("a Settings request reaches the owner with its section, even a repeated one", () => {
+  const { log, stop } = listen(settingsRequests);
+  settingsRequests.dispatch({ type: "channel/settings-requested", section: "devices" });
+  settingsRequests.dispatch({ type: "channel/settings-requested", section: "devices" });
+  stop();
+  assert.deepEqual(log.map((request) => request.section), ["devices", "devices"]);
+  assert.equal(log[1].count, log[0].count + 1);
 });

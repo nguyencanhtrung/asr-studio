@@ -101,9 +101,15 @@ FONT_FILES = frozenset(
         "newsreader-vietnamese.woff2",
         "newsreader-latin-ext.woff2",
         "newsreader-latin.woff2",
-        "jetbrains-mono-vietnamese.woff",
-        "jetbrains-mono-latin-ext.woff2",
-        "jetbrains-mono-latin.woff2",
+        "ibm-plex-mono-vietnamese-400-normal.woff2",
+        "ibm-plex-mono-latin-ext-400-normal.woff2",
+        "ibm-plex-mono-latin-400-normal.woff2",
+        "ibm-plex-mono-vietnamese-500-normal.woff2",
+        "ibm-plex-mono-latin-ext-500-normal.woff2",
+        "ibm-plex-mono-latin-500-normal.woff2",
+        "ibm-plex-mono-vietnamese-600-normal.woff2",
+        "ibm-plex-mono-latin-ext-600-normal.woff2",
+        "ibm-plex-mono-latin-600-normal.woff2",
     }
 )
 _AUDIO_CHUNK_SIZE = 1024 * 1024

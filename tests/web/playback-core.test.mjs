@@ -7,6 +7,8 @@ import {
   initialState,
   isScrollKey,
   reduce,
+  SKIP_SECONDS,
+  skipTarget,
   sourceRow,
   validSource,
 } from "../../src/asr_studio/web/playback-core.js";
@@ -902,4 +904,47 @@ test("a seeked from another generation clears a pending target and uses current 
   assert.equal(state.pendingTarget, null);
   assert.equal(state.target, "new");
   assert.equal(state.targetOwner, "time");
+});
+
+test("a skip lands delta seconds away, kept inside the recording", () => {
+  assert.equal(SKIP_SECONDS, 5);
+  assert.equal(skipTarget(20, 100, -SKIP_SECONDS), 15);
+  assert.equal(skipTarget(20, 100, SKIP_SECONDS), 25);
+  assert.equal(skipTarget(2, 100, -SKIP_SECONDS), 0);
+  assert.equal(skipTarget(98, 100, SKIP_SECONDS), 100);
+  assert.equal(skipTarget(1, NaN, 5), null, "no length yet");
+  assert.equal(skipTarget(1, 0, 5), null);
+  assert.equal(skipTarget(NaN, 100, 5), null);
+  assert.equal(skipTarget(null, 100, 5), null, "no time is not time 0");
+});
+
+test("a skip is a time-only seek: one seek effect, no row identity, then a sample", async () => {
+  const env = setup();
+  env.audio.time = 9;
+  env.send("playback/skip-requested", { ...env.audio, time: 9, duration: 30, delta: 5 });
+  assert.deepEqual(env.seeks, [14]);
+  assert.equal(env.state().seek, null, "no waiting seek");
+  assert.equal(env.state().target, null, "no explicit row target");
+  await tick();
+  assert.equal(env.state().time, 14);
+  assert.equal(env.state().current, "r4");
+  env.send("playback/skip-requested", { ...env.audio, time: 14, duration: 30, delta: -5 });
+  assert.deepEqual(env.seeks, [14, 9]);
+  await tick();
+  assert.equal(env.state().time, 9);
+  assert.equal(env.state().current, "r3");
+});
+
+test("a skip without loaded metadata, or whose seek fails, changes nothing", async () => {
+  const env = setup();
+  env.send("playback/skip-requested", { time: 3, duration: 30, delta: 5, ready: false });
+  env.send("playback/skip-requested", { time: 3, duration: NaN, delta: 5, ready: true });
+  assert.deepEqual(env.seeks, []);
+  env.audio.failSeek = true;
+  const before = env.state();
+  env.send("playback/skip-requested", { time: 3, duration: 30, delta: 5, ready: true });
+  await tick();
+  assert.deepEqual(env.seeks, []);
+  assert.equal(env.state().time, before.time);
+  assert.equal(env.state().seek, null);
 });

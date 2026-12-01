@@ -799,6 +799,10 @@ def test_state_labels_are_vietnamese_and_never_technical_codes(
     page.route("**/api/meetings", hold_create)
     retry.click()
     expect_state("creating", "Đang tạo")
+    expect(dialog.locator("#close-dialog")).to_be_disabled()
+    expect(dialog.locator("#cancel-dialog")).to_be_disabled()
+    dialog.locator("#cancel-dialog").click(force=True)
+    expect(dialog).to_be_visible()
     held[0].continue_()
     page.unroute("**/api/meetings")
     _meeting_id(page)
@@ -1452,6 +1456,10 @@ def test_new_dialog_controls_show_a_keyboard_focus_ring(live, signed_in, scheme)
     page.keyboard.press("Tab")
     expect(model).to_be_focused()
     assert ring(model)["style"] == "solid" and ring(model)["width"] >= 2
+    page.keyboard.press("Tab")
+    cancel = dialog.get_by_role("button", name="Hủy", exact=True)
+    expect(cancel).to_be_focused()
+    assert ring(cancel)["style"] == "solid" and ring(cancel)["width"] >= 2
     page.keyboard.press("Tab")
     expect(create).to_be_focused()
     assert ring(create)["style"] == "solid" and ring(create)["width"] >= 2

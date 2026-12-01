@@ -581,12 +581,30 @@ def signed_in_page(browser, live, *, color_scheme="light", viewport=None, api=No
     page = context.new_page()
     page.goto(live.access_link, wait_until="domcontentloaded")
     page.wait_for_url(live.url + "/")
+    reveal_launchers(page)
     expect(page.locator("#launcher-chatgpt")).to_be_visible()
     expect(page.locator("#launcher-antigravity")).to_be_visible()
+    conceal_launchers(page)
     return context, page, api
 
 
+def reveal_launchers(page):
+    """On phones the launchers live in the off-canvas drawer; open it when it is closed."""
+    toggle = page.locator("#sidebar-toggle")
+    if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
+        toggle.click()
+        expect(page.locator("#launcher-chatgpt")).to_be_visible()
+
+
+def conceal_launchers(page):
+    toggle = page.locator("#sidebar-toggle")
+    if toggle.is_visible() and toggle.get_attribute("aria-expanded") == "true":
+        page.keyboard.press("Escape")
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
 def open_connection_dialog(page, launcher="#launcher-chatgpt"):
+    reveal_launchers(page)
     page.locator(launcher).click()
     expect(page.locator("#connections-dialog")).to_be_visible()
 
@@ -602,12 +620,13 @@ def open_account_details(page, provider="chatgpt"):
 
 def assert_landed_on_antigravity(page):
     """The heading sits near the top of the dialog body and holds focus."""
-    # The section divider and kicker above the heading take about 56px; stuck mid-dialog is 400px+.
+    # The provider page header (kicker, title, lede) sits above the card title and takes
+    # about 160px; stuck mid-dialog is 400px+.
     page.wait_for_function(
         """() => {
           const offset = document.querySelector("#antigravity-title").getBoundingClientRect().top
             - document.querySelector(".connections-body").getBoundingClientRect().top;
-          return offset >= 0 && offset <= 100;
+          return offset >= 0 && offset <= 240;
         }""",
         timeout=5000,
     )
@@ -865,8 +884,9 @@ def test_replayed_chatgpt_callback_is_not_persisted_or_retried(browser_runtime):
 
 
 def assert_launcher_statuses_whole(page, width):
-    """At this phone width both launchers are logo buttons with a status LED, with no overflow."""
+    """At this phone width both drawer launchers keep a status LED and a readable name."""
     page.set_viewport_size({"width": width, "height": 780})
+    reveal_launchers(page)
     page.wait_for_function(
         """() => [...document.querySelectorAll(".connection-launcher")].every(button => {
           const box = button.getBoundingClientRect();
@@ -879,23 +899,25 @@ def assert_launcher_statuses_whole(page, width):
         """buttons => buttons.map(button => {
           const box = button.getBoundingClientRect();
           const dot = button.querySelector(".connection-launcher-dot").getBoundingClientRect();
+          const name = button.querySelector(".connection-launcher-name").getBoundingClientRect();
           return {
             box: {x: box.x, y: box.y, width: box.width, height: box.height},
             dot: {x: dot.x, y: dot.y, width: dot.width, height: dot.height},
+            name: {x: name.x, right: name.right, width: name.width},
           };
         })"""
     )
     assert len(rectangles) == 2
     for rectangle in rectangles:
-        box, dot = rectangle["box"], rectangle["dot"]
+        box, dot, name = rectangle["box"], rectangle["dot"], rectangle["name"]
         assert box["x"] >= 0 and box["x"] + box["width"] <= width
         assert box["x"] <= dot["x"] and dot["x"] + dot["width"] <= box["x"] + box["width"]
         assert box["y"] <= dot["y"] and dot["y"] + dot["height"] <= box["y"] + box["height"]
+        assert name["width"] > 0 and name["right"] <= box["x"] + box["width"] + 0.5
     for launcher in ("#launcher-chatgpt", "#launcher-antigravity"):
         button = page.locator(launcher)
-        expect(button.locator(".connection-launcher-logo")).to_be_visible()
         expect(button.locator(".connection-launcher-dot")).to_be_visible()
-        expect(button.locator(".connection-launcher-name")).to_be_hidden()
+        expect(button.locator(".connection-launcher-name")).to_be_visible()
     assert (
         page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         == 0
@@ -924,10 +946,9 @@ def test_header_shows_openai_and_google_status_separately(browser_runtime):
     expect(openai).to_have_attribute("title", "OpenAI: Chưa kết nối")
     expect(openai).to_have_attribute("aria-label", "Kết nối OpenAI: chưa kết nối")
 
-    # The dot and name stay readable beside "Lịch" without overflowing a phone screen.
+    # The dot and name stay readable in the drawer without overflowing a phone screen.
     for width in (360, 320):
         assert_launcher_statuses_whole(page, width)
-        expect(page.locator("#open-calendar")).to_be_visible()
     context.close()
 
 
@@ -1126,7 +1147,7 @@ def test_slow_page_load_status_cannot_overwrite_state_read_through_the_dialog(br
     page.locator("#antigravity-disconnect").click()
     page.locator("#antigravity-disconnect-confirm-button").click()
     expect(google).to_have_attribute("data-state", "disconnected")
-    page.get_by_role("tab", name="AI Provider").click()
+    page.get_by_role("tab", name="Tổng quan kết nối").click()
     page.get_by_role("button", name=re.compile(r"^OpenAI:")).click()
     open_account_details(page)
     page.get_by_role("button", name="Ngắt kết nối").click()
@@ -1201,7 +1222,7 @@ def test_antigravity_login_catalog_verification_and_disconnect(browser_runtime):
     context, page, api = signed_in_page(browser, live)
     open_connection_dialog(page, "#launcher-antigravity")
 
-    expect(page.get_by_role("heading", name="Google Antigravity")).to_be_visible()
+    expect(page.get_by_role("heading", name="Google Antigravity", level=4)).to_be_visible()
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
     expect(page.locator("#antigravity-login-link")).to_be_visible()
     expect(page.locator("#antigravity-login-link")).to_have_attribute(

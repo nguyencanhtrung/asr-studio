@@ -13,6 +13,8 @@ import {
   initialState,
   navigation,
   needsReview,
+  isReviewed,
+  reviewMode,
   selectSegments,
   searchTimestamp,
   reduce,
@@ -183,6 +185,21 @@ test("a meeting without transcripts has nothing selected; another meeting starts
   assert.deepEqual([env.t().selected, env.t().editing, env.t().error, env.t().addName], [null, null, null, ""]);
   const empty = { ...meeting("m1"), transcription: { generation: null, generation_history: [], task: null } };
   assert.deepEqual(navigation({ ...env.t(), selected: "g2", lastCurrent: "g2" }, empty.transcription).selected, null);
+});
+
+test("the context card mode defaults to detail, accepts only known modes, resets with the meeting and survives a generation change", async () => {
+  const env = await setup();
+  assert.equal(env.t().contextMode, "detail");
+  env.send("transcript/context-mode-chosen", { mode: "speakers" });
+  assert.equal(env.t().contextMode, "speakers");
+  const rev = env.t().rev;
+  env.send("transcript/context-mode-chosen", { mode: "bogus" });
+  assert.equal(env.t().contextMode, "speakers", "an unknown mode is ignored");
+  assert.equal(env.t().rev, rev);
+  env.send("transcript/generation-chosen", { id: "g1" });
+  assert.equal(env.t().contextMode, "speakers", "another transcript of the same meeting keeps the mode");
+  env.send("transcript/meeting-switched");
+  assert.equal(env.t().contextMode, "detail", "another meeting starts on the segment details");
 });
 
 // ---- the one open editor ----
@@ -1198,7 +1215,7 @@ test("review navigation follows flags and reasons, wraps both ways and ignores p
     segment("d", { review_reasons: ["future-reason"] }),
   ] });
   const shown = { meeting: meeting("m", g, []) };
-  let state = reduce(initialState, { type: "transcript/review-filter-changed", value: true, shown }).state;
+  let state = reduce(initialState, { type: "transcript/review-mode-changed", mode: "flagged", shown }).state;
   assert.deepEqual(selectSegments(state, g).segments.map((s) => s.id), ["a", "b", "d"]);
   assert.equal(needsReview(g.segments[2]), false);
   for (const [direction, expected] of [[-1, "d"], [1, "a"], [1, "b"], [1, "d"], [-1, "b"]]) {
@@ -1214,6 +1231,39 @@ test("review navigation follows flags and reasons, wraps both ways and ignores p
   assert.deepEqual(selectSegments(state, g).segments, []);
 });
 
+test("review mode and speaker filters narrow the list, stay exclusive and reset with the filters", () => {
+  const g = {
+    ...generation("g", 1, { segments: [
+      segment("a", { speaker_id: "S1", uncertain: true }), segment("b", { speaker_id: "S2" }),
+      segment("c", { speaker_id: "S1" }),
+    ] }),
+    reviews: { b: { checked: true, review_version: 1 }, c: { checked: false, review_version: 0 } },
+  };
+  g.speakers = [{ speaker_id: "S1", display_name: "An" }, { speaker_id: "S2", display_name: "Binh" }];
+  const shown = { meeting: meeting("m", g, []) };
+  const ids = (state) => selectSegments(state, g).segments.map((s) => s.id);
+  let state = initialState;
+  assert.equal(reviewMode(state), "all");
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "reviewed", shown }).state;
+  assert.equal(reviewMode(state), "reviewed");
+  assert.deepEqual(ids(state), ["b"]);
+  assert.equal(isReviewed(state, g, "b"), true);
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "flagged", shown }).state;
+  assert.deepEqual([reviewMode(state), state.reviewedOnly], ["flagged", false]);
+  assert.deepEqual(ids(state), ["a"]);
+  state = reduce(state, { type: "transcript/speaker-filter-changed", value: "S2", shown }).state;
+  assert.deepEqual(ids(state), []);
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "all", shown }).state;
+  assert.deepEqual(ids(state), ["b"]);
+  state = reduce(state, { type: "transcript/speaker-filter-changed", value: "gone", shown }).state;
+  assert.deepEqual(ids(state), ["a", "b", "c"]);
+  state = reduce(state, { type: "transcript/speaker-filter-changed", value: "S1", shown }).state;
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "flagged", shown }).state;
+  assert.deepEqual(ids(state), ["a"]);
+  state = reduce(state, { type: "transcript/filters-cleared", segmentId: "x", shown }).state;
+  assert.deepEqual([state.speaker, reviewMode(state)], ["", "all"]);
+});
+
 test("filters and generation toggles preserve an open draft without any write or storage effect", async () => {
   const env = await setup();
   await openEditorOn(env);
@@ -1221,7 +1271,7 @@ test("filters and generation toggles preserve an open draft without any write or
   const requests = env.requests.length;
   for (const [type, extra] of [
     ["transcript/query-typed", { value: "no matches" }],
-    ["transcript/review-filter-changed", { value: true }],
+    ["transcript/review-mode-changed", { mode: "flagged" }],
     ["transcript/generation-chosen", { id: "g1" }],
     ["transcript/generation-chosen", { id: "g2" }],
     ["transcript/filters-cleared", { segmentId: "s1" }],
@@ -1242,7 +1292,7 @@ test("filters and generation toggles preserve an open draft without any write or
   env.send("transcript/filters-cleared", { segmentId: "missing" });
   assert.deepEqual(env.ops(), []);
   env.send("transcript/query-typed", { value: "other meeting query" });
-  env.send("transcript/review-filter-changed", { value: true });
+  env.send("transcript/review-mode-changed", { mode: "flagged" });
   env.send("transcript/meeting-switched");
   assert.equal(env.t().query, "");
   assert.equal(env.t().reviewOnly, false);
@@ -1640,4 +1690,22 @@ test("merge and Undo retain the original wire request across refresh and rerun",
     env.send("transcript/history-operation-retry");
     assert.equal(env.pending("POST").length, 0);
   }
+});
+
+test("review stepping in the reviewed mode only visits rows that mode shows", () => {
+  const g = {
+    ...generation("g", 1, { segments: [segment("a", { uncertain: true }), segment("b", { uncertain: true }), segment("c")] }),
+    reviews: { b: { checked: true, review_version: 1 } },
+  };
+  const shown = { meeting: meeting("m", g, []) };
+  let state = reduce(initialState, { type: "transcript/review-mode-changed", mode: "reviewed", shown }).state;
+  assert.deepEqual(selectSegments(state, g).review.map((s) => s.id), ["b"]);
+  for (const direction of [1, 1, -1]) {
+    state = reduce(state, { type: "transcript/review-stepped", direction, shown }).state;
+    assert.equal(state.ops.at(-1).id, "b");
+  }
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "reviewed", shown }).state;
+  const none = { ...generation("g", 1, { segments: [segment("a", { uncertain: true })] }), reviews: {} };
+  state = reduce(state, { type: "transcript/review-stepped", direction: 1, shown: { meeting: meeting("m", none, []) } }).state;
+  assert.deepEqual(selectSegments(state, none).review, []);
 });

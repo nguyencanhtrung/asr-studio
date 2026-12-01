@@ -151,8 +151,8 @@ test("settings ids share one namespace, skip Local AI, and use five phone tabs",
   const google = reduce(initialState, { type: "provider/dialog-opened", launcher: "antigravity" }).state;
   assert.deepEqual(google.launcher, { section: "antigravity" });
   assert.equal(Object.hasOwn(google.launcher, "scroll"), false);
-  assert.deepEqual(SETTINGS_TOP_LEVELS, ["ai", "asr", "devices", "theme", "about"]);
-  assert.deepEqual(SETTINGS_SECTIONS, ["ai", "openai", "antigravity", "local", "processing", "asr", "devices", "theme", "about"]);
+  assert.deepEqual(SETTINGS_TOP_LEVELS, ["ai", "processing", "asr", "diarization", "devices", "extension", "theme", "about"]);
+  assert.deepEqual(SETTINGS_SECTIONS, ["ai", "openai", "antigravity", "local", "processing", "asr", "diarization", "devices", "extension", "theme", "about"]);
   assert.ok(SETTINGS_SECTIONS.includes("local"));
   assert.equal(settingsParent("processing"), "ai");
   assert.equal(reduce(initialState, { type: "provider/settings-section-selected", section: "local" }).state.launcher.section, "ai");
@@ -175,12 +175,11 @@ test("the provider overview is read-only and summarizes status and selected mode
     antigravity: { ...initialState.antigravity, savedModel: "g1", models: [{ id: "g1", display_name: "G1" }] },
   };
   const rows = selectProviderOverview(state);
-  assert.deepEqual(rows.map((row) => row.id), ["openai", "antigravity", "local", "processing"]);
+  assert.deepEqual(rows.map((row) => row.id), ["openai", "antigravity", "local"]);
   assert.equal(rows[0].model, "Saved model");
   assert.equal(rows[1].name, "Google Antigravity");
   assert.equal(rows[2].disabled, true);
   assert.equal(rows[2].status.text, "Sắp hỗ trợ");
-  assert.equal(rows[3].disabled, false);
 });
 
 // ---- load ----

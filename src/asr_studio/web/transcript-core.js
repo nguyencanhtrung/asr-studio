@@ -68,6 +68,9 @@ const emptyHistory = (request = 0, meetingId = null, generationId = null) => ({
 export const initialState = {
   query: "", // local search of saved text, speaker identity and timestamps
   reviewOnly: false, // existing flags; never a processing or verified status
+  reviewedOnly: false, // segments the user marked checked; exclusive with reviewOnly
+  speaker: "", // speaker_id the list is narrowed to, "" for everyone
+  contextMode: "detail", // context card mode: "detail" (selected segment) or "speakers" (catalog); a meeting switch resets it
   reviewCursor: null, // last explicitly navigated review row
   selected: null, // id of the generation on screen
   lastCurrent: null, // id of the current generation when the page last looked: a new one takes the selection
@@ -180,16 +183,29 @@ function timestampVariants(secondsValue) {
   return [timestamp, withoutFraction, padded, padded.replace(/\.\d+$/, "")];
 }
 
+// A manual review mark, read from the generation itself or from the saved history of the shown one.
+export function isReviewed(state, generation, segmentId) {
+  const source = generation?.reviews && typeof generation.reviews === "object"
+    ? generation.reviews
+    : state.history?.generationId === generation?.id ? state.history.reviews : {};
+  return Boolean(source && source[segmentId]?.checked);
+}
+
+// The three review modes of the toolbar; "flagged" and "reviewed" are exclusive.
+export const reviewMode = (state) => (state.reviewOnly ? "flagged" : state.reviewedOnly ? "reviewed" : "all");
+
 export function selectSegments(state, generation) {
   const segments = generation?.segments || [];
   const names = new Map((generation?.speakers || []).map((speaker) => [speaker.speaker_id, speaker.display_name]));
   const query = state.query.trim().toLocaleLowerCase();
-  const matching = segments.filter((segment) => !query || [
+  const speaker = state.speaker && names.has(state.speaker) ? state.speaker : "";
+  const matching = segments.filter((segment) => (!speaker || segment.speaker_id === speaker) && (!query || [
     segment.text, segment.speaker_id, names.get(segment.speaker_id),
     ...timestampVariants(segment.start_seconds), ...timestampVariants(segment.end_seconds),
-  ].some((value) => String(value ?? "").toLocaleLowerCase().includes(query)));
-  const review = matching.filter(needsReview);
-  return { segments: state.reviewOnly ? review : matching, review, total: segments.length };
+  ].some((value) => String(value ?? "").toLocaleLowerCase().includes(query))));
+  const shown = state.reviewOnly ? matching.filter(needsReview)
+    : state.reviewedOnly ? matching.filter((segment) => isReviewed(state, generation, segment.id)) : matching;
+  return { segments: shown, review: shown.filter(needsReview), total: segments.length };
 }
 
 // ---- drafts ----
@@ -1203,17 +1219,21 @@ function step(state, action) {
       return action.requestEditHistory ? requestHistory(next, shown, next.history.generationId) : out(next);
     }
     case "transcript/meeting-switched":
-      return out(repaint({ ...state, selected: null, lastCurrent: null, error: null, editing: null, renaming: null, query: "", reviewOnly: false, reviewCursor: null, addName: "", ops: [], history: emptyHistory(state.history.request) }));
+      return out(repaint({ ...state, selected: null, lastCurrent: null, error: null, editing: null, renaming: null, query: "", reviewOnly: false, reviewedOnly: false, speaker: "", contextMode: "detail", reviewCursor: null, addName: "", ops: [], history: emptyHistory(state.history.request) }));
     case "transcript/painted":
       return out(state.ops.some((op) => op.n <= action.through) ? { ...state, ops: state.ops.filter((op) => op.n > action.through) } : state);
 
     case "transcript/query-typed":
       return out(repaint({ ...state, query: action.value, reviewCursor: null }));
-    case "transcript/review-filter-changed":
-      return out(repaint({ ...state, reviewOnly: Boolean(action.value), reviewCursor: null }));
+    case "transcript/review-mode-changed":
+      return out(repaint({ ...state, reviewOnly: action.mode === "flagged", reviewedOnly: action.mode === "reviewed", reviewCursor: null }));
+    case "transcript/context-mode-chosen":
+      return out(action.mode === "detail" || action.mode === "speakers" ? repaint({ ...state, contextMode: action.mode }) : state);
+    case "transcript/speaker-filter-changed":
+      return out(repaint({ ...state, speaker: typeof action.value === "string" ? action.value : "", reviewCursor: null }));
     case "transcript/filters-cleared": {
       const generation = displayed(state, transcriptionOf(shown)).generation;
-      const next = repaint({ ...state, query: "", reviewOnly: false });
+      const next = repaint({ ...state, query: "", reviewOnly: false, reviewedOnly: false, speaker: "" });
       return out(generation?.segments.some((segment) => segment.id === action.segmentId)
         ? emit(next, { op: "reveal-segment", id: action.segmentId }) : next);
     }

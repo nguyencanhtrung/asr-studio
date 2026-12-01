@@ -1093,6 +1093,14 @@ export function reduce(state, action) {
       return out({ ...state, calendar: { ...state.calendar, month: Number(action.month) } });
     case "history/calendar-opened":
       return openCalendar(state, at);
+    // The meeting header's "Lịch cuộc họp": the large calendar on the month of the open meeting's date.
+    // An undated meeting (or no meeting) leaves the calendar where it was.
+    case "history/meeting-calendar-opened": {
+      const key = state.meeting && state.meeting.meeting_date;
+      const dated = typeof key === "string" && /^\d{4}-\d{2}-\d{2}/.test(key) ? parseKey(key.slice(0, 10)) : null;
+      const next = dated && hasYear(dated.year) ? { ...state, calendar: { ...state.calendar, year: dated.year, month: dated.month } } : state;
+      return openCalendar(next, at);
+    }
 
     case "history/meeting-requested":
       return requestMeeting(state, action.meetingId, at);
@@ -1112,8 +1120,12 @@ export function reduce(state, action) {
       return out(state);
     case "history/meeting-link-clicked": {
       const path = meetingPath(action.meetingId);
-      const moved = at.pathname !== path ? { ...at, pathname: path, search: "", hash: "", tab: null } : at; // the address once pushed
-      return then(out(state, at.pathname !== path ? [call("address.push", [path, null, null])] : []), (s) => requestMeeting(s, action.meetingId, moved));
+      const tab = MEETING_TABS.includes(action.tab) ? action.tab : null; // the day panel opens a meeting at a tab
+      const hash = tab ? `#${tab}` : "";
+      const push = at.pathname !== path || (tab !== null && at.hash !== hash);
+      const moved = push ? { ...at, pathname: path, search: "", hash, tab: null } : at; // the address once pushed
+      const effects = push ? [call("address.push", [`${path}${hash}`, tab, null])] : [];
+      return then(out(state, effects), (s) => requestMeeting(s, action.meetingId, moved));
     }
     case "history/meeting-loaded":
       return meetingLoaded(state, action);
@@ -1254,6 +1266,7 @@ export function selectSidebar(state) {
   const noDated = !searching && state.total > 0 && state.recent.length === 0;
   return {
     items,
+    count: searching ? items.length : state.total,
     heading: searching ? t("Kết quả") : t("Gần đây"),
     emptyHidden: !(noMeetings || noDated),
     emptyText: noMeetings ? t("Cuộc họp đã lưu sẽ xuất hiện tại đây.") : t("Chưa có cuộc họp nào có ngày. Mở nhóm Chưa đặt ngày trong lịch."),

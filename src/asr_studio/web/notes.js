@@ -100,6 +100,8 @@ const els = {
   keepDraft: $("#notes-keep-draft"),
   useLatest: $("#notes-use-latest"),
   revisionMeta: $("#notes-revision-meta"),
+  edit: $("#notes-edit"),
+  authorship: $("#notes-authorship"),
   modeControls: $("#notes-mode-controls"),
   modeView: $("#notes-mode-view"),
   modeWrite: $("#notes-mode-write"),
@@ -714,9 +716,7 @@ function renderRegenerateDialog(view) {
 
 function renderTask(view) {
   const task = view.task;
-  const summary = els.details.querySelector("summary");
   const completed = Boolean(task && task.steps.every((step) => step === "done"));
-  const transferSummaryFocus = Boolean(task && !completed && document.activeElement === summary);
   setProp(els.details, "hidden", !task);
   // Polling must not close a disclosure the reader opened. Only a transition
   // into/out of successful completion changes its default presentation.
@@ -725,21 +725,10 @@ function renderTask(view) {
     setProp(els.details, "open", Boolean(task && !completed));
     setData(els.details, "presentation", presentation);
   }
-  // Active progress and failures are always exposed; only success is collapsible.
-  setProp(summary, "hidden", Boolean(task && !completed));
   setProp(els.status, "textContent", tr(view.status));
   if (!task) {
     setProp(els.cancel, "hidden", true);
     return;
-  }
-  if (transferSummaryFocus || !els.details.contains(document.activeElement)) {
-    const inPosition = completed
-      ? els.savedWork.nextSibling === els.details
-      : els.details.nextSibling === els.savedWork;
-    if (!inPosition) {
-      const anchor = completed ? els.savedWork.nextSibling : els.savedWork;
-      els.savedWork.parentElement.insertBefore(els.details, anchor);
-    }
   }
   const items = [...els.steps.children];
   const end = items.pop();
@@ -759,9 +748,6 @@ function renderTask(view) {
   setProp(els.cancel, "hidden", task.cancelHidden);
   setProp(els.cancel, "disabled", task.cancelDisabled);
   setProp(els.cancel, "textContent", tr(task.cancelLabel));
-  // Focus only after the complete render has settled the generation controls.
-  if (!transferSummaryFocus) return null;
-  return task.cancelHidden || task.cancelDisabled ? els.status : els.cancel;
 }
 
 // The saved Markdown's source links that open no source, said in words above the notes.
@@ -948,6 +934,17 @@ function renderTrash(trash) {
   }
 }
 
+// Provenance badge from real revision data: edit_version 1 is the AI original, later saves are user edits.
+function renderAuthorship(work) {
+  const version = work.pinned ? 0 : Number(work.revision?.edit_version);
+  const kind = version > 1 ? "edited" : version === 1 ? "ai" : "";
+  setProp(els.authorship, "hidden", !kind);
+  setData(els.authorship, "authorship", kind);
+  setProp(els.authorship, "textContent", kind === "edited" ? t("User edited") : kind === "ai" ? t("AI generated") : "");
+  const selected = els.selector.selectedOptions[0];
+  setAttr(els.selector, "title", selected ? selected.textContent : "");
+}
+
 function renderSavedWork(work) {
   renderLifecycleNotice(work);
   renderSavedOptions(els.selector, work.options, work.selected, work.selectorKey);
@@ -958,6 +955,8 @@ function renderSavedWork(work) {
   const rich = work.mode === "rich";
   const editing = write || rich;
   setProp(els.save, "hidden", work.pinned || !editing);
+  setProp(els.edit, "hidden", work.pinned || editing);
+  renderAuthorship(work);
   setProp(els.editCancel, "hidden", work.pinned || !editing);
   setAttr(els.modeView, "aria-pressed", String(!write && !rich));
   setAttr(els.modeWrite, "aria-pressed", String(write));
@@ -1055,7 +1054,7 @@ function render(state) {
   const names = view.reminder.names;
   setProp(els.reminder, "hidden", !names.length || view.reminder.blocked);
   setProp(els.reminderNames, "textContent", tr(speakerReminder(names)));
-  const taskFocusTarget = renderTask(view);
+  renderTask(view);
   setProp(els.error, "hidden", !view.error);
   setProp(els.errorMessage, "textContent", tr(view.error));
   renderSavedWork(view.savedWork);
@@ -1068,7 +1067,6 @@ function render(state) {
   setProp(els.copyStatus, "textContent", tr(view.actionMessage));
   renderSource(view.source);
   renderCopyPreview(state.activeTab === "notes" ? view.copyPreview : null);
-  taskFocusTarget?.focus();
 }
 
 function renderCopyPreview(preview) {
@@ -1474,6 +1472,8 @@ for (const [button, mode] of [[els.modeView, "view"], [els.modeRich, "rich"], [e
     if (mode !== "view" && before !== mode) focusEditor();
   });
 }
+// Primary entry to the existing rich editor; the mode toggle stays the single source of mode changes.
+els.edit.addEventListener("click", () => els.modeRich.click());
 els.save.addEventListener("click", saveFromEditor);
 els.editCancel.addEventListener("click", () => {
   dispatch({ type: "notes/edit-canceled" });

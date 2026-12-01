@@ -376,7 +376,7 @@ function initial(d) {
   };
 }
 
-export const initialState = { chatgpt: initial(CHATGPT), antigravity: initial(ANTIGRAVITY), launcher: { section: "ai" }, asr: { status: "idle", models: [], request: 0, copy: null, installer: { available: false, models_writable: false }, open: false, notice: null }, devices: extensionDevicesInitialState, processingPreferences: processingPreferencesInitialState, processingStagePolicy: processingStagePolicyInitialState };
+export const initialState = { chatgpt: initial(CHATGPT), antigravity: initial(ANTIGRAVITY), launcher: { section: "ai" }, asr: { status: "idle", models: [], diarization: null, request: 0, copy: null, installer: { available: false, models_writable: false }, open: false, notice: null }, devices: extensionDevicesInitialState, processingPreferences: processingPreferencesInitialState, processingStagePolicy: processingStagePolicyInitialState };
 
 const done = (state, effects = []) => ({ state, effects });
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -449,7 +449,7 @@ function summaryOf(d, s, verification) {
   if (!(verification && verification.model && verification.verified_at)) return null;
   const name = modelName(s, verification.model);
   if (!d.verifyWithEffort) return [name, " · ", timestamp(verification.verified_at)];
-  return [name, " · effort ", verification.reasoning_effort || "default", " · ", timestamp(verification.verified_at)];
+  return [name, t(" · effort {effort} · ", { effort: verification.reasoning_effort || "default" }), timestamp(verification.verified_at)];
 }
 
 function applyVerification(d, s, verification) {
@@ -1337,8 +1337,9 @@ function onFailure(d, s, meta, error) {
 
 // The settings ids are one namespace for the top-level tabs and the AI Provider sub-items. i18n.js
 // writes the session key directly because it is a plain script and cannot import this module.
-export const SETTINGS_SECTIONS = ["ai", "openai", "antigravity", "local", "processing", "asr", "devices", "theme", "about"];
-export const SETTINGS_TOP_LEVELS = ["ai", "asr", "devices", "theme", "about"];
+export const SETTINGS_SECTIONS = ["ai", "openai", "antigravity", "local", "processing", "asr", "diarization", "devices", "extension", "theme", "about"];
+// The phone row lists every section a user can open from the rail, so none is reachable only through a card.
+export const SETTINGS_TOP_LEVELS = ["ai", "processing", "asr", "diarization", "devices", "extension", "theme", "about"];
 export const SETTINGS_AI_SUB_ITEMS = ["openai", "antigravity", "local", "processing"];
 export const SETTINGS_SECTION_KEY = "asr-studio:settings-section";
 
@@ -1369,6 +1370,7 @@ function reduceLauncher(state, action) {
 // dialog is open and a job is active. The reducer only holds what the server last said, plus the one optimistic
 // step (queued, cancelling) that keeps a click from looking ignored.
 const GET = { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" };
+const DIARIZATION_FETCH = { type: "fetch", key: "provider/diarization", url: "/api/diarization-capability", init: GET, ok: "provider/diarization-loaded", error: "provider/diarization-failed" };
 const asrFetch = (request) => ({ type: "fetch", key: "provider/asr-models", url: "/api/asr-models", init: GET, ok: "provider/asr-loaded", error: "provider/asr-failed", meta: { id: request } });
 // The meeting behind the dialog reads its model list again. Closing can beat a save, so a save says so too.
 const ASR_SETTINGS_CHANGED = { type: "call", key: "provider/asr-settings-changed", name: "asr.settings-changed", args: [] };
@@ -1410,8 +1412,15 @@ function reduceAsr(state, action) {
   switch (action.type) {
     case "provider/dialog-opened": {
       const request = state.request + 1;
-      return done({ ...state, status: "loading", summaryStatus: null, request, copy: null, notice: null, defaultRefusal: null, open: true }, [asrFetch(request)]);
+      return done({ ...state, status: "loading", summaryStatus: null, request, copy: null, notice: null, defaultRefusal: null, open: true, diarization: null }, [asrFetch(request), DIARIZATION_FETCH]);
     }
+    case "provider/diarization-loaded": {
+      const community = action.response.body?.community_1;
+      const known = community && typeof community.ready === "boolean";
+      return done({ ...state, diarization: known ? (community.ready ? "ready" : "unavailable") : null });
+    }
+    case "provider/diarization-failed":
+      return done({ ...state, diarization: null });
     case "provider/settings-section-selected": {
       if (action.section !== "processing" || action.previousSection === "processing" || !state.open) return done(state);
       if (state.defaultPending !== undefined || state.defaultCatalogRequest === state.request) return done({ ...state, summaryStatus: "loading" });
@@ -1563,6 +1572,8 @@ const overviewProvider = (d, s, section) => {
     name: d.overviewName || d.launcherName,
     status,
     model: selected ? modelName(s, selected) : t("Chưa chọn model"),
+    effort: selected && s.savedEffort && s.savedEffort !== "default" ? (d.effortLabels?.[s.savedEffort] ?? s.savedEffort) : null,
+    tone: s.badge.state,
     disabled: false,
   };
 };
@@ -1574,7 +1585,6 @@ export function selectProviderOverview(state) {
     overviewProvider(CHATGPT, state.chatgpt, "openai"),
     overviewProvider(ANTIGRAVITY, state.antigravity, "antigravity"),
     { id: "local", name: "Local AI", status: t("Sắp hỗ trợ"), model: null, disabled: true },
-    { id: "processing", name: t("Xử lý tự động"), status: t("Chọn ngôn ngữ transcript và provider notes cho các bản ghi mới từ extension. Model ASR và model/effort notes lấy từ panel sở hữu. Khi ASR và Notes đều bật trong công tắc đã lưu, không chọn provider nghĩa là transcript vẫn có thể hoàn tất nhưng notes sẽ chờ. Khi một trong hai tắt, Notes bị bỏ qua thay vì chờ."), model: null, disabled: false },
   ];
 }
 

@@ -15,7 +15,7 @@ pytestmark = pytest.mark.browser
 
 @pytest.mark.parametrize("width", [1440, 390])
 @pytest.mark.parametrize("phase", ["queued", "failed"])
-@pytest.mark.parametrize("focused_control", ["summary", "tab"])
+@pytest.mark.parametrize("focused_control", ["toggle", "tab"])
 def test_external_notes_run_keeps_focus_on_a_visible_control(
     live, signed_in, width, phase, focused_control
 ):
@@ -24,8 +24,10 @@ def test_external_notes_run_keeps_focus_on_a_visible_control(
     page.goto(f"{live.url}/meetings/{meeting}#notes")
     details = page.locator("#notes-task-details")
     summary = details.locator("summary")
-    expect(summary).to_be_visible()
-    initial_focus = summary if focused_control == "summary" else page.locator("#meeting-tab-notes")
+    toggle = page.locator("#processing-details-toggle")
+    expect(summary).to_be_hidden()
+    expect(toggle).to_be_visible()
+    initial_focus = toggle if focused_control == "toggle" else page.locator("#meeting-tab-notes")
     initial_focus.focus()
     expect(initial_focus).to_be_focused()
 
@@ -52,11 +54,10 @@ def test_external_notes_run_keeps_focus_on_a_visible_control(
     expect(summary).to_be_hidden()
     expect(details).to_have_attribute("open", "")
     expect(page.locator("#notes-status")).not_to_be_empty()
-    target = (
-        initial_focus
-        if focused_control == "tab"
-        else page.locator("#notes-cancel" if phase == "queued" else "#notes-status")
-    )
-    expect(target).to_be_focused()
-    expect(target).to_be_in_viewport()
+    expect(toggle).to_be_visible()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(initial_focus).to_be_focused()
+    expect(initial_focus).to_be_in_viewport()
     assert details.bounding_box()["y"] < page.locator("#notes-saved-work").bounding_box()["y"]
+    strip = page.locator("#meeting-status-bar").bounding_box()
+    assert details.bounding_box()["y"] >= strip["y"] + strip["height"]

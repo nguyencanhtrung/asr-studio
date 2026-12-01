@@ -127,7 +127,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.6
   metadata:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.5
@@ -137,7 +137,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.4
   label:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
     fontSize: "0.75rem"
     fontWeight: 650
     lineHeight: 1.5
@@ -202,7 +202,7 @@ components:
 
 ASR Studio feels like a precise working ledger: calm enough for long review sessions, editorial enough to belong to the bibo product family, and technical enough to expose provenance, runtime state, and recoverable errors without ceremony. Warm paper and charcoal fields carry the visual world; burgundy signal lines, fine rules, and disciplined typography establish hierarchy.
 
-The brand foundation is portable: palette roles, the Newsreader–Inter–JetBrains Mono relationship, hairlines, compact radii, accessible focus, and restrained motion. The sidebar, calendars, transcript generations, runtime panels, speaker tools, and one-step create-meeting dialog are ASR-specific operational components. Future products may reuse the foundation without copying this application's information architecture.
+The brand foundation is portable: palette roles, the Newsreader–Inter–IBM Plex Mono relationship, hairlines, compact radii, accessible focus, and restrained motion. The sidebar, calendars, transcript generations, runtime panels, speaker tools, and one-step create-meeting dialog are ASR-specific operational components. Future products may reuse the foundation without copying this application's information architecture.
 
 **Key Characteristics:**
 
@@ -239,17 +239,17 @@ The palette pairs warm paper neutrals with charcoal dark surfaces and a reserved
 
 - **Display Font:** Newsreader Variable (with Georgia and Times New Roman fallbacks)
 - **Body Font:** Inter Variable (with system UI fallbacks)
-- **Label/Mono Font:** JetBrains Mono (with platform monospace fallbacks)
+- **Label/Mono Font:** IBM Plex Mono (with platform monospace fallbacks)
 
-**Character:** Newsreader gives saved work and section titles an editorial voice. Inter keeps Vietnamese and English controls compact and readable; JetBrains Mono turns runtime state, timestamps, versions, IDs, and small uppercase labels into a distinct technical layer.
+**Character:** Newsreader gives saved work and section titles an editorial voice. Inter keeps Vietnamese and English controls compact and readable; IBM Plex Mono turns runtime state, timestamps, versions, IDs, and small uppercase labels into a distinct technical layer.
 
 ### Hierarchy
 
 - **Headline:** Medium-weight Newsreader with tight tracking for access, empty-state, and meeting titles.
 - **Title:** Medium-weight Newsreader for workspace and calendar headings.
 - **Body:** Inter at compact dashboard sizes with generous line height for explanations and transcript prose.
-- **Reading:** Inter at 16px, with a 1.7 line height for rendered meeting notes and 1.6 for transcript text; the Markdown editor stays in JetBrains Mono at 15px.
-- **Label:** JetBrains Mono at 12px, usually uppercase with at most 0.08em tracking, for operational metadata rather than long content.
+- **Reading:** Inter at 16px, with a 1.7 line height for rendered meeting notes and 1.6 for transcript text; the Markdown editor stays in IBM Plex Mono at 15px.
+- **Label:** IBM Plex Mono at 12px, usually uppercase with at most 0.08em tracking, for operational metadata rather than long content.
 - **Scale:** Every size comes from the `--text-*` tokens in `design-system.css`: label 12, small 13, control 14, body 15, reading 16, subtitle 18, heading 20, title 24, title-lg 28 (px at the default 16px root).
 
 ### Named Rules
@@ -322,15 +322,15 @@ Corners are compact and engineered: controls use the small radius, content panel
 ### Transcript Workspace (#283)
 
 Search and the existing review filter lead the transcript. Completed configuration, runtime,
-transcript model metadata and task measurements live in **ASR · Chi tiết xử lý**.
+transcript model metadata and task measurements live in **ASR & Diarization**.
 **Chạy lại** remains beside that disclosure. The live status stays outside the disclosure,
 with progress and Cancel before the reading list. Ordinary completed success is assistive-only;
 selected-model blocking guidance, active status and recovery remain visible. Unchanged polling
 does not rewrite the status text. Opening or closing metadata must not hide the focused control. At tablet widths the review
 navigation and status stack below the search/filter content so both remain readable.
 
-The desktop workspace pairs the reading list with a contextual **Chi tiết · Người nói**
-disclosure. Row focus or selection updates saved segment text, timestamps, speaker and review
+The desktop workspace pairs the reading list with an always-open contextual card with
+two modes, **Chi tiết đoạn** and **Người nói**. Row focus or selection updates saved segment text, timestamps, speaker and review
 reasons without opening an editor, seeking audio or moving focus. Context **Sửa · timestamp** (accessible name **Chi tiết · Sửa · timestamp**, translated
 as **Details · Edit · timestamp**) is distinct from the row action and opens the
 existing row editor, where speaker reassignment still uses the existing select. The actual
@@ -366,7 +366,7 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 ### Speaker Chips
 
 - **Shape:** One compact button per speaker (30px minimum height, large radius, strong hairline, surface fill, 14px semibold name) in a wrapping row; hover shifts to the accent border and soft fill.
-- **Placement:** The catalog lives in the contextual **Chi tiết · Người nói** disclosure: beside the list on desktop and after it on narrow screens, where the native disclosure starts closed. The Notes naming link opens that disclosure before focusing its heading.
+- **Placement:** The catalog (**Quản lý người nói**) lives in the contextual card's **Người nói** mode: beside the list on desktop and after it on narrow screens. The Notes naming link switches the card to that mode before focusing its heading.
 - **Marks:** A speaker still carrying the system default name ("Speaker N") shows an outlined "đặt tên" mark in accent. A name typed and left unsaved shows "bản nháp". Marks are words, not color alone.
 - **Rename:** A chip click swaps only that chip for an inline form on its own line (name field, "Lưu tên", "Hủy", "Khôi phục tên mặc định"; the label is 12px). Enter saves, Esc cancels, one rename is open at a time, and focus returns to the chip. "Thêm người nói" stays below the chips.
 - **Disabled / read-only:** A locked source disables chips with muted ink and a plain hairline, tied to the lock reason like "Sửa". In a past transcript chips are plain text.
@@ -385,11 +385,11 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 - **States:** done (success mark, "Đã xong"), current (accent mark, semibold, "Đang chạy", `aria-current="step"`), upcoming (hollow mark, "Chưa tới"). The step that ended a run reads "Thất bại" in danger ink, or "Đã hủy" / "Bị gián đoạn" in warning ink. The word carries the state; the mark only repeats it.
 - **Unknown step:** The backend overwrites the stage when a run ends, so the page remembers the last step it saw running. A run first seen after it ended shows dashed marks without state words and one closing row naming how it ended; it never claims "Đã xong" for steps it cannot vouch for.
 - **Meta:** Below a hairline, the elapsed time (ink, mono) and one sub-line of provider · model · effort (secondary ink).
-- **Placement:** A successful run lives in a closed native **Chi tiết xử lý** disclosure after the saved document and regeneration controls. Keyboard activation opens it; ordinary refreshes preserve the reader’s choice. Running, failed, canceled, interrupted and unknown states stay expanded above saved content, with generation/cancel/retry controls nearby. Only successful details offer a collapse control.
+- **Placement:** The details are a panel (surface, 9px radius, soft border, 17px padding) directly below the meeting status strip. The ghost **Chi tiết xử lý** button at the strip's right end (sliders icon, chevron right when closed, down when open; `aria-expanded`/`aria-controls`) is the only control; the panel's own summary is hidden. A successful run is closed by default; ordinary refreshes preserve the reader’s choice. Running, failed, canceled, interrupted and unknown states open the panel automatically, with generation/cancel/retry controls nearby. The panel shows only on the Notes tab.
 
 ### Processing Details
 
-- The outer native `<details>` is summarized as **ASR · Chi tiết xử lý** (14px, secondary ink, standard two-pixel accent focus outline). Once a generation is complete it closes by default and contains the completed configuration, model/runtime facts, long playback instruction, successful status and measurements; **Chạy lại** remains its sibling. The nested **Chi tiết transcript** and runtime-profile **Chi tiết xử lý** disclosures keep provenance and runtime facts separately readable. Pending/active progress, worker state, failure, cancel and task diagnostics stay outside the completed disclosure, and an unavailable model control remains hidden.
+- The outer native `<details>` is summarized as **ASR & Diarization** (14px, secondary ink, standard two-pixel accent focus outline). Once a generation is complete it closes by default and contains the completed configuration, model/runtime facts, long playback instruction, successful status and measurements; **Chạy lại** remains its sibling. The nested **Chi tiết transcript** and runtime-profile **Chi tiết xử lý** disclosures keep provenance and runtime facts separately readable. Pending/active progress, worker state, failure, cancel and task diagnostics stay outside the completed disclosure, and an unavailable model control remains hidden.
 
 ### Cards / Containers
 
@@ -401,7 +401,7 @@ and the transcript section of `shell.html`; no Notes styling or framework change
 
 ### Inputs / Fields
 
-- **Style:** Neutral surface, one-pixel border, compact radius, and Inter for ordinary values; tokens, commands, and technical values may use JetBrains Mono.
+- **Style:** Neutral surface, one-pixel border, compact radius, and Inter for ordinary values; tokens, commands, and technical values may use IBM Plex Mono.
 - **Focus:** Accent outline and/or border shift with sufficient contrast in both themes.
 - **Error / Disabled:** Danger copy accompanies invalid state; disabled fields retain readable value text.
 
@@ -430,7 +430,7 @@ Without a complete transcript the Meeting notes tab holds one heading, **Cần t
 - **One action:** Under the notes heading one button names the saved choice: **Tạo notes · English · ChatGPT GPT 6.1 Sol** (output language, then provider and model). It is the one primary button of the tab. Once notes exist it reads **Tạo lại notes · …**, turns secondary and moves, with everything that belongs to it, after the saved document, so readers reach the saved work before generation settings. The panel’s duplicate visual heading is hidden with the accessible heading retained. The group moves as one: the button keeps its identity and any keyboard focus inside the group goes with it. When a task needs attention, the complete group returns above the document beside the visible task state and cancel action. Existing pending, disabled and retry semantics remain unchanged.
 - **Đổi…:** A text button (14px, underlined, accent) beside the action, with `aria-expanded` and `aria-controls`, opens a flat region under it: the output language, provider and model selects in a wrapping row, the line saying what the next run uses (provider · model · effort), the save feedback, and the description of what is sent. The region is closed on every meeting until opened; opening and closing makes no request and no motion. Saving a choice, and the rule that nothing switches provider or model on its own, are as before.
 - **Connect:** When the chosen provider is not connected, or has no usable model, the same button reads **Kết nối ChatGPT để tạo notes** or **Kết nối Google Antigravity để tạo notes** and opens the connections dialog at that provider's section, as its header button does. The line explaining why shows without opening **Đổi…**, with **Tải lại lựa chọn** when the saved choice could not be read. A run in progress keeps its own button. When the dialog reports the provider connected the button becomes the action again in place, so the dialog hands focus back to a control that is still there.
-- **Speaker reminder:** While the current transcript still has speakers with the system's default name (“Speaker N”), one line under the action reads **Notes sẽ dùng tên người nói hiện tại: Speaker 1, Speaker 2.** (13px, secondary ink) followed by the link **Đặt tên trước**. The link opens the Transcript tab on the current transcript, replaces a past one on screen, opens **Chi tiết · Người nói**, and focuses the speaker catalog heading, so the chips are the next Tab stops. The line never disables the action and steps aside while a run holds the source, when names cannot change.
+- **Speaker reminder:** While the current transcript still has speakers with the system's default name (“Speaker N”), one line under the action reads **Notes sẽ dùng tên người nói hiện tại: Speaker 1, Speaker 2.** (13px, secondary ink) followed by the link **Đặt tên trước**. The link opens the Transcript tab on the current transcript, replaces a past one on screen, switches the context card to **Người nói**, and focuses the speaker catalog heading, so the chips are the next Tab stops. The line never disables the action and steps aside while a run holds the source, when names cannot change.
 - **Narrow:** The action's long name wraps inside the button. At 520px and below the button takes the full row and **Đổi…** sits below it; nothing scrolls sideways down to 320px.
 
 ### Navigation
@@ -451,7 +451,7 @@ The **AI Provider** overview is read-only and lists the provider sub-items **Ope
 
 **ASR Model** lists the three catalog models from the real `/api/asr-models` read as hairline rows. Each row shows the name, a **Mặc định** badge on the model that **Tự động** resolves to, and a status badge with one of **Sẵn sàng**, **Chưa chuẩn bị**, **Cần GPU NVIDIA** or **Chưa kiểm tra được**. Each status badge pairs colour with text. An unprepared model shows required and remaining space and a primary **Cài đặt model** button. During installation, the status badge reads **Đang cài đặt** in the accent tint. The row shows the phase, a 6px `task-progress-bar`, received and total bytes in mono, and a secondary **Hủy** button. Conversion has no number and uses a dashed bar. A failure shows a plain danger sentence with primary **Thử lại**. Short free space disables the button and states the shortfall. The row keeps focus: the replacement button receives focus. Without a running installer, the row keeps the prepare guidance and a read-only, copyable command field that wraps the whole command and keeps the model name visible. With no worker, the rows omit the repeated reason and one line above the list states the reason. Qwen3-ASR states the GPU requirement in plain words.
 
-The dialog adds no new colour or size tokens; every size is a `--text-*` token. In the transcript workspace, the outer **ASR · Chi tiết xử lý** disclosure closes after a completed generation; its nested runtime-profile **Chi tiết xử lý** disclosure holds the runtime facts. When a focused status completes and the metadata closes, focus moves to the visible summary, which describes that status. The completion live region remains accessible outside the disclosure. Other controls retain focus; ordinary refreshes preserve scroll. Task measurements, generations, timestamps and diagnostic IDs use mono metadata inside flat bordered groups. Loading, saved, warning and error states pair semantic colour with explicit language. Transcript and history layouts belong to this product; preserve their scan order when restyling.
+The dialog adds no new colour or size tokens; every size is a `--text-*` token. In the transcript workspace, the outer **ASR & Diarization** disclosure closes after a completed generation; its nested runtime-profile **Chi tiết xử lý** disclosure holds the runtime facts. When a focused status completes and the metadata closes, focus moves to the visible summary, which describes that status. The completion live region remains accessible outside the disclosure. Other controls retain focus; ordinary refreshes preserve scroll. Task measurements, generations, timestamps and diagnostic IDs use mono metadata inside flat bordered groups. Loading, saved, warning and error states pair semantic colour with explicit language. Transcript and history layouts belong to this product; preserve their scan order when restyling.
 
 ## Do's and Don'ts
 

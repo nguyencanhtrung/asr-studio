@@ -328,6 +328,25 @@ test("a mini calendar click opens the large calendar once, refreshing the list",
   assert.equal(env.state().calendar.selected, "2025-03-06");
 });
 
+test("the meeting header calendar opens on the month of the open meeting's date; an undated meeting keeps the calendar where it was", async () => {
+  const env = await booted("/meetings/m1", "m1");
+  env.store.dispatch({ type: "history/meeting-loaded", meta: { loadId: env.state().loadId, meetingId: "m1" }, response: { status: 200, body: meeting("m1", { meeting_date: "2024-11-09" }) }, at: at("/meetings/m1") });
+  env.dispatch("meeting-calendar-opened");
+  let s = env.state();
+  assert.equal(s.view, "calendar");
+  assert.equal(s.calendar.year, 2024);
+  assert.equal(s.calendar.month, 10);
+  assert.equal(s.calendar.selected, "2025-03-04", "the selected day is not changed");
+  assert.equal(s.focus.target, "calendar-title");
+
+  const undated = await booted("/meetings/m2", "m2");
+  undated.dispatch("meeting-calendar-opened");
+  s = undated.state();
+  assert.equal(s.view, "calendar");
+  assert.equal(s.calendar.year, 2025);
+  assert.equal(s.calendar.month, 2);
+});
+
 // ---- list and search ----
 
 test("a failed list refresh keeps the last known list", async () => {
@@ -342,6 +361,13 @@ test("a failed list refresh keeps the last known list", async () => {
   await env.answer(env.is("GET", "/api/meetings"), 200, { meetings: [], recent: [], total: 0 });
   assert.equal(env.state().total, 0);
   assert.equal(selectSidebar(env.state()).emptyHidden, false);
+});
+
+test("the sidebar footer count is the library total, not the capped recent list; a search counts its results", () => {
+  const recent = [meeting("m1"), meeting("m2"), meeting("m3")];
+  const state = { ...initialState, total: 50, recent, results: [meeting("m1")], shownQuery: "" };
+  assert.equal(selectSidebar(state).count, 50);
+  assert.equal(selectSidebar({ ...state, shownQuery: "weekly" }).count, 1);
 });
 
 test("a list refresh that overtakes an older one wins", async () => {
@@ -572,6 +598,15 @@ test("opening another meeting shows loading and drops the editor; the old meetin
   s = env.state();
   assert.equal(s.view, "meeting");
   assert.equal(s.meeting.id, "m2");
+});
+
+test("a meeting link with a known tab pushes that hash in-app; an unknown tab is ignored", async () => {
+  const env = await booted("/meetings/m1", "m1");
+  env.dispatch("meeting-link-clicked", { meetingId: "m2", tab: "transcript" });
+  assert.deepEqual(env.calls.at(-1), ["address.push", "/meetings/m2#transcript", "transcript", null]);
+  await env.answer(GET("m2"), 200, meeting("m2"));
+  env.dispatch("meeting-link-clicked", { meetingId: "m3", tab: "bogus" });
+  assert.deepEqual(env.calls.at(-1), ["address.push", "/meetings/m3", null, null]);
 });
 
 test("a load that is overtaken by another meeting never paints", async () => {

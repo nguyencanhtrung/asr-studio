@@ -60,12 +60,8 @@ def _page(signed_in, language, width):
 
 
 def _enter_processing(page, width):
-    """Enter the section as the layout offers it: subtab on desktop, overview row on a phone."""
-    if width > 680:
-        page.locator("#settings-tab-processing").click()
-    else:
-        page.locator("#settings-tab-ai").click()
-        page.locator("[data-settings-overview='processing'] .provider-overview-row").click()
+    """Enter the section through its own top-level settings tab."""
+    page.locator("#settings-tab-processing").click()
     expect(page.locator("#settings-panel-processing")).to_be_visible()
 
 
@@ -269,5 +265,41 @@ def test_unset_provider_copy_follows_committed_stage_policy(
             "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
         )
         _shot(page, help_text, f"unset-provider-{policy}-{language}-{width}.png")
+    finally:
+        context.close()
+
+
+def test_stage_switches_are_switches_and_rail_follows_saved_policy_not_draft(live, signed_in):
+    context, page = _page(signed_in, "en", 1440)
+    try:
+        page.locator("#settings-open").click()
+        _enter_processing(page, 1440)
+        _settled_form(page)
+        asr = page.locator("#processing-stage-policy-asr")
+        notes = page.locator("#processing-stage-policy-notes")
+        rail = page.locator("#processing-stage-pipeline-steps li")
+        for stage in (asr, notes):
+            expect(stage).to_have_attribute("role", "switch")
+        # The saved default has every stage on: five steps from the recording to the notes.
+        expect(rail).to_have_text(
+            [
+                "Extension recording",
+                "Server stored the audio",
+                "ASR",
+                "Speaker diarization",
+                "Notes",
+            ]
+        )
+        notes.focus()
+        page.keyboard.press("Space")  # a draft edit: the switch moves, the saved rail does not
+        expect(notes).not_to_be_checked()
+        expect(rail).to_have_count(5)
+        assert (
+            page.evaluate(
+                "getComputedStyle(document.querySelector('#processing-stage-policy-asr')).appearance"
+            )
+            == "none"
+        )
+        expect(asr).to_have_js_property("offsetWidth", 39)
     finally:
         context.close()

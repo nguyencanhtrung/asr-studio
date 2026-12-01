@@ -24,14 +24,15 @@
   <body>
     <!--
       THESIS: A meeting workbench rendered as an editorial engineering ledger, not a teal SaaS dashboard.
-      OWN-WORLD: Warm paper or charcoal fields, burgundy actions, fine hairlines, Newsreader headings, Inter controls, and JetBrains Mono operational data.
+      OWN-WORLD: Warm paper or charcoal fields, burgundy actions, fine hairlines, Newsreader headings, Inter controls, and IBM Plex Mono operational data.
       STORY: The operator can scan local state, import a recording, follow processing, and verify every transcript result without losing context.
       FIRST VIEWPORT: A narrow navigation rail frames a spacious workspace; the current task and its primary action stay above the fold while technical state remains compact.
       FORM: Pinned bibo editorial-engineering system, first of seven grounded operator-world directions; seed issue-29-pinned.
       FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
     -->
     <div class="app-frame">
-      <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-scrim" data-sidebar-scrim hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Điều hướng chính">
         <div class="sidebar-masthead">
           <a class="brand" href="/" data-home-link aria-label="ASR Studio — về workspace">
             <span class="brand-mark" aria-hidden="true">
@@ -77,12 +78,18 @@
               Không tìm kiếm được lúc này. Kết quả có thể chưa đầy đủ; hãy gõ lại để thử lần nữa.
             </p>
             <ul class="recent-list" id="recent-list"></ul>
+            <div class="recent-foot" id="recent-foot" hidden>
+              <span class="recent-count" id="recent-count"></span>
+            </div>
           </section>
 
           <section class="mini-calendar-section" aria-labelledby="mini-calendar-heading">
             <div class="section-heading">
               <h2 id="mini-calendar-heading">Lịch</h2>
               <span class="section-rule" aria-hidden="true"></span>
+              <button class="calendar-expand" id="open-calendar-large" type="button" aria-label="Mở lịch lớn" title="Mở lịch lớn">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-5.5 5.5M3 17l5.5-5.5" /></svg>
+              </button>
             </div>
             <div class="calendar" id="mini-calendar" data-calendar="mini"></div>
           </section>
@@ -152,6 +159,12 @@
         </p>
         <header class="workspace-header">
           <h1 class="visually-hidden" id="page-title" tabindex="-1">Cuộc họp</h1>
+          <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Menu điều hướng">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M9 3v18" />
+            </svg>
+          </button>
           <nav class="workspace-breadcrumb" aria-label="Điều hướng chính">
             <a href="/" data-home-link>Workspace</a>
             <span aria-hidden="true">/</span>
@@ -220,11 +233,21 @@
         </section>
 
         <section class="meeting-view" id="meeting-view" aria-labelledby="meeting-title" hidden>
-          <div class="meeting-intro">
-            <h2 id="meeting-title" tabindex="-1"></h2>
-            <button class="icon-button meeting-actions-toggle" id="meeting-actions" type="button" popovertarget="meeting-actions-menu" aria-label="Thao tác cuộc họp" title="Thao tác cuộc họp">
-              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="10" cy="4.5" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="10" cy="15.5" r="1.6" /></svg>
-            </button>
+          <div class="meeting-intro meeting-head">
+            <div class="meeting-head-text">
+              <p class="meeting-head-eyebrow">Meeting workspace</p>
+              <h2 id="meeting-title" tabindex="-1"></h2>
+              <p class="meeting-head-subtitle" id="meeting-subtitle"></p>
+            </div>
+            <div class="meeting-head-actions">
+              <button class="secondary-button meeting-head-calendar" id="meeting-open-calendar" type="button">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2" /><path d="M3.5 8.5h13M7 3v3M13 3v3" /></svg>
+                <span>Lịch cuộc họp</span>
+              </button>
+              <button class="icon-button meeting-actions-toggle" id="meeting-actions" type="button" popovertarget="meeting-actions-menu" aria-label="Thao tác cuộc họp" title="Thao tác cuộc họp">
+                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="10" cy="4.5" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="10" cy="15.5" r="1.6" /></svg>
+              </button>
+            </div>
             <div class="meeting-actions-menu" id="meeting-actions-menu" popover>
               <button class="menu-item" id="edit-meeting" type="button" aria-describedby="notes-lock-status">Sửa thông tin</button>
               <button class="menu-item menu-item-danger" id="delete-meeting" type="button" aria-haspopup="dialog" aria-controls="meeting-delete-dialog">Xóa cuộc họp</button>
@@ -261,9 +284,17 @@
               <dt>Ngày họp</dt>
               <dd><time id="meeting-date"></time></dd>
             </div>
+            <div class="metadata-item" id="metadata-duration" hidden>
+              <dt>Thời lượng</dt>
+              <dd id="meeting-duration"></dd>
+            </div>
             <div class="metadata-item">
               <dt>Gợi ý ngôn ngữ</dt>
               <dd id="meeting-language"></dd>
+            </div>
+            <div class="metadata-item" id="metadata-source" hidden>
+              <dt>Nguồn</dt>
+              <dd id="meeting-source"></dd>
             </div>
           </dl>
           <section class="automatic-processing-panel" id="automatic-processing-panel" aria-labelledby="automatic-processing-title" hidden>
@@ -286,11 +317,40 @@
               <button class="primary-button" id="automatic-processing-use-source" type="button">Dùng nguồn đang hiển thị</button>
             </div>
           </section>
+          <div class="meeting-status-bar" id="meeting-status-bar">
           <ul class="meeting-status-strip" id="meeting-status-strip" aria-label="Trạng thái cuộc họp">
             <li class="meeting-status-item" id="status-recording" data-state="done"><span aria-hidden="true"></span><span>Bản ghi · Đã lưu</span></li>
             <li class="meeting-status-item" id="status-transcript" data-state="idle"><span aria-hidden="true"></span><span>Transcript · Chưa chép lời</span></li>
             <li class="meeting-status-item" id="status-notes" data-state="idle"><span aria-hidden="true"></span><span>Notes · Đang kiểm tra</span></li>
           </ul>
+          <ul class="meeting-count-pills" id="meeting-count-pills" aria-label="Số liệu transcript" hidden>
+            <li class="meeting-status-item" id="count-segments" data-state="idle"><span aria-hidden="true"></span><span></span></li>
+            <li class="meeting-status-item" id="count-review" data-state="warning"><span aria-hidden="true"></span><span></span></li>
+            <li class="meeting-status-item" id="count-speakers" data-state="idle" hidden><span aria-hidden="true"></span><span></span></li>
+          </ul>
+          <span class="processing-details-slot" id="processing-details-slot">
+            <button class="meeting-details-toggle" id="processing-details-toggle" type="button" aria-controls="notes-task-details" aria-expanded="false" hidden>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M4 14h12" /><circle cx="8" cy="6" r="1.8" fill="var(--surface)" /><circle cx="12" cy="14" r="1.8" fill="var(--surface)" /></svg>
+              <span>Chi tiết xử lý</span>
+              <svg class="meeting-details-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+            </button>
+          </span>
+          </div>
+          <details class="notes-task-details" id="notes-task-details" hidden>
+            <summary hidden>Chi tiết xử lý</summary>
+            <ol class="notes-steps" id="notes-steps">
+              <li data-step-state="upcoming"><span>Nhận yêu cầu</span><span class="notes-step-state"></span></li>
+              <li data-step-state="upcoming"><span>Khởi chạy</span><span class="notes-step-state"></span></li>
+              <li data-step-state="upcoming"><span>Tạo notes</span><span class="notes-step-state"></span></li>
+              <li data-step-state="upcoming"><span>Lưu notes</span><span class="notes-step-state"></span></li>
+              <li id="notes-step-end" hidden><span></span></li>
+            </ol>
+            <p class="notes-task-meta">
+              <span id="notes-task-elapsed"></span>
+              <span id="notes-task-provider-model"></span>
+              <span id="notes-task-progress"></span>
+            </p>
+          </details>
           <div class="meeting-tabs" id="meeting-tabs" role="tablist" aria-label="Nội dung cuộc họp">
             <button class="meeting-tab" id="meeting-tab-notes" type="button" role="tab" data-meeting-tab="notes" aria-selected="false" aria-controls="meeting-panel-notes" tabindex="0">Meeting notes</button>
             <button class="meeting-tab" id="meeting-tab-transcript" type="button" role="tab" data-meeting-tab="transcript" aria-selected="false" aria-controls="meeting-panel-transcript" tabindex="-1"><span>Transcript &amp; bản ghi</span> <span class="meeting-tab-count" id="meeting-tab-count"></span></button>
@@ -356,31 +416,18 @@
             </div>
             <p class="notes-lock-status" id="notes-lock-status" role="status" aria-live="polite" hidden></p>
             <p class="notes-status" id="notes-status" tabindex="-1" role="status" aria-live="polite">Đang kiểm tra trạng thái notes…</p>
-            <details class="notes-task-details" id="notes-task-details" hidden>
-              <summary>Chi tiết xử lý</summary>
-              <ol class="notes-steps" id="notes-steps">
-                <li data-step-state="upcoming"><span>Nhận yêu cầu</span><span class="notes-step-state"></span></li>
-                <li data-step-state="upcoming"><span>Khởi chạy</span><span class="notes-step-state"></span></li>
-                <li data-step-state="upcoming"><span>Tạo notes</span><span class="notes-step-state"></span></li>
-                <li data-step-state="upcoming"><span>Lưu notes</span><span class="notes-step-state"></span></li>
-                <li id="notes-step-end" hidden><span></span></li>
-              </ol>
-              <p class="notes-task-meta">
-                <span id="notes-task-elapsed"></span>
-                <span id="notes-task-provider-model"></span>
-                <span id="notes-task-progress"></span>
-              </p>
-            </details>
             <div class="notes-error" id="notes-error" role="alert" hidden>
               <p id="notes-error-message"></p>
             </div>
             <section class="notes-saved-work" id="notes-saved-work" aria-label="Meeting notes đã lưu" hidden>
               <div class="notes-toolbar" id="notes-toolbar" role="group" aria-label="Công cụ notes">
                 <div class="notes-revision-select-wrap">
-                  <label for="notes-revision-selector">Phiên bản notes đã lưu</label>
+                  <label for="notes-revision-selector">Phiên bản</label>
                   <select id="notes-revision-selector" aria-label="Chọn phiên bản notes đã lưu"></select>
+                  <span class="notes-authorship" id="notes-authorship" hidden></span>
                 </div>
                 <div class="notes-toolbar-actions">
+                  <button class="notes-edit-button" id="notes-edit" type="button"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m3 17 1-4L14 3l3 3L7 16zM12 5l3 3"/></svg><span>Chỉnh sửa</span></button>
                   <div class="notes-mode-toggle" id="notes-mode-controls" role="group" aria-label="Chế độ notes">
                     <button class="notes-mode-button" id="notes-mode-view" type="button" aria-pressed="true" aria-label="Xem" title="Xem"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10Z" /><circle cx="10" cy="10" r="2.5" /></svg></button>
                     <button class="notes-mode-button" id="notes-mode-rich" type="button" aria-pressed="false">
@@ -388,13 +435,13 @@
                     </button>
                     <button class="notes-mode-button" id="notes-mode-write" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 5-5 5 5 5m6-10 5 5-5 5"/></svg><span class="notes-action-label">Markdown</span></button>
                   </div>
-                  <button class="secondary-button" id="notes-history-open" type="button" aria-expanded="false" aria-controls="notes-history"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg><span class="notes-action-label">Lịch sử lưu</span></button>
-                  <button class="secondary-button" id="notes-save" type="button">Lưu bản nháp</button>
-                  <button class="text-button" id="notes-edit-cancel" type="button">Hủy chỉnh sửa</button>
-                  <button class="secondary-button" id="notes-copy-rich" type="button" aria-haspopup="dialog"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 3h7l4 4v10H5zM12 3v5h4M8 11h5M8 14h5"/></svg><span class="notes-action-label">Sao chép có định dạng</span></button>
+                  <button class="primary-button" id="notes-save" type="button">Lưu bản nháp</button>
+                  <button class="secondary-button" id="notes-edit-cancel" type="button">Hủy chỉnh sửa</button>
+                  <button class="secondary-button" id="notes-copy-rich" type="button" aria-haspopup="dialog"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 3h7l4 4v10H5zM12 3v5h4M8 11h5M8 14h5"/></svg><span class="notes-action-label">Copy notes</span></button>
                   <button class="secondary-button" id="notes-copy-email" type="button" aria-haspopup="dialog"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="m3 5 7 6 7-6"/></svg><span class="notes-action-label">Xem trước email</span></button>
-                  <button class="icon-button" id="notes-copy" type="button" aria-label="Sao chép bản đã lưu" title="Sao chép bản đã lưu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" /></svg></button>
+                  <span class="notes-toolbar-icons"><button class="icon-button" id="notes-copy" type="button" aria-label="Sao chép bản đã lưu" title="Sao chép bản đã lưu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" /></svg></button>
                   <button class="icon-button" id="notes-export" type="button" aria-label="Tải Markdown đã lưu" title="Tải Markdown đã lưu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 17h12" /></svg></button>
+                  <button class="icon-button" id="notes-history-open" type="button" aria-expanded="false" aria-controls="notes-history" aria-label="Lịch sử lưu" title="Lịch sử lưu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg></button></span>
                 </div>
               </div>
               <section class="notes-history" id="notes-history" aria-label="Lịch sử lưu Notes" hidden>
@@ -456,6 +503,9 @@
                 <svg class="audio-play-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 4 8 6-8 6V4Z" /></svg>
                 <svg class="audio-pause-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" hidden><path d="M6 4v12M14 4v12" /></svg>
               </button>
+              <button class="audio-transport-button audio-skip-button" id="audio-skip-back" type="button" aria-label="Lùi 5 giây" title="Lùi 5 giây" disabled>
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 1.8-4.07M4.5 3.5v3h3" /></svg><span class="audio-skip-label" aria-hidden="true">5</span>
+              </button>
               <div class="audio-transport-time" aria-label="Thời gian đã chạy">
                 <time id="audio-current-time">0:00</time><span aria-hidden="true"> / </span><time id="audio-duration">—:—</time>
               </div>
@@ -463,6 +513,9 @@
                 <span class="visually-hidden">Tua tới mốc bản ghi</span>
                 <input id="audio-seek" type="range" min="0" max="0" step="0.01" value="0" disabled />
               </label>
+              <button class="audio-transport-button audio-skip-button" id="audio-skip-forward" type="button" aria-label="Tiến 5 giây" title="Tiến 5 giây" disabled>
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.07M15.5 3.5v3h-3" /></svg><span class="audio-skip-label" aria-hidden="true">5</span>
+              </button>
               <label class="audio-rate-control" for="audio-rate">
                 <span class="visually-hidden">Tốc độ phát</span>
                 <select id="audio-rate" aria-label="Tốc độ phát">
@@ -509,9 +562,34 @@
             <p class="notes-source-status" id="notes-source-status" role="status" aria-live="polite"></p>
           </section>
           <section class="transcription-panel" id="transcription-panel" aria-labelledby="transcription-heading">
+            <div class="transcript-filters" id="transcript-filters" hidden role="search" aria-label="Tìm trong transcript">
+              <label class="transcript-search" for="transcript-search">
+                <span class="visually-hidden">Tìm câu nói, timestamp, người nói</span>
+                <input id="transcript-search" type="search" autocomplete="off" placeholder="Tìm câu nói, timestamp, người nói…" aria-controls="transcript-segments" />
+              </label>
+              <div class="transcript-review-filter" role="radiogroup" aria-label="Lọc theo trạng thái rà soát">
+                <label><input id="transcript-review-all" type="radio" name="transcript-review-mode" value="all" checked /><span>Tất cả</span></label>
+                <label><input id="transcript-review-only" type="radio" name="transcript-review-mode" value="flagged" /><span>Cần rà soát</span></label>
+                <label><input id="transcript-review-reviewed" type="radio" name="transcript-review-mode" value="reviewed" /><span>Đã kiểm tra</span></label>
+              </div>
+              <select id="transcript-speaker-filter" class="transcript-speaker-filter" aria-label="Lọc theo người nói" aria-controls="transcript-segments"></select>
+              <div class="transcript-review-navigation" role="group" aria-label="Điều hướng đoạn cần kiểm tra">
+                <button id="transcript-review-prev" class="secondary-button" type="button" aria-label="Đoạn cần kiểm tra trước" title="Đoạn cần kiểm tra trước">
+                  <svg class="transcript-review-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m12 4-6 6 6 6M6 10h8" /></svg>
+                  <span>Trước</span>
+                </button>
+                <button id="transcript-review-next" class="secondary-button" type="button" aria-label="Đoạn cần kiểm tra tiếp" title="Đoạn cần kiểm tra tiếp">
+                  <svg class="transcript-review-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m8 4 6 6-6 6M14 10H6" /></svg>
+                  <span>Tiếp</span>
+                </button>
+                <button id="transcript-clear-filters" class="text-button" type="button" hidden>Xóa bộ lọc</button>
+              </div>
+              <p id="transcript-filter-status" class="field-help" role="status"></p>
+              <button id="transcript-reveal-target" class="secondary-button" type="button" hidden></button>
+            </div>
             <div class="transcript-processing-tools">
               <details class="transcript-processing" id="transcript-processing" open>
-                <summary aria-describedby="transcription-status">ASR · <span>Chi tiết xử lý</span></summary>
+                <summary aria-describedby="transcription-status">ASR &amp; Diarization<span class="asr-card-hint">Cấu hình và lịch sử xử lý (Advanced)</span></summary>
                 <header class="transcription-heading">
                   <h3 id="transcription-heading">Transcript</h3>
                   <div class="transcription-actions">
@@ -530,6 +608,10 @@
                     </div>
                   </div>
                 </header>
+                <dl class="asr-run-info" id="asr-run-info" hidden>
+                  <div><dt>Model đã chạy</dt><dd id="asr-run-model"></dd></div>
+                  <div><dt>Diarization đã chạy</dt><dd id="asr-run-diarization"></dd></div>
+                </dl>
                 <p class="field-help" id="transcription-dependency">Transcript cần Community-1 để tách người nói.</p>
                 <div class="transcription-model-guidance" id="transcription-model-guidance" role="status" hidden>
                   <p id="transcription-model-guidance-text"></p>
@@ -614,57 +696,52 @@
               <div class="transcript-draft-recovery" id="transcript-draft-recovery" hidden></div>
               <div class="transcript-workspace">
                 <div class="transcript-reading-column">
-                  <div class="transcript-filters" id="transcript-filters" hidden role="search" aria-label="Tìm trong transcript">
-                    <label class="transcript-search" for="transcript-search">
-                      <span class="visually-hidden">Tìm nội dung, người nói hoặc mốc thời gian</span>
-                      <input id="transcript-search" type="search" autocomplete="off" placeholder="Tìm nội dung, người nói hoặc mốc thời gian" aria-controls="transcript-segments" />
-                    </label>
-                    <label class="transcript-review-filter"><input id="transcript-review-only" type="checkbox" /> Chỉ đoạn cần kiểm tra</label>
-                    <div class="transcript-review-navigation" role="group" aria-label="Điều hướng đoạn cần kiểm tra">
-                      <button id="transcript-review-prev" class="secondary-button" type="button" aria-label="Đoạn cần kiểm tra trước" title="Đoạn cần kiểm tra trước">
-                        <svg class="transcript-review-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m12 4-6 6 6 6M6 10h8" /></svg>
-                        <span>Trước</span>
-                      </button>
-                      <button id="transcript-review-next" class="secondary-button" type="button" aria-label="Đoạn cần kiểm tra tiếp" title="Đoạn cần kiểm tra tiếp">
-                        <svg class="transcript-review-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m8 4 6 6-6 6M14 10H6" /></svg>
-                        <span>Tiếp</span>
-                      </button>
-                      <button id="transcript-clear-filters" class="text-button" type="button" hidden>Xóa bộ lọc</button>
-                    </div>
-                    <p id="transcript-filter-status" class="field-help" role="status"></p>
-                    <button id="transcript-reveal-target" class="secondary-button" type="button" hidden></button>
-                  </div>
                   <div class="transcript-reading">
                     <p class="transcript-empty" id="transcript-empty" hidden>Model không trả về đoạn lời nói nào.</p>
                     <ol class="transcript-segments" id="transcript-segments"></ol>
                   </div>
                 </div>
-                <details class="transcript-context" id="transcript-context">
-                  <summary id="transcript-context-summary"><span>Chi tiết</span> · <span>Người nói</span></summary>
-                  <details class="transcript-edit-history" id="transcript-edit-history" aria-labelledby="transcript-edit-history-title" hidden>
-                    <summary id="transcript-edit-history-title">Lịch sử chỉnh sửa</summary>
-                    <div class="transcript-edit-history-heading">
-                      <div>
-                        <p class="field-help" id="transcript-edit-history-status" role="status"></p>
+                <section class="transcript-context" id="transcript-context" aria-label="Chi tiết đoạn và người nói">
+                  <div class="context-modes" id="transcript-context-summary" role="group" aria-label="Chế độ khung chi tiết">
+                    <button class="context-mode" id="context-mode-detail" type="button" data-context-mode="detail" aria-pressed="true">Chi tiết đoạn</button>
+                    <button class="context-mode" id="context-mode-speakers" type="button" data-context-mode="speakers" aria-pressed="false">Người nói</button>
+                  </div>
+                  <div class="context-panel" id="context-panel-detail">
+                  <section class="selected-segment" aria-labelledby="selected-segment-title">
+                    <h3 id="selected-segment-title">Đoạn đang chọn</h3>
+                    <div class="context-field">
+                      <span class="context-label">Thời gian</span>
+                      <p id="selected-segment-time" class="selected-segment-time"></p>
+                    </div>
+                    <div class="context-field">
+                      <span class="context-label">Người nói (chỉ đoạn này)</span>
+                      <p id="selected-segment-speaker"></p>
+                    </div>
+                    <div class="context-field">
+                      <span class="context-label">Nội dung</span>
+                      <p id="selected-segment-text"></p>
+                    </div>
+                    <div id="selected-segment-details"></div>
+                    <div class="context-actions">
+                      <button class="secondary-button" id="selected-segment-seek" type="button">Nghe đoạn</button>
+                      <button class="secondary-button" id="selected-segment-review" type="button" aria-pressed="false">Đánh dấu đã kiểm tra</button>
+                      <button class="secondary-button" id="selected-segment-edit" type="button">Sửa</button>
+                    </div>
+                    <div class="context-review-queue" role="group" aria-label="Hàng đợi rà soát">
+                      <div class="context-review-queue-head">
+                        <span class="context-label">Hàng đợi rà soát</span>
+                        <span id="context-review-count" class="context-review-count"></span>
                       </div>
-                      <div class="transcript-edit-history-actions">
-                        <button class="text-button" id="transcript-edit-history-latest" type="button" hidden>Về bản transcript mới nhất</button>
-                        <button class="text-button" id="transcript-edit-history-reload" type="button">Tải lại lịch sử</button>
-                        <button class="text-button" id="transcript-edit-history-retry" type="button" hidden>Xác minh bằng cùng yêu cầu</button>
+                      <div class="context-review-queue-actions">
+                        <button class="secondary-button" id="context-review-prev" type="button">Trước</button>
+                        <button class="secondary-button" id="context-review-next" type="button">Tiếp</button>
                       </div>
                     </div>
-                    <ol class="transcript-edit-history-list" id="transcript-edit-history-list"></ol>
-                  </details>
-                  <section class="selected-segment" aria-labelledby="selected-segment-title">
-                    <h5 id="selected-segment-title">Chi tiết</h5>
-                    <p id="selected-segment-time" class="selected-segment-time"></p>
-                    <p id="selected-segment-speaker"></p>
-                    <p id="selected-segment-text"></p>
-                    <div id="selected-segment-details"></div>
-                    <button class="secondary-button" id="selected-segment-edit" type="button">Sửa</button>
                   </section>
+                  </div>
+                  <div class="context-panel" id="context-panel-speakers" hidden>
                   <section class="speaker-catalog" id="speaker-catalog" aria-labelledby="speaker-catalog-title">
-                    <h5 id="speaker-catalog-title" tabindex="-1">Người nói trong phiên bản này</h5>
+                    <h3 id="speaker-catalog-title" tabindex="-1">Quản lý người nói <span class="context-count" id="speaker-catalog-count"></span></h3>
                     <p class="field-help" id="speaker-name-help">Đổi tên chỉ cập nhật tên hiển thị của người nói.</p>
                     <ul class="speaker-catalog-list" id="speaker-catalog-list"></ul>
                     <form class="speaker-add-form" id="speaker-add-form" novalidate>
@@ -692,7 +769,22 @@
                       <button class="text-button" id="speaker-merge-retry" type="button" hidden>Xác minh bằng cùng yêu cầu</button>
                     </details>
                   </section>
-                </details>
+                  </div>
+                  <details class="transcript-edit-history" id="transcript-edit-history" aria-labelledby="transcript-edit-history-title" hidden>
+                    <summary id="transcript-edit-history-title">Lịch sử chỉnh sửa</summary>
+                    <div class="transcript-edit-history-heading">
+                      <div>
+                        <p class="field-help" id="transcript-edit-history-status" role="status"></p>
+                      </div>
+                      <div class="transcript-edit-history-actions">
+                        <button class="text-button" id="transcript-edit-history-latest" type="button" hidden>Về bản transcript mới nhất</button>
+                        <button class="text-button" id="transcript-edit-history-reload" type="button">Tải lại lịch sử</button>
+                        <button class="text-button" id="transcript-edit-history-retry" type="button" hidden>Xác minh bằng cùng yêu cầu</button>
+                      </div>
+                    </div>
+                    <ol class="transcript-edit-history-list" id="transcript-edit-history-list"></ol>
+                  </details>
+                </section>
               </div>
             </div>
           </section>
@@ -706,32 +798,29 @@
           >
             <form id="transcription-rerun-form" novalidate>
               <header class="dialog-header">
-                <div>
-                  <p class="dialog-kicker">Transcript</p>
-                  <h2 id="transcription-rerun-title" tabindex="-1">Chạy lại transcript</h2>
-                </div>
+                <h2 id="transcription-rerun-title" tabindex="-1">Chạy lại transcript</h2>
                 <button class="icon-button" id="transcription-rerun-close" type="button" aria-label="Đóng hộp thoại chạy lại" title="Đóng hộp thoại chạy lại">
                   <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
                 </button>
               </header>
               <div class="transcription-rerun-body">
-                <p id="transcription-rerun-help" class="field-help">Bản transcript hiện tại và các chỉnh sửa vẫn được giữ. Lựa chọn này áp dụng cho lần chạy mới.</p>
+                <p id="transcription-rerun-help" class="rerun-warning">Không ghi đè bản đã chỉnh sửa: lần chạy lại tạo một bản transcript mới, bản hiện tại và các chỉnh sửa vẫn được giữ. Lựa chọn này áp dụng cho lần chạy mới.</p>
                 <section class="rerun-capability" aria-labelledby="rerun-capability-title">
                   <h3 id="rerun-capability-title">Khả năng nhận dạng người nói</h3>
                   <p id="rerun-capability-status" role="status" aria-live="polite"></p>
                   <button class="text-button" id="rerun-capability-retry" type="button" hidden>Thử lại</button>
                 </section>
                 <div class="rerun-fields">
+                  <label class="transcription-rerun-field" for="transcription-rerun-model">
+                    <span>Model ASR</span>
+                    <select id="transcription-rerun-model" name="asr_model"></select>
+                  </label>
                   <label class="transcription-rerun-field" for="transcription-rerun-language">
                     <span>Gợi ý ngôn ngữ</span>
                     <select id="transcription-rerun-language" name="language_hint">
                       <option value="en">English</option>
                       <option value="vi">Tiếng Việt</option>
                     </select>
-                  </label>
-                  <label class="transcription-rerun-field" for="transcription-rerun-model">
-                    <span>Model ASR</span>
-                    <select id="transcription-rerun-model" name="asr_model"></select>
                   </label>
                 </div>
                 <fieldset class="rerun-mode-field">
@@ -751,10 +840,11 @@
         <section class="calendar-view" id="calendar-view" aria-labelledby="calendar-title" hidden>
           <div class="calendar-head">
             <div>
+              <p class="calendar-eyebrow">Library / Calendar</p>
               <h2 id="calendar-title" tabindex="-1">Lịch cuộc họp</h2>
               <p class="calendar-sub">Chọn một ngày hoặc mở cuộc họp để xem transcript và notes.</p>
             </div>
-            <button class="secondary-button" id="calendar-back" type="button">Quay lại notes</button>
+            <button class="secondary-button calendar-back" id="calendar-back" type="button"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" /></svg><span>Quay lại notes</span></button>
           </div>
           <div class="calendar-layout">
             <div class="calendar calendar-large" id="large-calendar" data-calendar="large"></div>
@@ -763,7 +853,10 @@
                 <h3 id="day-panel-title"></h3>
                 <span class="day-panel-count" id="day-panel-count"></span>
               </header>
-              <p class="day-panel-empty" id="day-panel-empty" hidden></p>
+              <div class="day-panel-empty-wrap" id="day-panel-empty-wrap" hidden>
+                <svg class="day-panel-empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+                <p class="day-panel-empty" id="day-panel-empty"></p>
+              </div>
               <ul class="day-panel-list" id="day-panel-list"></ul>
             </aside>
           </div>
@@ -841,7 +934,11 @@
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
           </button>
         </header>
-        <p class="dialog-promise">Transcript giữ nguyên ngôn ngữ đã nói. Meeting notes viết bằng ngôn ngữ đầu ra đã chọn (English hoặc Tiếng Việt).</p>
+        <p class="dialog-promise"><svg class="dialog-promise-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.25" /><path d="M10 9v4.5M10 6.5v.01" /></svg><span>Transcript giữ nguyên ngôn ngữ đã nói. Meeting notes viết bằng ngôn ngữ đầu ra đã chọn (English hoặc Tiếng Việt). Muốn ghi trực tiếp thì dùng Extension, không cần upload ở đây.</span></p>
+        <div class="source-choice">
+          <span class="source-option is-selected" aria-current="true">Import file audio/video</span>
+          <button class="secondary-button source-extension" id="new-meeting-extension" type="button">Ghi bằng Extension</button>
+        </div>
 
         <form id="meeting-form" novalidate>
           <div class="dialog-content">
@@ -854,7 +951,7 @@
                 <span class="drop-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 14v5h14v-5" /></svg>
                 </span>
-                <span class="drop-copy"><strong>Chọn tệp hoặc kéo thả tại đây</strong><span id="file-instructions">Chỉ nhận các định dạng được công bố bên dưới.</span></span>
+                <span class="drop-copy"><strong>Chọn tệp hoặc kéo thả tại đây</strong><span id="file-instructions">Chỉ nhận các định dạng được công bố bên dưới.</span><span class="file-limits" id="file-limits">Đang tải giới hạn của ứng dụng…</span></span>
                 <span class="drop-action">Chọn file</span>
               </button>
               <input
@@ -871,7 +968,6 @@
                 <span class="selected-file-copy" id="selected-file-copy" role="status" aria-live="polite" aria-atomic="true"><strong id="selected-file-name"></strong><span id="selected-file-size"></span></span>
                 <button class="text-button" id="change-file" type="button">Đổi file</button>
               </div>
-              <p class="file-limits" id="file-limits">Đang tải giới hạn của ứng dụng…</p>
               <p class="file-error" id="file-error" role="status" aria-live="polite"></p>
             </section>
 
@@ -928,6 +1024,7 @@
             <p class="workflow-state dialog-action-status" id="workflow-state" aria-live="polite">Chưa chọn file.</p>
             <button class="secondary-button" id="cancel-upload" type="button" hidden>Hủy tải lên</button>
             <button class="secondary-button" id="retry-upload" type="button" hidden>Tải lên lại</button>
+            <button class="secondary-button" id="cancel-dialog" type="button">Hủy</button>
             <button class="primary-button" id="create-meeting" type="submit" disabled>Tạo cuộc họp</button>
           </footer>
         </form>
@@ -972,23 +1069,26 @@
           </button>
         </header>
         <div class="settings-tabs" id="settings-tabs" role="tablist" aria-label="Các mục cài đặt" aria-orientation="vertical">
-          <span class="settings-nav-group" role="presentation">Nhà cung cấp</span>
-          <button class="settings-tab" id="settings-tab-ai" type="button" role="tab" data-settings-tab="ai" aria-selected="true" aria-controls="settings-panel-ai">AI Provider</button>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-7.5 9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5.5h4V20"/></svg>Nhà cung cấp</span>
+          <button class="settings-tab" id="settings-tab-ai" type="button" role="tab" data-settings-tab="ai" aria-selected="true" aria-controls="settings-panel-ai">Tổng quan kết nối</button>
           <button class="settings-tab settings-subtab" id="settings-tab-openai" type="button" role="tab" data-settings-tab="openai" data-settings-parent="ai" aria-selected="false" aria-controls="settings-panel-ai" tabindex="-1">OpenAI</button>
           <button class="settings-tab settings-subtab" id="settings-tab-antigravity" type="button" role="tab" data-settings-tab="antigravity" data-settings-parent="ai" aria-selected="false" aria-controls="settings-panel-ai" tabindex="-1">Google Antigravity</button>
           <button class="settings-tab settings-subtab" id="settings-tab-local" type="button" role="tab" data-settings-tab="local" data-settings-parent="ai" aria-selected="false" aria-controls="settings-panel-ai" aria-disabled="true" disabled tabindex="-1">Local AI <span class="settings-tab-state">Sắp hỗ trợ</span></button>
-          <span class="settings-nav-group" role="presentation">Model và xử lý</span>
-          <button class="settings-tab settings-subtab" id="settings-tab-processing" type="button" role="tab" data-settings-tab="processing" data-settings-parent="ai" aria-selected="false" aria-controls="settings-panel-processing" tabindex="-1">Xử lý tự động</button>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>Model và xử lý</span>
+          <button class="settings-tab" id="settings-tab-processing" type="button" role="tab" data-settings-tab="processing" aria-selected="false" aria-controls="settings-panel-processing" tabindex="-1">Xử lý tự động</button>
           <button class="settings-tab" id="settings-tab-asr" type="button" role="tab" data-settings-tab="asr" aria-selected="false" aria-controls="settings-panel-asr" tabindex="-1">ASR Model</button>
-          <span class="settings-nav-group" role="presentation">Ghi âm và kết nối</span>
+          <button class="settings-tab" id="settings-tab-diarization" type="button" role="tab" data-settings-tab="diarization" aria-selected="false" aria-controls="settings-panel-diarization" tabindex="-1">Diarization</button>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Ghi âm và kết nối</span>
           <button class="settings-tab" id="settings-tab-devices" type="button" role="tab" data-settings-tab="devices" aria-selected="false" aria-controls="settings-panel-devices" tabindex="-1">Thiết bị</button>
-          <span class="settings-nav-group" role="presentation">Ứng dụng</span>
+          <button class="settings-tab" id="settings-tab-extension" type="button" role="tab" data-settings-tab="extension" aria-selected="false" aria-controls="settings-panel-extension" tabindex="-1">Chrome Extension</button>
+          <span class="settings-nav-group" role="presentation"><svg class="settings-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>Ứng dụng</span>
           <button class="settings-tab" id="settings-tab-theme" type="button" role="tab" data-settings-tab="theme" aria-selected="false" aria-controls="settings-panel-theme" tabindex="-1">Giao diện</button>
           <button class="settings-tab" id="settings-tab-about" type="button" role="tab" data-settings-tab="about" aria-selected="false" aria-controls="settings-panel-about" tabindex="-1">Giới thiệu</button>
         </div>
         <div class="connections-body">
           <div class="settings-panel" id="settings-panel-ai" role="tabpanel" aria-labelledby="settings-tab-ai" tabindex="0">
             <section id="settings-provider-overview" class="settings-provider-overview" aria-labelledby="settings-provider-overview-title">
+              <p class="settings-kicker">AI &amp; PROVIDERS</p>
               <h3 class="settings-group-title" id="settings-provider-overview-title">AI Provider</h3>
               <p class="connections-intro">Kết nối tài khoản tạo notes. Các tài khoản tách biệt với quyền truy cập không gian làm việc; bạn không cần kết nối cả hai.</p>
               <ul class="provider-overview-list" id="provider-overview-list" aria-label="Các nhà cung cấp AI"></ul>
@@ -996,6 +1096,11 @@
 
             <section class="settings-provider-page" id="settings-page-openai" data-settings-page="openai" aria-labelledby="connection-section-title" hidden>
               <a class="connection-back-link" href="#settings-panel-ai" data-settings-tab="ai">← AI Provider</a>
+              <header class="settings-page-header">
+                <p class="settings-kicker">AI &amp; PROVIDERS / OPENAI</p>
+                <h3 class="settings-group-title">OpenAI</h3>
+                <p class="connections-intro">Đăng nhập ChatGPT để tạo notes; thông tin đăng nhập được lưu trong workspace.</p>
+              </header>
               <section class="connection-section" aria-labelledby="connection-section-title">
                 <div class="connection-section-heading">
                   <h4 id="connection-section-title" tabindex="-1">OpenAI</h4>
@@ -1008,6 +1113,10 @@
                   <span id="connection-error-message"></span>
                   <button class="text-button" id="connection-retry-poll" type="button" hidden>Kiểm tra lại</button>
                 </div>
+                <ol class="connection-flow-steps" aria-label="Các bước kết nối">
+                  <li class="connection-flow-step" data-step="login"><span class="connection-flow-num" aria-hidden="true">1</span>Đăng nhập ChatGPT</li>
+                  <li class="connection-flow-step" data-step="callback"><span class="connection-flow-num" aria-hidden="true">2</span>Dán URL callback</li>
+                </ol>
                 <button class="primary-button connection-sign-in" id="connection-sign-in" type="button">Continue with ChatGPT</button>
                 <div class="connection-pending-actions" id="connection-pending-actions" hidden>
                   <p id="connection-pending-copy" role="status" aria-live="polite">Đang chờ đăng nhập ChatGPT…</p>
@@ -1088,6 +1197,11 @@
 
             <section class="settings-provider-page" id="settings-page-antigravity" data-settings-page="antigravity" aria-labelledby="antigravity-title" hidden>
               <a class="connection-back-link" href="#settings-panel-ai" data-settings-tab="ai">← AI Provider</a>
+              <header class="settings-page-header">
+                <p class="settings-kicker">AI &amp; PROVIDERS / GOOGLE ANTIGRAVITY</p>
+                <h3 class="settings-group-title">Google Antigravity</h3>
+                <p class="connections-intro">Đăng nhập OMP trên máy chủ; quyền dùng model và hạn mức do tài khoản Google quyết định.</p>
+              </header>
               <section class="connection-section connection-provider-divider" id="antigravity-section" aria-labelledby="antigravity-title">
                 <div class="connection-section-heading">
                   <h4 id="antigravity-title" tabindex="-1">Google Antigravity</h4>
@@ -1098,6 +1212,10 @@
                 <p class="connection-message" id="antigravity-message" role="status" aria-live="polite"></p>
                 <p class="connection-mutation-status" id="antigravity-mutation-reason" role="status" aria-live="polite" hidden></p>
                 <div class="connection-error" id="antigravity-error" role="alert" hidden><span id="antigravity-error-message"></span></div>
+                <ol class="connection-flow-steps" aria-label="Các bước kết nối">
+                  <li class="connection-flow-step" data-step="login"><span class="connection-flow-num" aria-hidden="true">1</span>Đăng nhập Google</li>
+                  <li class="connection-flow-step" data-step="callback"><span class="connection-flow-num" aria-hidden="true">2</span>Gửi mã xác nhận</li>
+                </ol>
                 <button class="primary-button connection-sign-in" id="antigravity-sign-in" type="button">Kết nối Google Antigravity</button>
                 <div class="antigravity-login" id="antigravity-login" hidden>
                   <p id="antigravity-login-copy">Đang chuẩn bị đăng nhập qua OMP…</p>
@@ -1158,6 +1276,7 @@
           </div>
 
           <div class="settings-panel" id="settings-panel-asr" role="tabpanel" aria-labelledby="settings-tab-asr" tabindex="0" hidden>
+            <p class="settings-kicker">LOCAL AI / MODEL CATALOG</p>
             <h3 class="settings-group-title">ASR Model</h3>
             <p class="connections-intro" id="asr-intro">Trạng thái model chép lời trên máy này. Mỗi lần chép lời vẫn có thể chọn model riêng.</p>
             <p class="field-help" id="asr-transcript-dependency">Transcript cần Community-1 để tách người nói.</p>
@@ -1168,12 +1287,20 @@
             <p class="asr-default" id="asr-default" role="status" hidden></p>
             <p class="asr-default-refusal" id="asr-default-refusal" role="alert" hidden></p>
             <p class="connection-message" id="asr-status" role="status" aria-live="polite"></p>
-            <ul class="asr-models" id="asr-models"></ul>
+            <section class="asr-catalog" aria-labelledby="asr-catalog-title">
+              <div class="asr-catalog-head">
+                <h4 id="asr-catalog-title">Catalog và trạng thái cài đặt</h4>
+                <p>Model được cài đặt trên máy chủ.</p>
+              </div>
+              <ul class="asr-models" id="asr-models"></ul>
+            </section>
           </div>
 
           <div class="settings-panel" id="settings-panel-devices" role="tabpanel" aria-labelledby="settings-tab-devices" tabindex="0" hidden>
+            <p class="settings-kicker">RECORDING / PAIRING</p>
             <h3 class="settings-group-title">Thiết bị</h3>
             <p class="connections-intro">Kết nối và quản lý extension trên các máy của bạn. <a href="#settings-panel-processing" class="connection-inline-link" data-settings-tab="processing">Xử lý tự động</a></p>
+            <p class="settings-callout" id="extension-device-callout"><span class="settings-callout-icon" aria-hidden="true">i</span><span>Ghép đôi không phải upload thủ công. Extension ghi tab/mic rồi gửi tới server; bạn cần xác nhận bản ghi đã được lưu.</span></p>
 
 
             <section class="device-section" aria-labelledby="extension-device-code-title">
@@ -1192,7 +1319,10 @@
                   </select>
                   <p class="connection-help" id="extension-device-lifetime-help">“Không hết hạn” chỉ dành cho máy đáng tin cậy mà bạn kiểm soát.</p>
                 </div>
-                <button class="primary-button" id="extension-device-code-button" type="submit">Tạo mã ghép</button>
+                <div class="device-code-buttons">
+                  <button class="primary-button" id="extension-device-code-button" type="submit">Tạo mã ghép</button>
+                  <button class="secondary-button" id="extension-device-guide-button" type="button" data-settings-tab="extension">Hướng dẫn Extension</button>
+                </div>
               </form>
               <p class="connection-message" id="extension-device-notice" role="status" aria-live="polite" tabindex="-1"></p>
               <p class="connection-error" id="extension-device-error" role="alert" hidden><span id="extension-device-error-message"></span></p>
@@ -1231,6 +1361,7 @@
             <section class="device-section" aria-labelledby="extension-device-list-title">
               <div class="connection-section-heading">
                 <h4 id="extension-device-list-title">Thiết bị đã ghép</h4>
+                <span class="connection-state-badge device-active-count" id="extension-device-active-count" data-state="connected" hidden></span>
               </div>
               <p class="connection-message" id="extension-device-list-status" role="status" aria-live="polite"></p>
               <p class="connection-message" id="extension-device-list-empty" role="status" hidden>Chưa có thiết bị nào được ghép.</p>
@@ -1242,8 +1373,39 @@
             </section>
           </div>
 
+          <div class="settings-panel" id="settings-panel-diarization" role="tabpanel" aria-labelledby="settings-tab-diarization" tabindex="0" hidden>
+            <p class="settings-kicker">LOCAL AI / MODEL CATALOG</p>
+            <h3 class="settings-group-title">Diarization</h3>
+            <p class="connections-intro">Tách người nói trong transcript bằng model chạy trên máy chủ này.</p>
+            <ul class="diarization-models" aria-label="Model tách người nói">
+              <li class="diarization-model">
+                <div class="diarization-model-info">
+                  <strong>Community-1</strong>
+                  <span class="diarization-model-help">Model tách người nói mặc định. Transcript cần Community-1 để gán người nói.</span>
+                </div>
+                <span class="connection-state-badge" id="diarization-status" hidden></span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="settings-panel" id="settings-panel-extension" role="tabpanel" aria-labelledby="settings-tab-extension" tabindex="0" hidden>
+            <p class="settings-kicker">CHROME EXTENSION / RECORDING</p>
+            <h3 class="settings-group-title">Chrome Extension</h3>
+            <p class="connections-intro">Ghi tab hoặc micro trong Chrome rồi gửi bản ghi tới máy chủ này.</p>
+            <ol class="extension-steps">
+              <li>Cài và mở ASR Studio Extension trong Chrome.</li>
+              <li>Ở mục Thiết bị, tạo mã ghép và sao chép endpoint của máy chủ.</li>
+              <li>Dán endpoint và mã ghép vào Extension Setup rồi ghép đôi.</li>
+              <li>Chọn nguồn tab hoặc micro, rồi bắt đầu ghi.</li>
+              <li>Dừng ghi và chờ máy chủ xác nhận đã lưu trước khi đóng tab.</li>
+            </ol>
+            <p class="inline-note">Ghép đôi không phải upload thủ công. Extension ghi âm rồi gửi tới server; bản ghi chỉ an toàn khi server xác nhận đã lưu.</p>
+            <button class="secondary-button" type="button" data-settings-tab="devices">Mở mục Thiết bị</button>
+          </div>
+
           <div class="settings-panel" id="settings-panel-processing" role="tabpanel" aria-labelledby="settings-tab-processing" tabindex="0" hidden>
             <a class="connection-back-link" href="#settings-panel-ai" data-settings-tab="ai">← AI Provider</a>
+            <p class="settings-kicker">MODEL / PIPELINE</p>
             <div class="settings-title-row">
               <h3 class="settings-group-title" id="automatic-preferences-title" tabindex="-1">Xử lý tự động</h3>
               <span class="connection-state-badge" id="automatic-preferences-version"></span>
@@ -1258,15 +1420,15 @@
                 <fieldset class="stage-policy-controls" aria-describedby="processing-stage-policy-help">
                   <legend class="visually-hidden">Các stage xử lý</legend>
                   <label class="stage-policy-row" for="processing-stage-policy-asr">
-                    <input id="processing-stage-policy-asr" type="checkbox" />
+                    <input id="processing-stage-policy-asr" type="checkbox" role="switch" />
                     <span><strong>Chép lời (ASR)</strong><small>Tạo transcript cho bản ghi mới.</small></span>
                   </label>
                   <label class="stage-policy-row" for="processing-stage-policy-diarization">
-                    <input id="processing-stage-policy-diarization" type="checkbox" />
+                    <input id="processing-stage-policy-diarization" type="checkbox" role="switch" />
                     <span><strong>Tách người nói</strong><small>Gắn nhãn người nói nếu cần; không bắt buộc cho Notes.</small></span>
                   </label>
                   <label class="stage-policy-row" for="processing-stage-policy-notes">
-                    <input id="processing-stage-policy-notes" type="checkbox" />
+                    <input id="processing-stage-policy-notes" type="checkbox" role="switch" />
                     <span><strong>Tạo notes</strong><small>Tạo Notes từ transcript; không cần tách người nói.</small></span>
                   </label>
                 </fieldset>
@@ -1287,6 +1449,11 @@
                   </dl>
                 </details>
               </form>
+            </section>
+            <section class="stage-pipeline" aria-labelledby="processing-stage-pipeline-title" id="processing-stage-pipeline" hidden>
+              <h4 id="processing-stage-pipeline-title">Luồng đang chọn</h4>
+              <p>Theo công tắc đã lưu, không phải bản nháp.</p>
+              <ol class="pipeline-rail" id="processing-stage-pipeline-steps"></ol>
             </section>
             <section class="automatic-preferences-section" aria-labelledby="automatic-preferences-title">
               <form id="automatic-preferences-form">
@@ -1325,6 +1492,7 @@
           </div>
 
           <div class="settings-panel" id="settings-panel-theme" role="tabpanel" aria-labelledby="settings-tab-theme" tabindex="0" hidden>
+            <p class="settings-kicker">APPEARANCE</p>
             <h3 class="settings-group-title">Giao diện</h3>
             <p class="connections-intro">Giá trị mặc định của ASR Studio trên trình duyệt này.</p>
             <fieldset class="settings-field">
@@ -1338,22 +1506,23 @@
             <fieldset class="settings-field">
               <legend>Chế độ hiển thị</legend>
               <div class="language-options">
-                <label class="language-option"><input type="radio" name="settings-theme" value="system" data-theme-choice /><span>Theo hệ thống</span></label>
-                <label class="language-option"><input type="radio" name="settings-theme" value="light" data-theme-choice /><span>Sáng</span></label>
-                <label class="language-option"><input type="radio" name="settings-theme" value="dark" data-theme-choice /><span>Tối</span></label>
+                <label class="language-option theme-swatch"><input type="radio" name="settings-theme" value="system" data-theme-choice /><svg class="theme-swatch-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>Theo hệ thống</span></label>
+                <label class="language-option theme-swatch"><input type="radio" name="settings-theme" value="light" data-theme-choice /><svg class="theme-swatch-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Sáng</span></label>
+                <label class="language-option theme-swatch"><input type="radio" name="settings-theme" value="dark" data-theme-choice /><svg class="theme-swatch-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><span>Tối</span></label>
               </div>
             </fieldset>
           </div>
 
           <div class="settings-panel" id="settings-panel-about" role="tabpanel" aria-labelledby="settings-tab-about" tabindex="0" hidden>
+            <p class="settings-kicker">ABOUT</p>
             <h3 class="settings-group-title">Giới thiệu</h3>
             <p class="connections-intro">ASR Studio chép lời và tạo notes riêng tư, bằng tiếng Anh và tiếng Việt.</p>
-            <p class="connections-intro">Bản ghi được chép lời ngay trên máy của bạn. Chỉ transcript được gửi đến provider notes bạn chọn, và mỗi note đều dẫn về đúng khoảnh khắc trong bản ghi.</p>
+            <p class="inline-note">Bản ghi được chép lời ngay trên máy của bạn. Chỉ transcript được gửi đến provider notes bạn chọn, và mỗi note đều dẫn về đúng khoảnh khắc trong bản ghi.</p>
             <dl class="connection-ledger">
               <div><dt>Phiên bản</dt><dd><a id="settings-version" href="{{PROJECT_RELEASES_URL}}" target="_blank" rel="noopener noreferrer">{{ASR_STUDIO_VERSION}}</a></dd></div>
               <div><dt>Mã nguồn</dt><dd><a href="{{PROJECT_REPOSITORY_URL}}" target="_blank" rel="noopener noreferrer">{{PROJECT_REPOSITORY_LABEL}}</a></dd></div>
-              <div><dt>Người phát triển</dt><dd>Nguyễn Cảnh Trung</dd></div>
               <div><dt>Website</dt><dd><a id="settings-developer-site" href="{{PROJECT_WEBSITE_URL}}" target="_blank" rel="noopener noreferrer">{{PROJECT_WEBSITE_LABEL}}</a></dd></div>
+              <div><dt>Người phát triển</dt><dd>Nguyễn Cảnh Trung</dd></div>
             </dl>
           </div>
         </div>
