@@ -3092,6 +3092,13 @@ button.provider-overview-row:focus-visible {
   height: 14px;
 }
 
+/* Items start where the group title text starts: inset 12px + icon 14px + gap 6px, less the 1px tab border. */
+@media (min-width: 681px) {
+  #connections-dialog .settings-tab {
+    padding-inline-start: 31px;
+  }
+}
+
 /* Page header: mono kicker, serif title, 13px lede. Every section shows it, sub-pages included. */
 #connections-dialog .connections-body p.settings-kicker {
   font-size: 0.6875rem;

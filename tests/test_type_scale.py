@@ -248,6 +248,20 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
             antigravityTitle: style("#settings-page-antigravity .settings-page-header h3"),
             navItem: style("#settings-tab-devices"),
             navGroup: style(".settings-nav-group"),
+            navIndent: (() => {
+              const textLeft = element => {
+                const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                let node;
+                while ((node = walker.nextNode()) && !node.textContent.trim());
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return Math.round(range.getBoundingClientRect().left);
+              };
+              return {
+                group: textLeft(document.querySelector(".settings-nav-group")),
+                items: [...document.querySelectorAll(".settings-tab")].map(textLeft),
+              };
+            })(),
             navGroupIcons: document.querySelectorAll(
               ".settings-nav-group > svg[aria-hidden]"
             ).length,
@@ -295,6 +309,9 @@ def test_settings_uses_the_intentional_type_roles(live, signed_in):
     assert "IBM Plex Mono" in typography["navGroup"]["family"]
     assert typography["navGroup"]["size"] == "10px"  # the one 10px role: uppercase mono nav groups
     assert typography["navGroupIcons"] == 4
+    # Items under an icon-led group title line up with the title text, not the icon.
+    indent = typography["navIndent"]
+    assert set(indent["items"]) == {indent["group"]}, indent
     assert typography["button"]["size"] == "12px"
     assert typography["button"]["weight"] == "600"
     assert typography["buttonHeight"] == 36
