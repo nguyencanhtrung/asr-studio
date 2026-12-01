@@ -1200,7 +1200,7 @@ test("review navigation follows flags and reasons, wraps both ways and ignores p
     segment("d", { review_reasons: ["future-reason"] }),
   ] });
   const shown = { meeting: meeting("m", g, []) };
-  let state = reduce(initialState, { type: "transcript/review-filter-changed", value: true, shown }).state;
+  let state = reduce(initialState, { type: "transcript/review-mode-changed", mode: "flagged", shown }).state;
   assert.deepEqual(selectSegments(state, g).segments.map((s) => s.id), ["a", "b", "d"]);
   assert.equal(needsReview(g.segments[2]), false);
   for (const [direction, expected] of [[-1, "d"], [1, "a"], [1, "b"], [1, "d"], [-1, "b"]]) {
@@ -1243,7 +1243,7 @@ test("review mode and speaker filters narrow the list, stay exclusive and reset 
   state = reduce(state, { type: "transcript/speaker-filter-changed", value: "gone", shown }).state;
   assert.deepEqual(ids(state), ["a", "b", "c"]);
   state = reduce(state, { type: "transcript/speaker-filter-changed", value: "S1", shown }).state;
-  state = reduce(state, { type: "transcript/review-filter-changed", value: true, shown }).state;
+  state = reduce(state, { type: "transcript/review-mode-changed", mode: "flagged", shown }).state;
   assert.deepEqual(ids(state), ["a"]);
   state = reduce(state, { type: "transcript/filters-cleared", segmentId: "x", shown }).state;
   assert.deepEqual([state.speaker, reviewMode(state)], ["", "all"]);
@@ -1256,7 +1256,7 @@ test("filters and generation toggles preserve an open draft without any write or
   const requests = env.requests.length;
   for (const [type, extra] of [
     ["transcript/query-typed", { value: "no matches" }],
-    ["transcript/review-filter-changed", { value: true }],
+    ["transcript/review-mode-changed", { mode: "flagged" }],
     ["transcript/generation-chosen", { id: "g1" }],
     ["transcript/generation-chosen", { id: "g2" }],
     ["transcript/filters-cleared", { segmentId: "s1" }],
@@ -1277,7 +1277,7 @@ test("filters and generation toggles preserve an open draft without any write or
   env.send("transcript/filters-cleared", { segmentId: "missing" });
   assert.deepEqual(env.ops(), []);
   env.send("transcript/query-typed", { value: "other meeting query" });
-  env.send("transcript/review-filter-changed", { value: true });
+  env.send("transcript/review-mode-changed", { mode: "flagged" });
   env.send("transcript/meeting-switched");
   assert.equal(env.t().query, "");
   assert.equal(env.t().reviewOnly, false);

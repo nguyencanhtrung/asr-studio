@@ -328,6 +328,25 @@ test("a mini calendar click opens the large calendar once, refreshing the list",
   assert.equal(env.state().calendar.selected, "2025-03-06");
 });
 
+test("the meeting header calendar opens on the month of the open meeting's date; an undated meeting keeps the calendar where it was", async () => {
+  const env = await booted("/meetings/m1", "m1");
+  env.store.dispatch({ type: "history/meeting-loaded", meta: { loadId: env.state().loadId, meetingId: "m1" }, response: { status: 200, body: meeting("m1", { meeting_date: "2024-11-09" }) }, at: at("/meetings/m1") });
+  env.dispatch("meeting-calendar-opened");
+  let s = env.state();
+  assert.equal(s.view, "calendar");
+  assert.equal(s.calendar.year, 2024);
+  assert.equal(s.calendar.month, 10);
+  assert.equal(s.calendar.selected, "2025-03-04", "the selected day is not changed");
+  assert.equal(s.focus.target, "calendar-title");
+
+  const undated = await booted("/meetings/m2", "m2");
+  undated.dispatch("meeting-calendar-opened");
+  s = undated.state();
+  assert.equal(s.view, "calendar");
+  assert.equal(s.calendar.year, 2025);
+  assert.equal(s.calendar.month, 2);
+});
+
 // ---- list and search ----
 
 test("a failed list refresh keeps the last known list", async () => {

@@ -1093,6 +1093,14 @@ export function reduce(state, action) {
       return out({ ...state, calendar: { ...state.calendar, month: Number(action.month) } });
     case "history/calendar-opened":
       return openCalendar(state, at);
+    // The meeting header's "Lịch cuộc họp": the large calendar on the month of the open meeting's date.
+    // An undated meeting (or no meeting) leaves the calendar where it was.
+    case "history/meeting-calendar-opened": {
+      const key = state.meeting && state.meeting.meeting_date;
+      const dated = typeof key === "string" && /^\d{4}-\d{2}-\d{2}/.test(key) ? parseKey(key.slice(0, 10)) : null;
+      const next = dated && hasYear(dated.year) ? { ...state, calendar: { ...state.calendar, year: dated.year, month: dated.month } } : state;
+      return openCalendar(next, at);
+    }
 
     case "history/meeting-requested":
       return requestMeeting(state, action.meetingId, at);

@@ -296,26 +296,13 @@ def assert_pinned(page, viewport):
         # The sidebar and its footer are an off-canvas drawer on phones; the dock owns the edge.
         assert box["bottom"] <= height - 4, box
     assert rect(page.locator("#audio-heading"))["bottom"] <= 0
+    # The hint lives in the collapsed "ASR & Diarization" card. Newer Chromium still reports a
+    # box for content of a closed <details>, so only a rendered hint must have scrolled away.
     # The phone dock/footer use fractional fixed geometry; Chromium can leave a
     # small three-pixel subpixel sliver at the document's maximum scroll.
-    assert rect(page.locator(".audio-hint"))["bottom"] <= 4, page.evaluate(
-        """() => {
-          const box = (selector) => {
-            const element = document.querySelector(selector);
-            if (!element) return null;
-            const { top, bottom } = element.getBoundingClientRect();
-            return { top, bottom, hidden: element.hidden };
-          };
-          return {
-            hint: box(".audio-hint"), heading: box("#audio-heading"),
-            tools: box(".transcript-processing-tools"), list: box("#transcript-segments"),
-            processingOpen: document.querySelector("#transcript-processing")?.open,
-            tab: document.querySelector("[role=tab][aria-selected=true]")?.id,
-            scrollY, innerHeight, scrollHeight: document.documentElement.scrollHeight,
-            agent: navigator.userAgent,
-          };
-        }"""
-    )
+    hint = page.locator(".audio-hint")
+    if hint.evaluate("element => element.checkVisibility()"):
+        assert rect(hint)["bottom"] <= 4
     button = page.locator("#audio-play-toggle")
     assert button.evaluate("""element => {
       const box = element.getBoundingClientRect();
@@ -335,6 +322,9 @@ def test_player_bar_sticks_while_the_heading_and_hint_scroll_away(live, signed_i
     expect(page.locator("#audio-transport")).to_be_visible()
     expect(page.locator("#audio-native-options > summary")).to_be_visible()
     assert rect(bar)["height"] <= MAX_BAR_HEIGHT
+    # Open the collapsed "ASR & Diarization" card so its hint is rendered and must scroll away.
+    page.locator("#transcript-processing > summary").click()
+    expect(page.locator(".audio-hint")).to_be_visible()
 
     # Measure each target only once fonts and late-filled run details have laid out; a slow
     # runner otherwise measures the list before the content above it has its final height.
@@ -1714,7 +1704,7 @@ def test_skip_buttons_move_five_seconds_inside_the_recording(live, signed_in, vi
     page.evaluate("window.__player.time = 58")
     forward.click()
     assert page.evaluate("window.__player.time") == 60, "never past the end"
-    # The row playing at the new time is the current one, as for any seek.
+    # Keyboard activation skips like a click.
     page.evaluate("window.__player.time = 0")
     forward.focus()
     page.keyboard.press("Enter")

@@ -280,7 +280,7 @@ function overviewRow(row) {
   return item;
 }
 
-const overviewModelLine = (row) => [tr(row.model), row.effort ? `effort ${tr(row.effort)}` : ""].filter(Boolean).join(" · ");
+const overviewModelLine = (row) => [tr(row.model), row.effort ? t("effort {effort}", { effort: tr(row.effort) }) : ""].filter(Boolean).join(" · ");
 
 function renderOverview(state) {
   const rows = selectProviderOverview(state);

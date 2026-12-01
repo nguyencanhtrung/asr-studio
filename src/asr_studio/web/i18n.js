@@ -951,6 +951,7 @@ const { t, UI_LOCALE } = (() => {
       "không đọc được trạng thái": "status unreadable",
       "lỗi không xác định": "unknown error",
       "model đã ghim": "pinned model",
+      "effort {effort}": "thinking level {effort}",
       "mức suy nghĩ {effort}": "thinking level {effort}",
       "ngày họp": "meeting date",
       "thất bại": "failed",

@@ -362,18 +362,6 @@ function renderMeetingFacts(meeting, date) {
   $("#meeting-subtitle").hidden = !$("#meeting-subtitle").textContent;
 }
 
-// "Lịch cuộc họp" in the header: the full calendar, on the month of this meeting when it has a date.
-function openCalendarAtMeeting() {
-  const meeting = nav().meeting;
-  dispatch({ type: "history/calendar-opened" });
-  const key = meeting && meeting.meeting_date;
-  if (typeof key === "string" && /^\d{4}-\d{2}-\d{2}/.test(key)) {
-    const { year, month } = parseKey(key.slice(0, 10));
-    dispatch({ type: "history/calendar-year-entered", text: String(year) });
-    dispatch({ type: "history/calendar-month-chosen", month });
-  }
-}
-
 function formatAudioTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "—:—";
   const total = Math.floor(seconds);
@@ -3779,7 +3767,7 @@ document.addEventListener("click", (event) => {
   dispatch({ type: "history/meeting-link-clicked", meetingId: link.dataset.meetingLink, tab: link.dataset.meetingTab || null });
 });
 $("#open-calendar").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
-$("#meeting-open-calendar").addEventListener("click", openCalendarAtMeeting);
+$("#meeting-open-calendar").addEventListener("click", () => dispatch({ type: "history/meeting-calendar-opened" }));
 $("#open-calendar-large").addEventListener("click", () => dispatch({ type: "history/calendar-opened" }));
 // "Ghi bằng Extension" only points to Settings > Thiết bị (pairing); recording happens in the Extension itself.
 $("#new-meeting-extension").addEventListener("click", () => {

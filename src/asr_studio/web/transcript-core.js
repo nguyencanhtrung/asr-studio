@@ -1224,8 +1224,6 @@ function step(state, action) {
 
     case "transcript/query-typed":
       return out(repaint({ ...state, query: action.value, reviewCursor: null }));
-    case "transcript/review-filter-changed":
-      return out(repaint({ ...state, reviewOnly: Boolean(action.value), reviewedOnly: false, reviewCursor: null }));
     case "transcript/review-mode-changed":
       return out(repaint({ ...state, reviewOnly: action.mode === "flagged", reviewedOnly: action.mode === "reviewed", reviewCursor: null }));
     case "transcript/speaker-filter-changed":
