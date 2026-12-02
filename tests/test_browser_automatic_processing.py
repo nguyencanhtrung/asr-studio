@@ -793,14 +793,17 @@ def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapse
             """() => {
                 const bar = document.getElementById('meeting-status-bar');
                 const auto = document.getElementById('automatic-processing-panel');
-                return Boolean(bar.compareDocumentPosition(auto) & Node.DOCUMENT_POSITION_FOLLOWING);
+                const pos = bar.compareDocumentPosition(auto);
+                return Boolean(pos & Node.DOCUMENT_POSITION_FOLLOWING);
             }"""
         )
 
         toggle.click()
         expect(panel).to_be_visible()
         expect(toggle).to_have_attribute("aria-expanded", "true")
-        assert panel.bounding_box()["y"] >= status_bar.bounding_box()["y"] + status_bar.bounding_box()["height"]
+        panel_box = panel.bounding_box()
+        bar_box = status_bar.bounding_box()
+        assert panel_box["y"] >= bar_box["y"] + bar_box["height"]
 
         toggle.click()
         expect(panel).to_be_hidden()
