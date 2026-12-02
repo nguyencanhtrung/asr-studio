@@ -20,7 +20,7 @@ manual diarization capability is the #261 rerun contract in
 | File import, auto-ASR unchecked | Media is saved and manual Start remains available. | Unchanged, even when a future Extension ASR choice is on. |
 | Browser choice and meeting options | `asr-studio:auto-transcribe`, the selected ASR model, and meeting language remain the import inputs. | Preserve the key, saved choice, model, and language exactly. |
 | Existing Extension sessions, old clients, and existing workflows | Existing all-on stages, pinned recipes, attempts, epochs, source fences, and waiting states remain in force. | Decode absent policy fields as legacy all-on; never rewrite a running snapshot from current preferences. |
-| New capable Extension recording | A capable create may persist only `stage_policy: {format_version: 1}`; stage booleans are not client input. | Choose and persist the current preference recipe only at the ready handoff described below. Admission starts as `disabled / execution_not_ready` until the explicit compatible cutover. |
+| New capable Extension recording | A capable create may persist only `stage_policy: {format_version: 1}`; stage booleans are not client input. | Choose and persist the current preference recipe only at the ready handoff described below. A fresh install starts `enabled`; an upgrade from a pre-policy release starts `disabled / execution_not_ready` until the explicit compatible cutover. |
 
 The initial default recipe is `{asr: true, diarization: true, notes: true}`. It is
 captured once for a new capable Extension recording; preference edits never silently
@@ -37,6 +37,8 @@ choices differ.
 The existing server advertises `resumable_upload` and `raw_receipt` in the capability
 response. The backend now adds `features.stage_policy` with separate format knowledge
 and admission:
+
+Example after an upgrade from a pre-policy release (a fresh install reports `enabled` with reason `null`):
 
 ```json
 {
@@ -323,8 +325,11 @@ workflow is quarantined. Session summaries expose the saved intent only after th
 same strict validation used for create requests. Invalid intent, including JSON
 numeric overflow such as `1e309`, projects as `null` without rewriting the stored
 bytes; ready handoff still quarantines that workflow rather than running it.
-The current persisted gate is `disabled` with reason
-`execution_not_ready`.
+A database created from nothing (no prior schema) ends migration with the gate `enabled` and no
+reason, because no pre-policy process can exist. An upgrade from any earlier schema keeps
+`disabled` with reason `execution_not_ready` until the operator enables it. A database already at
+v25 or later is never touched, so an operator disable survives restart. Only known format 1 is
+opened; an unknown format stays disabled.
 
 Rollback is a scheduling contract, not an attention label. Before replacing binaries,
 fence non-all-on execution: ready admission, scheduler/requeue/source-adoption paths that
@@ -339,7 +344,7 @@ rejects the newer schema is not a rollback target.
 The disposable migration evidence names the current-source compatible maintenance runtime
 `asr-studio-stage-policy-maintenance-v1`: it opens a seeded v24-shaped copy with
 pre-policy sessions and an in-flight workflow, upgrades it to v25, retains v1 format
-knowledge, and leaves admission `disabled / execution_not_ready`. Legacy rows read as
+knowledge, and leaves admission `disabled / execution_not_ready` (upgrade path). Legacy rows read as
 format 0 all-on with unchanged ids, source references and create replay. This name is
 not an old released binary. No predecessor binary is run; a separate test proves only
 that the candidate's schema guard refuses a newer schema.

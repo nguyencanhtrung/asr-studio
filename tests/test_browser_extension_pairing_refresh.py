@@ -15,6 +15,8 @@ from test_browser_extension_capture import (
 )
 
 from asr_studio import extension_routes
+from asr_studio.processing import set_processing_stage_gate
+from asr_studio.storage import initialize
 
 pytest_plugins = ("test_browser_extension_capture",)
 pytestmark = pytest.mark.browser
@@ -191,8 +193,11 @@ def test_late_startup_probe_cannot_restore_cleared_pairing(
 def test_unapplied_capability_refresh_blocks_first_create_and_keeps_credential(
     capture_server, paired_capture
 ):
-    _settings, url, requests, _tls = capture_server
+    settings, url, requests, _tls = capture_server
     context, _worker, operator, control, tab = paired_capture
+    # A fresh install is enabled; model the upgrade state that waits for the operator.
+    initialize(settings.data_dir)
+    set_processing_stage_gate(settings.data_dir, admission="disabled", reason="execution_not_ready")
     before = _storage(control)
     active = before[ACTIVE_CONTEXT]
     old_context = before[TRUSTED_CONTEXTS][active]
