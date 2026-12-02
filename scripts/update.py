@@ -90,9 +90,29 @@ def image_for(manifest, platform):
     raise ValueError(f"No published image for {platform}.")
 
 
-def discover():
+def installed_version():
+    """Return the running app container's version, or the checkout version if not running."""
+    try:
+        container = output(*COMPOSE, "ps", "-q", "app")
+        if container:
+            label = output(
+                "docker",
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "org.opencontainers.image.version"}}',
+                container,
+            )
+            version = label[1:] if label.startswith("v") else label
+            if TAG.fullmatch("v" + version):
+                return version
+    except (OSError, subprocess.SubprocessError):
+        pass
     source = (ROOT / "src/asr_studio/__init__.py").read_text()
-    installed = re.search(r'^__version__ = "([^"]+)"$', source, re.M)[1]
+    return re.search(r'^__version__ = "([^"]+)"$', source, re.M)[1]
+
+
+def discover():
+    installed = installed_version()
     request = Request(
         f"https://api.github.com/repos/{REPO}/releases/latest",
         headers={"Accept": "application/vnd.github+json"},

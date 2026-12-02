@@ -34,6 +34,27 @@ After a pull request has merged, run `./scripts/finish-pr.sh <PR_NUMBER>` to ver
 
 Before changing a workflow, the OMP adapter, or running tests in a restricted environment, read `docs/agents/development.md` for related contract tests, workflow linting and environment preflight.
 
+## Makefile shortcuts
+
+Prefer `make` targets over invoking scripts directly or searching for commands:
+
+- `make help` — list all targets
+- `make venv` — create or update `.venv` from `uv.lock` (including dev groups)
+- `make browsers` — install Playwright Chromium for browser tests
+- `make env` — run environment preflight (`uv` cache, loopback sockets, async file I/O)
+- `make start` — start the Docker Compose app (`ARGS="--source"`, `"--pull"`, or `"--offline"`)
+- `make update` — check or apply host updates (`ARGS="--check"`, `"--apply"`, or `"--scheduled"`; defaults to `--apply`)
+- `make key` — print the access link and QR (`ARGS="--origin https://<configured GUI origin>"`)
+- `make fast` — writer gate (`ruff` + `pytest` without browser tests)
+- `make check` — full local CI-equivalent gate
+- `make lint` / `make format` — run or apply `ruff` lint and format
+- `make test` — `pytest` without real-browser tests (`ARGS="..."`)
+- `make test-browser` / `make test-ci` — `pytest` with browser tests (and media tools for `test-ci`)
+- `make test-web` / `make test-extension` — Node tests (web + Chrome extension) or native extension tests under Xvfb
+- `make workflows` — lint GitHub workflows (`actionlint` + `shellcheck`)
+- `make wait-ci PR=<number>` — wait for PR checks
+- `make finish-pr PR=<number>` — post-merge cleanup
+
 <!-- studio-hub:start -->
 ## Studio hub: asr-studio
 
