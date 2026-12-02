@@ -10,7 +10,12 @@ import pytest
 from notes_helpers import seed_completed_transcript
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
-from test_browser_connections import MockProviderApi, click_launcher, signed_in_page  # noqa: F401
+from test_browser_connections import (
+    MockProviderApi,
+    click_launcher,
+    route_providers_online,
+    signed_in_page,
+)  # noqa: F401
 from test_browser_connections import browser_runtime as browser_runtime
 from test_browser_history import _prepare_browser_asr_model, _prepare_browser_qwen_model
 from test_browser_history import live as live
@@ -145,7 +150,9 @@ def test_gear_opens_settings_and_escape_returns_focus(live, signed_in, width):
 
 def test_provider_buttons_still_open_the_same_dialog_at_their_section(live, signed_in):
     _context, page = signed_in(viewport={"width": 1280, "height": 700})
+    route_providers_online(page, live)  # online providers are the ones with a sidebar launcher
     page.goto(f"{live.url}/")
+    expect(page.locator("#launcher-antigravity")).to_be_visible()
     click_launcher(page, "#launcher-antigravity")
     expect(page.locator("#connections-dialog")).to_be_visible()
     expect(page.locator("#antigravity-title")).to_be_focused()

@@ -3776,6 +3776,11 @@ textarea:focus-visible {
 .sidebar .connection-launchers[hidden], .sidebar .connection-launcher[hidden] { display: none; }
 .sidebar .connection-launcher { display: inline-flex; position: static; flex: 1 1 0; width: auto; height: auto; min-height: 33px; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 5px; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: var(--ink-2); cursor: pointer; font-size: var(--control-font-size); font-weight: 600; transition: background-color 150ms ease, color 150ms ease; }
 .sidebar .connection-launchers[data-count="1"] .connection-launcher { flex: 0 1 auto; min-width: 50%; }
+.sidebar .connection-launcher { min-width: 0; }
+/* Three launchers: tighter gap/padding, and the name shrinks with an ellipsis instead of overflowing. */
+.sidebar .connection-launchers[data-count="3"] { gap: 2px; }
+.sidebar .connection-launchers[data-count="3"] .connection-launcher { gap: 4px; padding: 5px 3px; }
+.sidebar .connection-launcher-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .connection-launcher:hover { background: var(--accent-soft); color: var(--text); }
 .sidebar .connection-launcher:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sidebar .connection-launcher-logo { display: none; }

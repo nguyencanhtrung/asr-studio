@@ -613,12 +613,16 @@ def route_providers_online(page, live, **statuses):
 
 
 def click_launcher(page, launcher):
-    """Click a visible launcher; an offline one is hidden, so run its click handler directly."""
+    """Click a visible launcher; an offline (hidden) one is reached via the gear and its tab."""
     button = page.locator(launcher)
     if button.is_visible():
         button.click()
     else:
-        button.evaluate("element => element.click()")
+        expect(button).to_be_hidden()
+        page.locator("#settings-open").click()
+        expect(page.locator("#connections-dialog")).to_be_visible()
+        provider = "openai" if launcher == "#launcher-chatgpt" else "antigravity"
+        page.locator(f"#settings-tab-{provider}").click()
 
 
 def open_connection_dialog(page, launcher="#launcher-chatgpt"):
@@ -901,10 +905,14 @@ def test_replayed_chatgpt_callback_is_not_persisted_or_retried(browser_runtime):
     context.close()
 
 
-def expect_focus_returned(page, opener):
-    """Closing Settings refocuses a visible opener; a hidden one has no focus to restore."""
-    if page.locator(opener).is_visible():
-        expect(page.locator(opener)).to_be_focused()
+def expect_focus_returned(page, opener, *, offline=False):
+    """Closing Settings refocuses the opener; an offline opener falls back to the gear."""
+    if offline:
+        expect(page.locator(opener)).to_be_hidden()
+        expect(page.locator("#settings-open")).to_be_focused()
+        return
+    expect(page.locator(opener)).to_be_visible()
+    expect(page.locator(opener)).to_be_focused()
 
 
 def assert_launcher_statuses_whole(page, width, online=2):
@@ -978,7 +986,11 @@ def test_header_shows_openai_and_google_status_separately(browser_runtime):
 
 def test_settings_dialog_focus_boundaries_stay_inside_native_dialog(browser_runtime):
     live, browser = browser_runtime
-    context, page, _ = signed_in_page(browser, live, viewport={"width": 390, "height": 780})
+    api = MockProviderApi()
+    api.status = "connected"  # an online opener: its launcher is visible and takes focus back
+    context, page, _ = signed_in_page(
+        browser, live, api=api, viewport={"width": 390, "height": 780}
+    )
     open_connection_dialog(page)
     focusables = """() => {
       const selector = [
@@ -1114,8 +1126,7 @@ def test_google_button_opens_dialog_at_antigravity_and_tracks_its_status(browser
     page.keyboard.press("Escape")
     expect(page.locator("#connections-dialog")).to_be_hidden()
     # The disconnected opener left the row; focus falls back to the Settings button.
-    expect(google).to_be_hidden()
-    expect(page.locator("#settings-open")).to_be_focused()
+    expect_focus_returned(page, "#launcher-antigravity", offline=True)
     context.close()
 
 
@@ -1945,4 +1956,66 @@ def test_visible_launcher_opens_its_settings_page_and_hidden_ones_leave_the_tab_
     expect(page.get_by_role("tab", name="Google Antigravity")).to_have_attribute(
         "aria-selected", "true"
     )
+    context.close()
+
+
+def test_online_launcher_stays_visible_while_settings_reloads_and_regains_focus(browser_runtime):
+    live, browser = browser_runtime
+    api = MockProviderApi()
+    api.status = "connected"
+    context, page, _ = signed_in_page(
+        browser, live, api=api, viewport={"width": 1280, "height": 800}
+    )
+    launcher = page.locator("#launcher-chatgpt")
+    expect(launcher).to_be_visible()
+    held = []
+    page.route(f"{live.url}/api/providers", lambda route: held.append(route))  # never settles
+    launcher.click()
+    expect(page.locator("#connections-dialog")).to_be_visible()
+    expect(launcher).to_have_attribute("data-state", "loading")
+    expect(launcher).to_be_visible()  # reloading a connected provider must not hide it
+    expect(page.locator(".sidebar .connection-launchers")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#connections-dialog")).to_be_hidden()
+    expect_focus_returned(page, "#launcher-chatgpt")
+    for route in held:
+        route.fallback()
+    expect(launcher).to_have_attribute("data-state", "connected")
+    expect(launcher).to_be_visible()
+    context.close()
+
+
+def test_three_launchers_fit_the_sidebar_without_overflow(browser_runtime):
+    live, browser = browser_runtime
+    context, page, _ = signed_in_page(browser, live, viewport={"width": 1280, "height": 800})
+    page.evaluate(
+        """() => {
+          const row = document.querySelector(".sidebar .connection-launchers");
+          row.hidden = false;
+          row.dataset.count = "3";
+          for (const button of row.querySelectorAll(".connection-launcher")) button.hidden = false;
+        }"""
+    )
+    result = page.evaluate(
+        """() => {
+          const row = document.querySelector(".sidebar .connection-launchers");
+          const buttons = [...row.querySelectorAll(".connection-launcher")];
+          const rowBox = row.getBoundingClientRect();
+          return {
+            rowOverflow: row.scrollWidth - row.clientWidth,
+            widths: buttons.map(button => button.getBoundingClientRect().width),
+            inside: buttons.every(button => {
+              const box = button.getBoundingClientRect();
+              return box.left >= rowBox.left - 0.5 && box.right <= rowBox.right + 0.5
+                && button.scrollWidth <= button.clientWidth + 0.5
+                && [...button.querySelectorAll(".connection-launcher-name")]
+                  .every(name => name.scrollWidth <= name.clientWidth + 0.5); // no ellipsis
+            }),
+          };
+        }"""
+    )
+    assert len(result["widths"]) == 3
+    assert result["rowOverflow"] <= 0, result
+    assert result["inside"], result
+    assert max(result["widths"]) - min(result["widths"]) <= 1, result
     context.close()

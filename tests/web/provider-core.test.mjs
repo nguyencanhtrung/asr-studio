@@ -2597,6 +2597,16 @@ test("selectLauncherVisibility shows only connected providers and never Local AI
   assert.deepEqual(selectLauncherVisibility(withStatus("connected", "connected")), { chatgpt: true, antigravity: true, local: false, count: 2 });
 });
 
+test("selectLauncherVisibility keeps a connected provider visible while Settings reloads it", () => {
+  const connected = { ...initialState, chatgpt: { ...initialState.chatgpt, info: { status: "connected" }, launcher: { status: "connected", account: "a" } } };
+  const reopened = reduce(connected, { type: "provider/dialog-opened", launcher: "chatgpt" }).state;
+  assert.equal(reopened.chatgpt.launcher.status, "loading");
+  assert.equal(selectLauncherVisibility(reopened).chatgpt, true);
+  assert.equal(selectLauncherVisibility(reopened).count, 1);
+  const cold = reduce(initialState, { type: "provider/dialog-opened", launcher: "chatgpt" }).state;
+  assert.equal(selectLauncherVisibility(cold).chatgpt, false, "no prior connected state: stays hidden");
+});
+
 test("selectLauncherVisibility keeps Local AI hidden while it is disabled", () => {
   assert.equal(selectProviderOverview(initialState).find((row) => row.id === "local").disabled, true);
   assert.equal(selectLauncherVisibility({ ...initialState, local: { launcher: { status: "connected" } } }).local, false);

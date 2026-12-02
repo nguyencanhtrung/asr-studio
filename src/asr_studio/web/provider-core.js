@@ -1567,8 +1567,11 @@ export function selectLauncher(d, s) {
 // Which sidebar launchers show: only providers whose status is connected. The row hides when none do.
 // `local` is the Local AI placeholder: it is not integrated, so it is never online today.
 export function selectLauncherVisibility(state) {
-  const online = (slice) => slice?.launcher?.status === "connected";
-  // Local AI hook: when a local provider slice exists, replace `false` with `online(state.local)`.
+  // A reload that keeps the last state ("loading" with a connected `info`) stays online: no hide/show flash.
+  const online = (slice) => slice?.launcher?.status === "connected" || (slice?.launcher?.status === "loading" && slice.info?.status === "connected");
+  // Local AI is not wired. To enable it: add a `local` provider slice (status in `launcher`), replace `false`
+  // below with `online(state.local)`, and add a click listener for #launcher-local in connections.js
+  // (launcherElements.local exists; only chatgpt/antigravity have listeners and renderLauncher state).
   const visible = { chatgpt: online(state.chatgpt), antigravity: online(state.antigravity), local: false };
   const count = Object.values(visible).filter(Boolean).length;
   return { ...visible, count };
