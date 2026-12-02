@@ -724,6 +724,18 @@ transcription request. Reload or Back does not send it again. If the machine is 
 is not ready, or the selected model was removed, the page shows the reason and a **Start
 transcription** button with the preparation guidance. It does not retry.
 
+#### Enable automatic processing
+
+- Fresh install: automatic processing of Extension recordings is admitted out of the box (#305).
+- Upgrade from v0.2.8: the gate stays disabled and recordings wait ("execution_not_ready") until you enable it. After the upgrade settles and only v0.3.0 processes run, from the install checkout with the same Compose project (`COMPOSE_PROJECT_NAME`):
+
+```text
+docker compose exec -T app python -m asr_studio.cli stage-policy status --json
+docker compose exec -T app python -m asr_studio.cli stage-policy enable --acknowledge-old-processes-stopped --json
+```
+
+See [operator cutover, drain and rollback](extension-stage-policy.md#operator-cutover-drain-and-rollback).
+
 ### Transcription
 
 - **Re-run recording** makes a new transcript generation. If the new run fails or is cancelled,
