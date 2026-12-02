@@ -1,7 +1,5 @@
 # v0.3.0 — ASR Studio
 
-Date: `TODO(root): release date`
-Source commit: `TODO(root): candidate commit`
 Evidence: [evidence-v0.3.0.md](evidence-v0.3.0.md)
 
 ## Changes
@@ -33,6 +31,6 @@ Evidence: [evidence-v0.3.0.md](evidence-v0.3.0.md)
 
 New measurements: none for GPU ASR, diarization or real providers (see evidence). One new synthetic check: a v0.2.8 to v0.3.0 storage upgrade test (schema 20 to 26, synthetic data).
 Reused evidence: none.
-Omitted checks: GPU ASR and diarization sample and timing, real-provider Notes checks and long-task scheduling measurement (`NOT_RUN`, pending decision); fresh source installation smoke (`NOT_RUN` by user decision); fresh image installation smoke (runs after the tag pipeline publishes). See [evidence-v0.3.0.md](evidence-v0.3.0.md).
+Omitted checks: GPU ASR and diarization sample and timing, real-provider Notes checks and long-task scheduling measurement (`NOT_RUN`); fresh source installation smoke (`NOT_RUN` by user decision); fresh image installation smoke (runs after the tag pipeline publishes). See [evidence-v0.3.0.md](evidence-v0.3.0.md).
 
 Earlier timings apply only to the recorded configuration.
