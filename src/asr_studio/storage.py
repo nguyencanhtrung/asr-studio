@@ -1032,6 +1032,14 @@ def _migrate_v25(connection: sqlite3.Connection) -> None:
     )
 
 
+def _open_fresh_stage_gate(connection: sqlite3.Connection) -> None:
+    """Enable the known format-1 gate on a database that had no prior schema."""
+    connection.execute(
+        "UPDATE processing_cutover_gate SET admission = 'enabled', reason = NULL, "
+        "updated_at = CURRENT_TIMESTAMP WHERE id = 1 AND format_version = 1"
+    )
+
+
 def database_path(data_dir: Path) -> Path:
     return Path(data_dir) / "app.sqlite3"
 
@@ -1067,6 +1075,9 @@ def initialize(data_dir: Path) -> Path:
         ).fetchone()[0]
         if current_version > SCHEMA_VERSION:
             raise RuntimeError("Database schema is newer than this application")
+        # Version 1 is the baseline marker written above: no migration has run, so no
+        # pre-policy process or data can exist and the stage-policy gate may open.
+        fresh_install = current_version == 1
         if current_version < 2:
             _migrate_v2(connection)
             connection.execute("INSERT INTO schema_migrations(version) VALUES (2)")
@@ -1210,6 +1221,8 @@ def initialize(data_dir: Path) -> Path:
         if current_version < 25:
             _migrate_v25(connection)
             connection.execute("INSERT INTO schema_migrations(version) VALUES (25)")
+            if fresh_install:
+                _open_fresh_stage_gate(connection)
         if current_version < 26:
             _migrate_v26(connection)
             connection.execute("INSERT INTO schema_migrations(version) VALUES (26)")

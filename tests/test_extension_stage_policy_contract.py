@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from asr_studio.auth import AuthStore
+from asr_studio.processing import set_processing_stage_gate
 from asr_studio.storage import database_path, initialize
 
 
@@ -31,13 +32,10 @@ async def test_stage_policy_route_is_authenticated_versioned_and_strict(client, 
     assert body["format_version"] == 1
     assert body["preference_version"] == 1
     assert body["policy"] == {"asr": True, "diarization": True, "notes": True}
-    assert body["admission"] == {
-        "state": "disabled",
-        "reason": "execution_not_ready",
-        "format_version": 1,
-    }
+    assert body["admission"] == {"state": "enabled", "reason": None, "format_version": 1}
     assert isinstance(body["updated_at"], str)
 
+    set_processing_stage_gate(settings.data_dir, admission="disabled", reason="execution_not_ready")
     updated = await client.put(
         "/api/processing-stage-policy/v1",
         headers=_origin(settings),
@@ -138,11 +136,7 @@ async def test_extension_capabilities_separate_format_from_admission(client):
         "contract_version": 1,
         "format_version": 1,
         "supported": True,
-        "admission": {
-            "state": "disabled",
-            "reason": "execution_not_ready",
-            "format_version": 1,
-        },
+        "admission": {"state": "enabled", "reason": None, "format_version": 1},
     }
     assert "asr" not in stage
     assert "diarization" not in stage
@@ -165,6 +159,6 @@ def test_stage_policy_schema_is_additive_and_persisted(settings):
         gate = connection.execute(
             "SELECT format_version, admission, reason FROM processing_cutover_gate WHERE id = 1"
         ).fetchone()
-        assert gate == (1, "disabled", "execution_not_ready")
+        assert gate == (1, "enabled", None)  # fresh install
     finally:
         connection.close()

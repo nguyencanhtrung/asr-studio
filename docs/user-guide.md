@@ -817,6 +817,7 @@ processing pages have a back link.
 - **Automatic processing:** choose the transcription model, transcript language, notes provider and notes output language.
 - **ASR Model:** see [Check the ASR models](#check-the-asr-models).
 - **Devices:** create extension pairing codes, choose their expiry, inspect the server endpoint and revoke paired devices.
+- **Sidebar launchers:** the footer shows only providers that are connected (OpenAI, Google); open Settings to reach a provider that is offline.
 - **Theme:** choose the language and display mode (system, light or dark) for this browser. The selected value is always the value in use. Changing the language reloads the page and returns to this section.
 - **About:** read the software description, real version, source, developer's name and website.
 

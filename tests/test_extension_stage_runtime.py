@@ -147,7 +147,7 @@ def _ready_capable_workflow(
     notes: bool,
     finalize_capture_complete: bool = True,
     source_changed: bool = False,
-    gate_admission: str = "enabled",
+    gate_admission: str | None = "enabled",
     preference_format: int = 1,
     session_format: int = 1,
     session_intent: object = _MISSING,
@@ -164,10 +164,11 @@ def _ready_capable_workflow(
             "WHERE id = 1",
             (preference_format, int(asr), int(diarization), int(notes)),
         )
-        connection.execute(
-            "UPDATE processing_cutover_gate SET admission = ?, reason = ? WHERE id = 1",
-            (gate_admission, None if gate_admission == "enabled" else "maintenance"),
-        )
+        if gate_admission is not None:  # None keeps the migration default
+            connection.execute(
+                "UPDATE processing_cutover_gate SET admission = ?, reason = ? WHERE id = 1",
+                (gate_admission, None if gate_admission == "enabled" else "maintenance"),
+            )
         connection.execute(
             "INSERT INTO meetings(id, title, meeting_date, language_hint) "
             "VALUES (?, 'Stage fixture', '2026-01-15', 'vi')",
@@ -456,6 +457,16 @@ def test_disabled_gate_projection_reports_hold_and_fences_three_mutation_actions
         "stage_policy_admission_disabled",
     )
     assert _processing_storage_snapshot(data_dir, meeting_id) == before
+
+
+def test_fresh_install_admits_capable_recording_without_operator_enable(tmp_path):
+    data_dir, meeting_id = _ready_capable_workflow(
+        tmp_path, asr=True, diarization=False, notes=True, gate_admission=None
+    )
+    state = processing_state(data_dir, meeting_id)
+    assert state is not None
+    assert state["action_blocked_reason"] is None
+    assert state["state"] != "needs_attention"
 
 
 def test_live_gate_projection_overrides_stale_source_reason_without_get_mutation(tmp_path):
@@ -1202,6 +1213,7 @@ def test_ready_fence_retains_b_snapshot_until_gate_reopens_and_later_defaults_ar
     settings,
 ):
     initialize(settings.data_dir)
+    set_processing_stage_gate(settings.data_dir, admission="disabled", reason="maintenance")
     owner = _identity("owner-stage-policy-0003")
     payload = _payload("fenced-1", stage_policy={"format_version": 1})
     created, status = create_recording_session(

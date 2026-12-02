@@ -15,6 +15,7 @@ from asr_studio.processing import (
     processing_stage_capabilities,
     processing_state,
     ready_handoff_tx,
+    set_processing_stage_gate,
 )
 from asr_studio.storage import (
     SCHEMA_VERSION,
@@ -459,6 +460,7 @@ def _create_v24_database(data_dir, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(storage_module, "_migrate_v25", lambda connection: None)
         patch.setattr(storage_module, "_migrate_v26", lambda connection: None)
+        patch.setattr(storage_module, "_open_fresh_stage_gate", lambda connection: None)
         database = initialize(data_dir)
     with sqlite3.connect(database) as connection:
         connection.execute("DELETE FROM schema_migrations WHERE version IN (25, 26)")
@@ -1407,3 +1409,38 @@ def test_meeting_date_triggers_reject_null_insert_and_update(tmp_path):
         assert connection.execute("SELECT meeting_date FROM meetings").fetchall() == [
             ("2026-02-01",)
         ]
+
+
+def _gate_row(database):
+    with sqlite3.connect(database) as connection:
+        return connection.execute(
+            "SELECT format_version, admission, reason FROM processing_cutover_gate WHERE id = 1"
+        ).fetchone()
+
+
+def test_fresh_install_opens_stage_policy_gate(settings):
+    database = initialize(settings.data_dir)
+
+    assert _gate_row(database) == (1, "enabled", None)
+    assert processing_stage_capabilities(settings.data_dir)["admission"] == {
+        "state": "enabled",
+        "reason": None,
+        "format_version": 1,
+    }
+
+
+def test_upgrade_from_pre_policy_schema_keeps_gate_disabled(settings, monkeypatch):
+    database = _create_v24_database(settings.data_dir, monkeypatch)
+
+    initialize(settings.data_dir)
+
+    assert _gate_row(database) == (1, "disabled", "execution_not_ready")
+
+
+def test_operator_disabled_gate_survives_initialize(settings):
+    database = initialize(settings.data_dir)
+    set_processing_stage_gate(settings.data_dir, admission="disabled", reason="maintenance")
+
+    initialize(settings.data_dir)
+
+    assert _gate_row(database) == (1, "disabled", "maintenance")

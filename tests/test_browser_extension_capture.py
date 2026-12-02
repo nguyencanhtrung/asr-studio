@@ -43,7 +43,8 @@ from asr_studio.auth import AuthStore
 from asr_studio.config import Settings
 from asr_studio.extension_auth import EXTENSION_ID
 from asr_studio.notes_document import PROMPT_VERSION, SCHEMA_VERSION
-from asr_studio.storage import database_path
+from asr_studio.processing import set_processing_stage_gate
+from asr_studio.storage import database_path, initialize
 
 pytestmark = pytest.mark.browser
 ROOT = Path(__file__).parents[1]
@@ -1268,6 +1269,9 @@ def test_native_source_end_then_save_creates_labeled_meeting(
 ):
     settings, _url, requests, _tls = capture_server
     context, _worker, operator, control, tab = paired_capture
+    # A fresh install is enabled; model the upgrade state that waits for the operator.
+    initialize(settings.data_dir)
+    set_processing_stage_gate(settings.data_dir, admission="disabled", reason="execution_not_ready")
     session = _record_then_close_source_tab(settings, context, control, tab)
     labels = {"en": "Save recorded part", "vi": "Lưu phần đã ghi"}
     for language in ("vi", "en"):
@@ -1345,7 +1349,7 @@ def test_native_source_end_then_save_creates_labeled_meeting(
         "async id => (await (await fetch('/api/meetings/' + id)).json())", meetings[0]["id"]
     )
     assert detail["recording"]["interrupted"] == {"code": session["capture"]["interruptionCode"]}
-    # The new-format gate starts disabled. Saving raw audio still succeeds, but
+    # The gate was disabled above (upgrade state). Saving raw audio still succeeds, but
     # source confirmation must agree with the server's admission guard.
     assert detail["processing"]["action_blocked_reason"] == "stage_policy_admission_disabled"
     assert detail["processing"]["actions"]["use_current_source"] is False

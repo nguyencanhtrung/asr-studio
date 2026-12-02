@@ -5,14 +5,16 @@ import { asrSettings, providerChoice, settingsRequests } from "./channel.js";
 import { selectDevices } from "./extension-devices-core.js";
 import { createRunner, createStore } from "./store.js";
 import { setAttr, setProp, tr } from "./shell.js";
-import { ANTIGRAVITY, CHATGPT, SETTINGS_SECTION_KEY, SETTINGS_SECTIONS, SETTINGS_TOP_LEVELS, initialState, reduce, selectAsr, selectLauncher, selectProviderOverview, selectView, settingsParent } from "./provider-core.js";
+import { ANTIGRAVITY, CHATGPT, SETTINGS_SECTION_KEY, SETTINGS_SECTIONS, SETTINGS_TOP_LEVELS, initialState, reduce, selectAsr, selectLauncher, selectLauncherVisibility, selectProviderOverview, selectView, settingsParent } from "./provider-core.js";
 import { selectPreferences } from "./processing-preferences-core.js";
 import { selectStagePolicy } from "./processing-stage-policy-core.js";
 
 const launcherElements = {
   chatgpt: document.querySelector("#launcher-chatgpt"),
   antigravity: document.querySelector("#launcher-antigravity"),
+  local: document.querySelector("#launcher-local"),
 };
+const launcherRow = document.querySelector(".connection-launchers");
 
 const settingsButton = document.querySelector("#settings-open");
 const settingsBody = document.querySelector(".connections-body");
@@ -245,6 +247,13 @@ function renderLauncher(d, s) {
   setAttr(button, "data-state", launcher.status);
   setAttr(button, "aria-label", tr(launcher.ariaLabel));
   setProp(button, "title", tr(launcher.title));
+}
+
+function renderLauncherVisibility(state) {
+  const visibility = selectLauncherVisibility(state);
+  for (const [id, button] of Object.entries(launcherElements)) setProp(button, "hidden", !visibility[id]);
+  setProp(launcherRow, "hidden", visibility.count === 0);
+  setAttr(launcherRow, "data-count", String(visibility.count));
 }
 
 function overviewRow(row) {
@@ -1007,6 +1016,7 @@ function render(state) {
   setProp(els.verificationSection, "hidden", view.modelSectionHidden);
   renderLauncher(CHATGPT, s);
   renderLauncher(ANTIGRAVITY, state.antigravity);
+  renderLauncherVisibility(state);
   if (s.loginCopy) setProp(els.pendingCopy, "textContent", tr(s.loginCopy));
   setProp(els.pendingActions, "hidden", view.pendingHidden);
   setProp(els.cancelSignIn, "disabled", view.cancelDisabled);
@@ -1184,6 +1194,9 @@ els.close.addEventListener("click", () => els.dialog.close());
 els.dialog.addEventListener("close", () => {
   delete processingStagePolicyEls.form.dataset.focusReload;
   dispatch({ type: "provider/dialog-closed" });
+  // An opener that went offline while the dialog was open is hidden now; keep focus on the Settings button.
+  // The native focus restore runs just after this event, so check once it has.
+  setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) settingsButton.focus(); }, 0);
 });
 els.dialog.addEventListener("click", (event) => {
   if (event.target === els.dialog) els.dialog.close();

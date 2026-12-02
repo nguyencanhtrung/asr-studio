@@ -2,8 +2,9 @@
 // All state and rules live in notes-core.js (contract: docs/adr/0010-frontend-reducer-core.md).
 // Commands to history.js leave as `call` effects (the registry below); what it announces (the channel's
 // meeting context, the provider choice, popstate, ...) comes in as actions.
-import { meetingChanges, meetingContext as meetingChannel, providerChoice } from "./channel.js";
+import { meetingChanges, meetingContext as meetingChannel, providerChoice, settingsRequests } from "./channel.js";
 import { meetingHistory } from "./history.js";
+import { providerSettingsSection } from "./provider-core.js";
 import { setAttr, setProp, tr } from "./shell.js";
 import { createRunner, createStore } from "./store.js";
 import {
@@ -1177,8 +1178,8 @@ function newRequestId() {
 }
 
 els.start.addEventListener("click", (event) => {
-  // The header launcher already opens Connections at its own provider's section.
-  if (event.currentTarget.dataset.action === "connect") $(`#launcher-${selectedProvider(store.getState(), null)}`).click();
+  // Open Settings at the provider's page; its sidebar launcher is hidden while the provider is offline.
+  if (event.currentTarget.dataset.action === "connect") settingsRequests.dispatch({ type: "channel/settings-requested", section: providerSettingsSection(selectedProvider(store.getState(), null)) });
   else if (event.currentTarget.dataset.action === "configure") dispatch({ type: "notes/configure-clicked" });
   else if (event.currentTarget.dataset.action === "regenerate") {
     dispatch({ type: "notes/regenerate-clicked" });
