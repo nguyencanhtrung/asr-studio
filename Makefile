@@ -9,7 +9,7 @@ NODE_TESTS := 'tests/web/*.test.mjs' 'extensions/chrome/tests/*.test.mjs'
 XVFB := xvfb-run -a -s '-screen 0 1280x1024x24'
 ARGS ?=
 
-.PHONY: help venv browsers env start key fast check lint format test test-browser test-ci \
+.PHONY: help venv browsers env start update key fast check lint format test test-browser test-ci \
 	test-web test-extension workflows wait-ci finish-pr
 
 help: ## List targets
@@ -26,6 +26,9 @@ env: ## Preflight: uv cache, loopback sockets, async file I/O
 
 start: ## Start the app with Docker (ARGS="--source", "--pull" or "--offline")
 	./scripts/start.sh $(ARGS)
+
+update: ## Check or apply host updates (ARGS="--check", "--apply" or "--scheduled")
+	./scripts/update.sh $(if $(ARGS),$(ARGS),--apply)
 
 key: ## Print the access link and QR (ARGS="--origin https://<configured GUI origin>")
 	docker compose exec -T app python -m asr_studio.cli access show $(ARGS)

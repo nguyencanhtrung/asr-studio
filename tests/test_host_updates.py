@@ -417,6 +417,8 @@ def test_check_publishes_verified_result_and_hides_it_if_new_image_is_missing(
     ]
 
     def docker(*args):
+        if args == (*host.COMPOSE, "ps", "-q", "app"):
+            return ""
         if args[:2] == ("docker", "version"):
             return "linux/amd64"
         assert args[-1] == f"{host.IMAGE}:{release['tag_name']}"
@@ -430,3 +432,40 @@ def test_check_publishes_verified_result_and_hides_it_if_new_image_is_missing(
     with pytest.raises(ValueError, match="No published image"):
         host.main()
     assert updates.available_version() == ""
+
+
+def test_discover_prefers_running_container_version_over_checkout(tmp_path, monkeypatch):
+    import io
+
+    source = tmp_path / "src/asr_studio"
+    source.mkdir(parents=True)
+    (source / "__init__.py").write_text('__version__ = "0.3.0"\n')
+    monkeypatch.setattr(host, "ROOT", tmp_path)
+    release = {"tag_name": "v0.3.0", "draft": False, "prerelease": False}
+    monkeypatch.setattr(
+        host, "urlopen", lambda *args, **kw: io.BytesIO(json.dumps(release).encode())
+    )
+    manifest = {
+        "manifests": [
+            {"platform": {"os": "linux", "architecture": "amd64"}, "digest": "sha256:" + "b" * 64}
+        ]
+    }
+    responses = {
+        (*host.COMPOSE, "ps", "-q", "app"): "running-app",
+        (
+            "docker",
+            "inspect",
+            "--format",
+            '{{index .Config.Labels "org.opencontainers.image.version"}}',
+            "running-app",
+        ): "v0.2.8",
+        ("docker", "version", "--format", "{{.Server.Os}}/{{.Server.Arch}}"): "linux/amd64",
+        ("docker", "buildx", "imagetools", "inspect", "--raw", f"{host.IMAGE}:v0.3.0"): json.dumps(
+            manifest
+        ),
+    }
+    monkeypatch.setattr(host, "output", lambda *args: responses[args])
+    assert host.discover() == {"tag": "v0.3.0", "image": IMAGE}
+
+    responses[(*host.COMPOSE, "ps", "-q", "app")] = ""
+    assert host.discover() is None
