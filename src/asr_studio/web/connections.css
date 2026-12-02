@@ -2237,11 +2237,6 @@ button.provider-overview-row:focus-visible {
     gap: 6px;
   }
 
-  /* Three display modes with icons do not fit two columns: stack them, one line each. */
-  .settings-field .language-options:has(> .theme-swatch) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   #settings-panel-about > .connection-ledger {
     padding-right: 14px;
     padding-left: 14px;
@@ -3140,4 +3135,12 @@ button.provider-overview-row:focus-visible {
 
 #connections-dialog .connections-body select {
   font-size: 0.875rem;
+}
+
+/* Three display modes with icons wrap their labels below ~820px: stack them, one line each. */
+@media (max-width: 52rem) {
+  .settings-field .language-options:has(> .theme-swatch) {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

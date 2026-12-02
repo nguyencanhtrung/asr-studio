@@ -1434,7 +1434,7 @@ def test_provider_tab_keeps_no_stuck_focus_ring_and_phone_row_lists_every_sectio
     assert overflow(page) <= 0
 
 
-@pytest.mark.parametrize("width", [390, 320])
+@pytest.mark.parametrize("width", [768, 700, 390, 320])
 def test_display_mode_options_stay_one_line_at_phone_widths(live, signed_in, width):
     _context, page = signed_in(viewport={"width": width, "height": 800})
     page.goto(f"{live.url}/")
