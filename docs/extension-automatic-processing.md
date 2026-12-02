@@ -32,9 +32,9 @@ Stage policy is a separate, versioned contract. The authenticated operator reads
 `GET /api/processing-stage-policy/v1` and writes exactly
 `expected_preference_version`, `format_version`, `asr`, `diarization`, and `notes` with
 `PUT /api/processing-stage-policy/v1`. The response exposes policy format,
-`preference_version`, and admission separately. The current backend gate is
-`disabled` with reason `execution_not_ready`; this is intentionally not a runtime
-readiness claim. Existing six-field Preferences PUT and four-field Preferences PATCH
+`preference_version`, and admission separately. The backend gate is `enabled` on a
+fresh install and `disabled` with reason `execution_not_ready` after an upgrade from a
+pre-policy release; this is intentionally not a runtime readiness claim. Existing six-field Preferences PUT and four-field Preferences PATCH
 remain unchanged.
 
 The Settings panel keeps the three stage switches compact. It explains the server admission gate
@@ -55,7 +55,9 @@ without changing its identity, credentials, language, or first body.
 
 A fresh install opens the server admission gate automatically, so Extension recordings process
 without an operator step. An upgrade from a pre-policy release keeps the gate disabled until the
-operator enables it with the acknowledgement below.
+operator enables it with the acknowledgement below. Detection relies on the app
+initializing the new database before the worker starts, as Compose orders it; processes
+that race on an empty database fail closed (disabled).
 
 The local operator cutover is separate from the extension preference API. Use the current-source
 commands `python -m asr_studio.cli stage-policy status --json`, `disable --reason ...`, and

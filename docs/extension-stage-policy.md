@@ -38,6 +38,8 @@ The existing server advertises `resumable_upload` and `raw_receipt` in the capab
 response. The backend now adds `features.stage_policy` with separate format knowledge
 and admission:
 
+Example after an upgrade from a pre-policy release (a fresh install reports `enabled` with reason `null`):
+
 ```json
 {
   "contract_version": 1,
