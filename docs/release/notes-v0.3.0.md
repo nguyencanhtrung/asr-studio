@@ -19,10 +19,10 @@ Evidence: [evidence-v0.3.0.md](evidence-v0.3.0.md)
 ## Upgrade
 
 - Storage schema changes from 20 to 26. The migration is forward-only. A v0.2.8 binary refuses a v26 database ("Database schema is newer than this application"). Rollback requires the pre-upgrade backup.
-- Take a cold backup of the data volume before upgrading. The host updater cannot install this release unattended: `--scheduled` stops on a schema change (`scripts/update.py:238-240`). On a v0.2.8 host, run `./scripts/update.sh --apply` manually. It stops Compose, archives the whole data volume, then switches the checkout and image pin. A failed start after the switch leaves services stopped and the journal in place. See [host updates and schema recovery](../user-guide.md#host-updates).
-- Without the updater, stop Compose, then let running work finish or cancel it, take your own cold backup, check out `v0.3.0`, pin the published image and run `./scripts/start.sh --pull`.
+- The host updater cannot install this release unattended: `--scheduled` stops on a schema change. On a v0.2.8 host, run `./scripts/update.sh --apply` manually. It stops Compose, archives the whole data volume, then switches the checkout and image pin. A failed start after the switch leaves services stopped and the journal in place. See [host updates and schema recovery](../user-guide.md#host-updates).
+- Without the updater, pause new captures, let running work finish or cancel it, stop Compose, take a cold backup of the data volume, check out `v0.3.0`, pin the published image and run `./scripts/start.sh --pull`.
 - Extension stage policy depends on how you got v0.3.0. A fresh install admits automatic processing of Extension recordings out of the box ([#305](https://github.com/nguyencanhtrung/asr-studio/pull/305)). An upgrade from v0.2.8 keeps the gate disabled, and recordings wait with "Máy chủ chưa cho phép…" until an operator enables it. After the upgrade settles and only v0.3.0 processes run, follow [Enable automatic processing](../user-guide.md#enable-automatic-processing) (`stage-policy status`, then `stage-policy enable --acknowledge-old-processes-stopped`).
-- API clients must send `meeting_date` (`YYYY-MM-DD`) in `POST /api/meetings`. A missing or invalid value returns HTTP 400 `invalid_meeting_date`. `PATCH` with `meeting_date: null` also returns 400 `invalid_meeting_date`. The Chrome extension needs no change for this.
+- API clients must send `meeting_date` (`YYYY-MM-DD`) in `POST /api/meetings`. A missing or invalid value returns HTTP 400 `invalid_meeting_date`. `PATCH` with `meeting_date: null` also returns 400 `invalid_meeting_date`. The Chrome extension needs no change for this; the server dates Extension meetings with the session start date in UTC.
 - Extension: stop capture and wait for the durable receipt. Verify the ZIP checksum, replace the unpacked directory, reload the same Chrome profile and check pairing. Follow the [extension update instructions](../../extensions/chrome/README.md#updates-and-verification-limits). Roll back the extension only after every policy-aware capture has its durable receipt or has been resolved: a pre-policy bundle cannot replay pending format-1 captures ([details](../extension-stage-policy.md#operator-cutover-drain-and-rollback)).
 
 ## Known limitations
@@ -33,6 +33,6 @@ Evidence: [evidence-v0.3.0.md](evidence-v0.3.0.md)
 
 New measurements: none for GPU ASR, diarization or real providers (see evidence). One new synthetic check: a v0.2.8 to v0.3.0 storage upgrade test (schema 20 to 26, synthetic data).
 Reused evidence: none.
-Omitted measurements: GPU ASR and diarization quality and timing, and real-provider Notes checks. Both are `NOT_RUN` pending a decision. See [evidence-v0.3.0.md](evidence-v0.3.0.md).
+Omitted checks: GPU ASR and diarization sample and timing, real-provider Notes checks and long-task scheduling measurement (`NOT_RUN`, pending decision); fresh source installation smoke (`NOT_RUN` by user decision); fresh image installation smoke (runs after the tag pipeline publishes). See [evidence-v0.3.0.md](evidence-v0.3.0.md).
 
 Earlier timings apply only to the recorded configuration.

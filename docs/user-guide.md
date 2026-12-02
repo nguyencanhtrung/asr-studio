@@ -727,7 +727,7 @@ transcription** button with the preparation guidance. It does not retry.
 #### Enable automatic processing
 
 - Fresh install: automatic processing of Extension recordings is admitted out of the box (#305).
-- Upgrade from v0.2.8: the gate stays disabled and recordings wait ("execution_not_ready") until you enable it. After the upgrade settles and only v0.3.0 processes run, from the install checkout with the same Compose project (`COMPOSE_PROJECT_NAME`):
+- Upgrade from v0.2.8: the gate stays disabled and recordings from the updated Extension wait with "Máy chủ chưa cho phép tự động xử lý" until you enable it; older Extension bundles keep running every stage. After the upgrade settles and only v0.3.0 processes run, from the install checkout with the same Compose project (`COMPOSE_PROJECT_NAME`):
 
 ```text
 docker compose exec -T app python -m asr_studio.cli stage-policy status --json
