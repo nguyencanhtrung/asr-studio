@@ -9,8 +9,8 @@ Draft. Rows marked `TODO(root)` need input before the release decision.
 | Version and tag | `0.3.0 / v0.3.0` |
 | Source commit | `TODO(root): candidate commit` |
 | Preparation base | `7aab9af850de0d3a858e589b97e78ca6a7bcfbad` (origin/main) |
-| Previous release | `v0.2.8` / `d902ecec4fdab450514f0a1ac73e226d977d20c8` |
-| Changed areas | UI and text, storage (schema 20 to 26), ASR and diarization model per run, Notes recipe and provider settings, Chrome extension stage policy |
+| Previous release | `v0.2.8` / `53c0f39878bcf175e65160cf255a579c5e80908a` (tag object `d902ece`) |
+| Changed areas | UI and text, storage (schema 20 to 26), ASR and diarization model per run, Notes recipe and provider settings, Chrome extension stage policy, worker and task lifecycle (Extension stage-policy gate and fences, diarization rollback fence) |
 | Storage schema | 20 in v0.2.8, 26 in v0.3.0 (forward-only) |
 | Image, dependencies, native runtime | Unchanged. `git diff --stat v0.2.8 origin/main -- Dockerfile pyproject.toml uv.lock third_party` is empty. The version bump touches `pyproject.toml` and `uv.lock` only for the project version. |
 | Decision date | `TODO(root)` |
@@ -32,8 +32,9 @@ Combined manifest digest: `TODO(tag pipeline)`
 | Check | Evidence | Original result | Report or run | Scope or omission reason |
 | --- | --- | --- | --- | --- |
 | UI or text: browser scenarios with synthetic fixtures | NEW | `TODO(root)` | `TODO(root): candidate CI run` | Required-date dialog, Settings, Transcript, Notes, extension stage controls. Candidate CI runs the browser suites. |
-| Storage: integration tests and persistence smoke | NEW | `TODO(root)` | `TODO(root): candidate CI run` | v26 migration tests (NULL date fill, triggers). |
-| Storage: upgrade test v0.2.8 to v0.3.0 | NEW | PASS | Local script, synthetic data, base `7aab9af` | v0.2.8 code seeds schema 20 (dated and undated meetings, transcripts, cited Notes); main opens a copy: schema 26, NULL dates filled from `created_at`, other row counts unchanged, NULL insert/update rejected, `/api/meetings` and Notes return 200, undated-era Notes read stale, v0.2.8 refuses the upgraded database. Does not exercise `update.sh --apply`. |
+| Storage: integration tests and persistence smoke | NEW | `TODO(root)` | `TODO(root): candidate CI run` | Migrations v21–v26: Notes saved versions and lifecycle, transcript edit events and reviews, stage-policy gate (v25), required meeting date (v26). |
+| Storage: upgrade test v0.2.8 to v0.3.0 | NEW | PASS | Local script, synthetic data, base `7aab9af` | v0.2.8 code seeds schema 20 (dated and undated meetings, transcripts, cited Notes); main opens a copy: schema 26, NULL dates filled from `created_at`, other row counts unchanged, NULL insert/update rejected, `/api/meetings` and Notes return 200, undated-era Notes read stale, v0.2.8 refuses the upgraded database. Does not exercise `update.sh --apply`. The seed has no extension sessions, so the v25 stage-policy migration of existing sessions is not exercised. Base `7aab9af` differs from the candidate only in version, docs and tests. |
+| Worker and task lifecycle: long tasks under the stage-policy gate | NOT_RUN | UNKNOWN | none | Scheduling changed (gate, fences). Gate, drain and fence behaviour is covered by synthetic integration tests in CI; a long-task GPU measurement is pending user decision. |
 | ASR and diarization (model per run): fixed audio sample on the affected path | NOT_RUN | UNKNOWN | none | NOT_RUN — pending user decision. |
 | ASR and diarization: quality and timing measurement on GPU | NOT_RUN | UNKNOWN | none | NOT_RUN — pending user decision. |
 | Notes and provider: fixed transcript samples with the affected configuration | NOT_RUN | UNKNOWN | none | NOT_RUN — pending user decision. Synthetic-provider integration tests run in CI. |
