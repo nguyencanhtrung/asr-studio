@@ -3771,8 +3771,13 @@ textarea:focus-visible {
 .sidebar-masthead .lang-toggle { font-family: var(--font-sans); font-size: var(--text-control); font-weight: 600; letter-spacing: 0; }
 .version-link { color: var(--accent); font-size: var(--text-label); }
 
-.sidebar .connection-launchers { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.sidebar .connection-launcher { position: static; width: 100%; height: auto; min-height: 33px; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 5px; border-radius: var(--radius-control); font-size: var(--control-font-size); font-weight: 600; }
+/* Footer launchers: borderless text buttons on the sidebar background; only online providers render (hidden otherwise). */
+.sidebar .connection-launchers { display: flex; width: 100%; justify-content: center; gap: 7px; }
+.sidebar .connection-launchers[hidden], .sidebar .connection-launcher[hidden] { display: none; }
+.sidebar .connection-launcher { display: inline-flex; position: static; flex: 1 1 0; width: auto; height: auto; min-height: 33px; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 5px; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: var(--ink-2); cursor: pointer; font-size: var(--control-font-size); font-weight: 600; transition: background-color 150ms ease, color 150ms ease; }
+.sidebar .connection-launchers[data-count="1"] .connection-launcher { flex: 0 1 auto; min-width: 50%; }
+.sidebar .connection-launcher:hover { background: var(--accent-soft); color: var(--text); }
+.sidebar .connection-launcher:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sidebar .connection-launcher-logo { display: none; }
 .sidebar .connection-launcher-name { display: inline; }
 .sidebar .connection-launcher-dot { position: static; }

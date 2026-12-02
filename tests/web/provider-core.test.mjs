@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createRunner, createStore } from "../../src/asr_studio/web/store.js";
-import { ANTIGRAVITY, CHATGPT, SETTINGS_SECTION_KEY, SETTINGS_SECTIONS, SETTINGS_TOP_LEVELS, initialState, reduce, selectAsr, selectLauncher, selectProviderOverview, selectView, settingsParent } from "../../src/asr_studio/web/provider-core.js";
+import { ANTIGRAVITY, CHATGPT, SETTINGS_SECTION_KEY, SETTINGS_SECTIONS, SETTINGS_TOP_LEVELS, initialState, reduce, selectAsr, selectLauncher, selectLauncherVisibility, selectProviderOverview, selectView, settingsParent } from "../../src/asr_studio/web/provider-core.js";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const reply = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
@@ -2580,4 +2580,24 @@ test("conductor R9 terminal cancel stays settled when its acknowledgement arrive
   assert.equal(env.state().asr.open, false);
   assert.deepEqual(env.live(), []);
   assert.equal(phoRow(env).install.kind, "offer");
+});
+
+test("selectLauncherVisibility shows only connected providers and never Local AI", () => {
+  const withStatus = (chatgpt, antigravity) => ({
+    ...initialState,
+    chatgpt: { ...initialState.chatgpt, launcher: chatgpt && { status: chatgpt, account: "" } },
+    antigravity: { ...initialState.antigravity, launcher: antigravity && { status: antigravity, account: "" } },
+  });
+  assert.deepEqual(selectLauncherVisibility(initialState), { chatgpt: false, antigravity: false, local: false, count: 0 });
+  for (const status of ["disconnected", "loading", "reconnect_required", "error"]) {
+    assert.equal(selectLauncherVisibility(withStatus(status, status)).count, 0, status);
+  }
+  assert.deepEqual(selectLauncherVisibility(withStatus("connected", "disconnected")), { chatgpt: true, antigravity: false, local: false, count: 1 });
+  assert.deepEqual(selectLauncherVisibility(withStatus("error", "connected")), { chatgpt: false, antigravity: true, local: false, count: 1 });
+  assert.deepEqual(selectLauncherVisibility(withStatus("connected", "connected")), { chatgpt: true, antigravity: true, local: false, count: 2 });
+});
+
+test("selectLauncherVisibility keeps Local AI hidden while it is disabled", () => {
+  assert.equal(selectProviderOverview(initialState).find((row) => row.id === "local").disabled, true);
+  assert.equal(selectLauncherVisibility({ ...initialState, local: { launcher: { status: "connected" } } }).local, false);
 });

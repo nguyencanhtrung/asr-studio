@@ -581,10 +581,8 @@ def signed_in_page(browser, live, *, color_scheme="light", viewport=None, api=No
     page = context.new_page()
     page.goto(live.access_link, wait_until="domcontentloaded")
     page.wait_for_url(live.url + "/")
-    reveal_launchers(page)
-    expect(page.locator("#launcher-chatgpt")).to_be_visible()
-    expect(page.locator("#launcher-antigravity")).to_be_visible()
-    conceal_launchers(page)
+    expect(page.locator("#launcher-chatgpt")).to_be_attached()
+    expect(page.locator("#launcher-antigravity")).to_be_attached()
     return context, page, api
 
 
@@ -593,7 +591,7 @@ def reveal_launchers(page):
     toggle = page.locator("#sidebar-toggle")
     if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
         toggle.click()
-        expect(page.locator("#launcher-chatgpt")).to_be_visible()
+        expect(page.locator("#sidebar")).to_be_visible()
 
 
 def conceal_launchers(page):
@@ -603,9 +601,29 @@ def conceal_launchers(page):
         expect(toggle).to_have_attribute("aria-expanded", "false")
 
 
+def route_providers_online(page, live, **statuses):
+    """Report both providers connected so their sidebar launchers show (offline ones are hidden)."""
+    states = {"chatgpt": "connected", "antigravity": "connected", **statuses}
+    page.route(
+        f"{live.url}/api/providers",
+        lambda route: route.fulfill(
+            json={"providers": [{"id": key, "status": value} for key, value in states.items()]}
+        ),
+    )
+
+
+def click_launcher(page, launcher):
+    """Click a visible launcher; an offline one is hidden, so run its click handler directly."""
+    button = page.locator(launcher)
+    if button.is_visible():
+        button.click()
+    else:
+        button.evaluate("element => element.click()")
+
+
 def open_connection_dialog(page, launcher="#launcher-chatgpt"):
     reveal_launchers(page)
-    page.locator(launcher).click()
+    click_launcher(page, launcher)
     expect(page.locator("#connections-dialog")).to_be_visible()
 
 
@@ -883,19 +901,26 @@ def test_replayed_chatgpt_callback_is_not_persisted_or_retried(browser_runtime):
     context.close()
 
 
-def assert_launcher_statuses_whole(page, width):
-    """At this phone width both drawer launchers keep a status LED and a readable name."""
+def expect_focus_returned(page, opener):
+    """Closing Settings refocuses a visible opener; a hidden one has no focus to restore."""
+    if page.locator(opener).is_visible():
+        expect(page.locator(opener)).to_be_focused()
+
+
+def assert_launcher_statuses_whole(page, width, online=2):
+    """At this phone width the online drawer launchers keep a status LED and a readable name."""
     page.set_viewport_size({"width": width, "height": 780})
     reveal_launchers(page)
     page.wait_for_function(
-        """() => [...document.querySelectorAll(".connection-launcher")].every(button => {
+        """() => [...document.querySelectorAll(".connection-launcher:not([hidden])")]
+        .every(button => {
           const box = button.getBoundingClientRect();
           const dot = button.querySelector(".connection-launcher-dot").getBoundingClientRect();
           return box.width > 0 && box.height > 0 && dot.width > 0 && dot.height > 0
             && box.left >= 0 && box.right <= innerWidth;
         })"""
     )
-    rectangles = page.locator(".connection-launcher").evaluate_all(
+    rectangles = page.locator(".connection-launcher:visible").evaluate_all(
         """buttons => buttons.map(button => {
           const box = button.getBoundingClientRect();
           const dot = button.querySelector(".connection-launcher-dot").getBoundingClientRect();
@@ -907,15 +932,14 @@ def assert_launcher_statuses_whole(page, width):
           };
         })"""
     )
-    assert len(rectangles) == 2
+    assert len(rectangles) == online
     for rectangle in rectangles:
         box, dot, name = rectangle["box"], rectangle["dot"], rectangle["name"]
         assert box["x"] >= 0 and box["x"] + box["width"] <= width
         assert box["x"] <= dot["x"] and dot["x"] + dot["width"] <= box["x"] + box["width"]
         assert box["y"] <= dot["y"] and dot["y"] + dot["height"] <= box["y"] + box["height"]
         assert name["width"] > 0 and name["right"] <= box["x"] + box["width"] + 0.5
-    for launcher in ("#launcher-chatgpt", "#launcher-antigravity"):
-        button = page.locator(launcher)
+    for button in page.locator(".connection-launcher:visible").all():
         expect(button.locator(".connection-launcher-dot")).to_be_visible()
         expect(button.locator(".connection-launcher-name")).to_be_visible()
     assert (
@@ -948,14 +972,13 @@ def test_header_shows_openai_and_google_status_separately(browser_runtime):
 
     # The dot and name stay readable in the drawer without overflowing a phone screen.
     for width in (360, 320):
-        assert_launcher_statuses_whole(page, width)
+        assert_launcher_statuses_whole(page, width, online=1)  # only Google is online
     context.close()
 
 
 def test_settings_dialog_focus_boundaries_stay_inside_native_dialog(browser_runtime):
     live, browser = browser_runtime
     context, page, _ = signed_in_page(browser, live, viewport={"width": 390, "height": 780})
-    opener = page.locator("#launcher-chatgpt")
     open_connection_dialog(page)
     focusables = """() => {
       const selector = [
@@ -1002,11 +1025,11 @@ def test_settings_dialog_focus_boundaries_stay_inside_native_dialog(browser_runt
     assert page.evaluate(f'({boundary})("first")')
     page.keyboard.press("Escape")
     expect(page.locator("#connections-dialog")).to_be_hidden()
-    expect(opener).to_be_focused()
+    expect_focus_returned(page, "#launcher-chatgpt")
     context.close()
 
 
-def test_launchers_fit_when_both_providers_need_reconnecting(
+def test_launchers_fit_when_both_providers_are_online_and_reconnecting_ones_hide(
     browser_runtime,
 ):
     live, browser = browser_runtime
@@ -1021,6 +1044,10 @@ def test_launchers_fit_when_both_providers_need_reconnecting(
         expect(page.locator(launcher)).to_have_attribute(
             "title", re.compile(r": Cần đăng nhập lại$")
         )
+        expect(page.locator(launcher)).to_have_attribute("hidden", "")  # not online
+    api.status = "connected"
+    api.antigravity_status = "connected"
+    page.reload()
     for width in (360, 320):
         assert_launcher_statuses_whole(page, width)
     context.close()
@@ -1038,10 +1065,12 @@ def test_google_button_opens_dialog_at_antigravity_and_tracks_its_status(browser
     google = page.locator("#launcher-antigravity")
     body = page.locator(".connections-body")
 
-    open_connection_dialog(page)
+    expect(google).to_be_visible()  # the connected provider is the only launcher shown
+    expect(openai).to_be_hidden()
+    open_connection_dialog(page, "#launcher-antigravity")
     assert body.evaluate("element => element.scrollTop") == 0
     page.locator("#connections-close").click()
-    expect(openai).to_be_focused()
+    expect(google).to_be_focused()
 
     # A fresh page: the model sections are still hidden when Google is clicked, as on first use.
     page.reload()
@@ -1084,7 +1113,9 @@ def test_google_button_opens_dialog_at_antigravity_and_tracks_its_status(browser
 
     page.keyboard.press("Escape")
     expect(page.locator("#connections-dialog")).to_be_hidden()
-    expect(google).to_be_focused()
+    # The disconnected opener left the row; focus falls back to the Settings button.
+    expect(google).to_be_hidden()
+    expect(page.locator("#settings-open")).to_be_focused()
     context.close()
 
 
@@ -1102,7 +1133,6 @@ def test_google_button_lands_on_antigravity_when_chatgpt_sections_render_above(b
     context, page, _ = signed_in_page(
         browser, live, api=api, viewport={"width": 1280, "height": 800}
     )
-    openai = page.locator("#launcher-chatgpt")
     google = page.locator("#launcher-antigravity")
 
     # First use: the ChatGPT sections render above the heading while the loads are in flight.
@@ -1122,7 +1152,7 @@ def test_google_button_lands_on_antigravity_when_chatgpt_sections_render_above(b
     assert page.locator(".connections-body").evaluate("element => element.scrollTop") == 0
     expect(page.locator("#antigravity-title")).not_to_be_focused()
     page.locator("#connections-close").click()
-    expect(openai).to_be_focused()
+    expect_focus_returned(page, "#launcher-chatgpt")
     context.close()
 
 
@@ -1675,6 +1705,8 @@ def test_unavailable_model_is_preserved_and_dialog_is_accessible_on_mobile(brows
         == 0
     )
 
+    page.reload()  # the connected OpenAI launcher is now online and visible in the drawer
+    expect(page.locator("#launcher-chatgpt")).to_have_attribute("data-state", "connected")
     open_connection_dialog(page)
     expect(page.locator("#connection-status")).to_have_text("Đã kết nối")
     expect(page.locator("#connection-model option").first).to_have_text(
@@ -1699,7 +1731,7 @@ def test_unavailable_model_is_preserved_and_dialog_is_accessible_on_mobile(brows
 
     page.keyboard.press("Escape")
     expect(page.locator("#connections-dialog")).to_be_hidden()
-    expect(page.locator("#launcher-chatgpt")).to_be_focused()
+    expect_focus_returned(page, "#launcher-chatgpt")
     assert (
         page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         == 0
@@ -1837,3 +1869,80 @@ def test_separate_browser_profiles_replace_pending_login_and_show_notice(browser
     )
     first_context.close()
     second_context.close()
+
+
+LAUNCHER_STATES = (
+    ("disconnected", "disconnected", 0),
+    ("connected", "disconnected", 1),
+    ("disconnected", "connected", 1),
+    ("connected", "connected", 2),
+    ("reconnect_required", "error", 0),
+)
+
+
+@pytest.mark.parametrize(("openai", "google", "online"), LAUNCHER_STATES)
+def test_sidebar_launchers_show_only_online_providers(browser_runtime, openai, google, online):
+    live, browser = browser_runtime
+    api = MockProviderApi()
+    api.status = openai
+    api.antigravity_status = google
+    context, page, _ = signed_in_page(
+        browser, live, api=api, viewport={"width": 1280, "height": 800}
+    )
+    row = page.locator(".sidebar .connection-launchers")
+    visible = page.locator(".sidebar .connection-launcher:visible")
+    expect(visible).to_have_count(online)
+    expect(page.locator("#launcher-local")).to_be_hidden()
+    expect(page.locator("#launcher-local")).to_have_attribute("hidden", "")
+    if online == 0:
+        # No empty gap: the whole row leaves the layout and the accessibility tree.
+        expect(row).to_be_hidden()
+        expect(page.locator("#launcher-chatgpt")).to_have_attribute("hidden", "")
+        expect(page.locator("#launcher-antigravity")).to_have_attribute("hidden", "")
+    else:
+        expect(row).to_be_visible()
+        boxes = [button.bounding_box() for button in visible.all()]
+        row_box = row.bounding_box()
+        if online == 1:
+            center = boxes[0]["x"] + boxes[0]["width"] / 2
+            assert abs(center - (row_box["x"] + row_box["width"] / 2)) <= 1, (boxes, row_box)
+        else:
+            assert abs(boxes[0]["width"] - boxes[1]["width"]) <= 1, boxes
+        for button in visible.all():
+            style = button.evaluate(
+                """element => {
+                  const css = getComputedStyle(element);
+                  return {
+                    border: css.borderTopWidth,
+                    shadow: css.boxShadow,
+                    fill: css.backgroundColor,
+                  };
+                }"""
+            )
+            assert style["border"] == "0px", style
+            assert style["shadow"] == "none", style
+            assert style["fill"] == "rgba(0, 0, 0, 0)", style
+    context.close()
+
+
+def test_visible_launcher_opens_its_settings_page_and_hidden_ones_leave_the_tab_order(
+    browser_runtime,
+):
+    live, browser = browser_runtime
+    api = MockProviderApi()
+    api.antigravity_status = "connected"
+    context, page, _ = signed_in_page(
+        browser, live, api=api, viewport={"width": 1280, "height": 800}
+    )
+    google = page.locator("#launcher-antigravity")
+    expect(google).to_be_visible()
+    expect(page.locator("#launcher-chatgpt")).to_be_hidden()
+    google.focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#settings-open")).to_be_focused()
+    google.click()
+    expect(page.locator("#connections-dialog")).to_be_visible()
+    expect(page.get_by_role("tab", name="Google Antigravity")).to_have_attribute(
+        "aria-selected", "true"
+    )
+    context.close()

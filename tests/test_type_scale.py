@@ -13,6 +13,7 @@ from test_browser_connections import (
     browser_runtime,  # noqa: F401  (fixture)
     open_account_details,
     open_connection_dialog,
+    route_providers_online,
     signed_in_page,
 )
 from test_browser_history import _publish_browser_generation, save_over_another_clients_edit
@@ -124,8 +125,7 @@ def _screens(live, page, meeting_id):
     page.locator("#meeting-tab-transcript").click()
     expect(page.locator(".segment-text").first).to_be_visible()
     yield "transcript tab"
-    open_phone_drawer(page)
-    page.locator(".connection-launchers button").first.click()
+    page.locator("#settings-open").click()  # the gear sits in the top bar on phones
     expect(page.locator("dialog[open]")).to_be_visible()
     yield "connections dialog"
     settings_sections = (
@@ -739,10 +739,11 @@ def test_provider_launchers_stay_in_the_sticky_footer(live, signed_in, width):
         seed_meeting(live.settings.data_dir, f"Footer overflow {index}", "2026-10-14")
     meeting_id = seed_meeting(live.settings.data_dir, "Footer focus meeting", "2026-10-14")
     _context, page = signed_in(viewport={"width": width, "height": 560})
+    route_providers_online(page, live)
     page.goto(f"{live.url}/meetings/{meeting_id}")
     expect(page.locator("#meeting-title")).to_be_visible(timeout=10_000)
 
-    launchers = page.locator(".sidebar-footer .connection-launcher")
+    launchers = page.locator(".sidebar-footer .connection-launcher:visible")
     expect(launchers).to_have_count(2)
     expect(launchers.nth(0)).to_have_attribute("aria-label", re.compile("^Kết nối OpenAI"))
     expect(launchers.nth(1)).to_have_attribute("aria-label", re.compile("^Kết nối Google"))
@@ -806,6 +807,7 @@ def test_provider_launchers_stay_in_the_sticky_footer(live, signed_in, width):
 @pytest.mark.parametrize("width", [390, 360, 320], ids=["390", "360", "320"])
 def test_phone_footer_keeps_accessible_launchers_and_product_links(live, signed_in, width):
     _context, page = signed_in(viewport={"width": width, "height": 844})
+    route_providers_online(page, live)
     page.goto(f"{live.url}/")
     toggle = page.locator("#sidebar-toggle")
     expect(toggle).to_have_accessible_name("Menu điều hướng")
@@ -813,7 +815,7 @@ def test_phone_footer_keeps_accessible_launchers_and_product_links(live, signed_
     open_phone_drawer(page)
     sidebar = page.locator(".sidebar")
     drawer = sidebar.bounding_box()
-    launchers = page.locator(".sidebar-footer .connection-launcher")
+    launchers = page.locator(".sidebar-footer .connection-launcher:visible")
     expect(launchers).to_have_count(2)
     expect(launchers.nth(0)).to_have_attribute("aria-label", re.compile("^Kết nối OpenAI"))
     expect(launchers.nth(1)).to_have_attribute("aria-label", re.compile("^Kết nối Google"))
@@ -858,9 +860,10 @@ def test_phone_footer_keeps_accessible_launchers_and_product_links(live, signed_
 @pytest.mark.browser
 def test_desktop_launchers_keep_the_dot_and_name_without_the_logo(live, signed_in):
     _context, page = signed_in(viewport={"width": 1024, "height": 760})
+    route_providers_online(page, live)
     page.goto(f"{live.url}/")
     for index in range(2):
-        button = page.locator(".sidebar-footer .connection-launcher").nth(index)
+        button = page.locator(".sidebar-footer .connection-launcher:visible").nth(index)
         expect(button.locator(".connection-launcher-logo")).to_be_hidden()
         expect(button.locator(".connection-launcher-dot")).to_be_visible()
         expect(button.locator(".connection-launcher-name")).to_be_visible()
@@ -908,6 +911,7 @@ def test_workspace_language_toggle_stays_beside_theme_and_access_is_unchanged(
 @pytest.mark.browser
 def test_provider_launchers_keep_control_typography(live, signed_in):
     _context, page = signed_in(viewport={"width": 1024, "height": 760})
+    route_providers_online(page, live)
     page.goto(f"{live.url}/")
     launcher = page.locator("#launcher-chatgpt")
     expect(launcher).to_be_visible()

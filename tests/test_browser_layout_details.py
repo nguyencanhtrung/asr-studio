@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
+from test_browser_connections import route_providers_online
 from test_browser_history import _publish_browser_generation, seed_meeting
 from test_browser_history import live as live
 from test_browser_history import signed_in as signed_in
@@ -190,6 +191,7 @@ def test_layout_matrix_and_keyboard_order(live, signed_in, tmp_path):
                 viewport={"width": width, "height": height},
                 reduced_motion="reduce",
             )
+            route_providers_online(page, live)  # launchers only render for online providers
             try:
                 page.goto(f"{live.url}/", wait_until="networkidle")
                 if width == 360:

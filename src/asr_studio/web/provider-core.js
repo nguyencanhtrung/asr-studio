@@ -1564,6 +1564,16 @@ export function selectLauncher(d, s) {
   };
 }
 
+// Which sidebar launchers show: only providers whose status is connected. The row hides when none do.
+// `local` is the Local AI placeholder: it is not integrated, so it is never online today.
+export function selectLauncherVisibility(state) {
+  const online = (slice) => slice?.launcher?.status === "connected";
+  // Local AI hook: when a local provider slice exists, replace `false` with `online(state.local)`.
+  const visible = { chatgpt: online(state.chatgpt), antigravity: online(state.antigravity), local: false };
+  const count = Object.values(visible).filter(Boolean).length;
+  return { ...visible, count };
+}
+
 const overviewProvider = (d, s, section) => {
   const status = s.statusText || s.badge.text || d.copy.loading;
   const selected = s.savedModel;

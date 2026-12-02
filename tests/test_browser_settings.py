@@ -10,7 +10,7 @@ import pytest
 from notes_helpers import seed_completed_transcript
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
-from test_browser_connections import MockProviderApi, signed_in_page  # noqa: F401
+from test_browser_connections import MockProviderApi, click_launcher, signed_in_page  # noqa: F401
 from test_browser_connections import browser_runtime as browser_runtime
 from test_browser_history import _prepare_browser_asr_model, _prepare_browser_qwen_model
 from test_browser_history import live as live
@@ -146,7 +146,7 @@ def test_gear_opens_settings_and_escape_returns_focus(live, signed_in, width):
 def test_provider_buttons_still_open_the_same_dialog_at_their_section(live, signed_in):
     _context, page = signed_in(viewport={"width": 1280, "height": 700})
     page.goto(f"{live.url}/")
-    page.locator("#launcher-antigravity").click()
+    click_launcher(page, "#launcher-antigravity")
     expect(page.locator("#connections-dialog")).to_be_visible()
     expect(page.locator("#antigravity-title")).to_be_focused()
     page.keyboard.press("Escape")
@@ -655,7 +655,7 @@ def test_in_forced_colors_only_the_selected_section_draws_a_border(live, signed_
 def test_a_disconnected_provider_hides_what_only_an_account_can_use(live, signed_in):
     _context, page = signed_in(viewport={"width": 1280, "height": 800})
     page.goto(f"{live.url}/")
-    page.locator("#launcher-chatgpt").click()
+    click_launcher(page, "#launcher-chatgpt")
     expect(page.locator("#connection-state-badge")).to_have_text("Chưa kết nối")
     expect(page.locator("#antigravity-badge")).to_have_text("Chưa kết nối")
     expect(page.get_by_role("heading", name="OpenAI", level=4)).to_be_visible()
@@ -667,14 +667,14 @@ def test_a_disconnected_provider_hides_what_only_an_account_can_use(live, signed
     expect(page.locator("#connection-verification-section")).to_be_hidden()
     expect(page.locator("#connection-sign-in")).to_be_visible()
     page.keyboard.press("Escape")
-    page.locator("#launcher-antigravity").click()
+    click_launcher(page, "#launcher-antigravity")
     expect(page.locator("#antigravity-account-details")).to_have_attribute("open", "")
     expect(page.locator("#antigravity-ledger")).to_be_hidden()
     expect(page.locator("#antigravity-verification-section")).to_be_hidden()
     expect(page.locator("#antigravity-sign-in")).to_be_visible()
     # A disconnect whose remote revocation is unconfirmed sends the user to this page.
     page.keyboard.press("Escape")
-    page.locator("#launcher-chatgpt").click()
+    click_launcher(page, "#launcher-chatgpt")
     expect(page.locator(".connection-usage-link")).to_be_visible()
 
 
@@ -859,10 +859,43 @@ def test_selected_choices_differ_by_more_than_colour_and_columns_are_even(live, 
     assert other.evaluate(ring) == "solid"
 
 
+def test_display_mode_options_match_the_language_options_with_the_icon_beside_the_label(
+    live, signed_in
+):
+    _context, page = signed_in(viewport={"width": 1280, "height": 800})
+    page.goto(f"{live.url}/")
+    open_section(page, "Giao diện")
+    fieldsets = page.locator("#settings-panel-theme fieldset")
+    language = fieldsets.nth(0).locator("label").all()
+    modes = fieldsets.nth(1).locator("label").all()
+    assert len(modes) == 3
+    reference = language[0].bounding_box()
+    boxes = [mode.bounding_box() for mode in modes]
+    heights = {round(box["height"]) for box in boxes}
+    assert heights == {round(reference["height"])}, (boxes, reference)
+    assert len({round(box["width"]) for box in boxes}) == 1, boxes
+    assert len({round(box["y"]) for box in boxes}) == 1, boxes  # three equal columns
+    style = """e => {
+      const c = getComputedStyle(e);
+      return [c.paddingLeft, c.borderTopWidth, c.borderTopLeftRadius];
+    }"""
+    assert modes[0].evaluate(style) == language[0].evaluate(style)
+    for mode in modes:
+        icon = mode.locator("svg").bounding_box()
+        text = mode.locator("span").bounding_box()
+        box = mode.bounding_box()
+        assert icon["x"] + icon["width"] <= text["x"], (icon, text)  # icon left of label
+        assert abs(icon["y"] + icon["height"] / 2 - (box["y"] + box["height"] / 2)) <= 1.5
+        assert 15 <= icon["width"] <= 18
+        assert 7 <= text["x"] - (icon["x"] + icon["width"]) <= 11  # 8-10px gap
+        assert mode.locator("input").bounding_box()["x"] < icon["x"]  # visible radio, like Language
+
+
 def test_each_opener_lands_on_its_provider_page_and_a_new_section_starts_at_its_top(
     live, signed_in
 ):
     _context, page = signed_in(viewport={"width": 1280, "height": 700})
+    mock_providers(page, live)  # both online: only online providers have a launcher
     page.goto(f"{live.url}/")
     gear = page.get_by_role("button", name="Cài đặt")
     ai = page.get_by_role("tab", name="Tổng quan")

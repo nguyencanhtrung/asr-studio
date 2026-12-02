@@ -1858,7 +1858,7 @@ def test_on_a_phone_the_tablist_is_right_under_the_header_and_the_provider_launc
     assert 0 <= reopened["top"] < reopened["bottom"] <= reopened["viewportHeight"], reopened
 
     expect(page.locator(".workspace-header .connection-launchers")).to_have_count(0)
-    launchers = page.locator(".sidebar-footer .connection-launcher")
+    launchers = page.locator(".sidebar-footer .connection-launcher:visible")
     expect(launchers).to_have_count(2)
     expect(launchers.nth(0)).to_contain_text("OpenAI")
     expect(launchers.nth(1)).to_contain_text("Google")

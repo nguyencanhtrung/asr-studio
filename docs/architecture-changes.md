@@ -3559,3 +3559,11 @@ dialog, meeting editor, calendar.
 PR #301.
 
 **Tag / target:** design, UX. Target: Settings modal rail, `shell.html`, `connections.css`, `i18n.js`.
+
+### Sidebar launchers: online only; Display mode matches Language
+
+**Problem.** The sidebar footer showed boxed launchers for every provider, including offline ones, and the Display mode options stacked icon over label in a smaller box than the Language options.
+
+**Change.** Launchers are borderless on the sidebar background and show only for `connected` providers (`selectLauncherVisibility` in `provider-core.js`; `connections.js` applies `hidden`). The row hides when none is online; one item is centered. A hidden `#launcher-local` placeholder is wired to a single hook for a future Local AI provider. Display mode options reuse the Language row (radio, 16px icon, label). Offline providers stay reachable through Settings.
+
+**Tag / target.** UX, design. Targets: `provider-core.js`, `connections.js`, `shell.html`, `shell.css`, `connections.css`, browser and node tests.
