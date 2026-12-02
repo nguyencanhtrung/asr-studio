@@ -17,7 +17,7 @@ SPECIMENS = """
   <select class="cal-month"><option>Tháng 10</option></select>
   <input class="cal-year" value="2026">
   <button class="cal-step">Trước</button><button class="cal-today">Hôm nay</button>
-  <button class="cal-undated">Chưa đặt ngày</button><button class="cal-more">Xem thêm</button>
+  <button class="cal-more">Xem thêm</button>
   <div class="calendar"><button class="cal-day is-outside"><span class="cal-number"
     data-text>30</span></button></div>
   <div class="calendar calendar-large"><button class="cal-day is-outside"><span
@@ -107,7 +107,7 @@ MEASURE = r"""() => {
   }
   for (const el of document.querySelectorAll(
       'input:not([type=radio]), select, .segment-text-editor, .language-option, .notes-frame,' +
-      '.cal-step, .cal-today, .cal-undated, .cal-more')) {
+      '.cal-step, .cal-today, .cal-more')) {
     const style = getComputedStyle(el);
     const color = rgba(style.borderTopColor);
     const ratio = style.borderTopStyle === 'none' || parseFloat(style.borderTopWidth) === 0
@@ -140,7 +140,6 @@ def test_workspace_text_and_control_contrast(scheme, width, motion):
             "#hover-recent",
             ".cal-step",
             ".cal-today",
-            ".cal-undated",
             ".cal-more",
         ):
             if hover:

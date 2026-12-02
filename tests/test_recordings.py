@@ -112,12 +112,17 @@ async def test_wav_upload_normalizes_attaches_idempotently_and_keeps_date_empty(
     attached = await client.post(
         "/api/meetings",
         headers={"Origin": settings.public_url},
-        json={"upload_id": upload["id"], "title": "  Planning  ", "language_hint": "en"},
+        json={
+            "upload_id": upload["id"],
+            "title": "  Planning  ",
+            "meeting_date": "2026-10-15",
+            "language_hint": "en",
+        },
     )
     assert attached.status_code == 201, attached.text
     meeting = attached.json()
     assert meeting["title"] == "Planning"
-    assert meeting["meeting_date"] is None
+    assert meeting["meeting_date"] == "2026-10-15"
     assert meeting["language_hint"] == "en"
     assert meeting["metadata_version"] == 1
     assert meeting["recording"]["content_type"] == "audio/mp4"
@@ -126,14 +131,24 @@ async def test_wav_upload_normalizes_attaches_idempotently_and_keeps_date_empty(
     retry = await client.post(
         "/api/meetings",
         headers={"Origin": settings.public_url},
-        json={"upload_id": upload["id"], "title": "Planning", "language_hint": "en"},
+        json={
+            "upload_id": upload["id"],
+            "title": "Planning",
+            "meeting_date": "2026-10-15",
+            "language_hint": "en",
+        },
     )
     assert retry.status_code == 201
     assert retry.json() == meeting
     conflict = await client.post(
         "/api/meetings",
         headers={"Origin": settings.public_url},
-        json={"upload_id": upload["id"], "title": "Different", "language_hint": "en"},
+        json={
+            "upload_id": upload["id"],
+            "title": "Different",
+            "meeting_date": "2026-10-15",
+            "language_hint": "en",
+        },
     )
     assert conflict.status_code == 409
     assert conflict.json()["detail"]["code"] == "idempotency_conflict"
@@ -821,7 +836,12 @@ async def test_range_head_and_unsatisfiable_range_are_exact(client, settings):
     attached = await client.post(
         "/api/meetings",
         headers={"Origin": settings.public_url},
-        json={"upload_id": upload["id"], "title": "Range test", "language_hint": "vi"},
+        json={
+            "upload_id": upload["id"],
+            "title": "Range test",
+            "meeting_date": "2026-10-15",
+            "language_hint": "vi",
+        },
     )
     meeting_id = attached.json()["id"]
     full = await client.get(f"/api/meetings/{meeting_id}/audio")
@@ -886,6 +906,7 @@ async def test_audio_survives_app_recreation_and_original_is_gone(settings):
             json={
                 "upload_id": upload["id"],
                 "title": "Persistent",
+                "meeting_date": "2026-10-15",
                 "language_hint": "en",
             },
         )
@@ -924,6 +945,7 @@ async def test_startup_recovery_fails_unattached_uploads_and_keeps_consumed_audi
             json={
                 "upload_id": upload["id"],
                 "title": "Keep me",
+                "meeting_date": "2026-10-15",
                 "language_hint": "en",
             },
         )
@@ -1217,10 +1239,17 @@ async def test_declared_duration_limit_is_enforced(tmp_path):
 async def test_meeting_details_validate_title_date_and_language(client, settings):
     await _authorize(client, settings)
     upload = await _upload_ready(client, settings, _wav_bytes())
-    base_payload = {"upload_id": upload["id"], "title": "Valid", "language_hint": "en"}
+    base_payload = {
+        "upload_id": upload["id"],
+        "title": "Valid",
+        "meeting_date": "2026-10-15",
+        "language_hint": "en",
+    }
     invalids = [
         {**base_payload, "title": "   "},
         {**base_payload, "title": "x" * 201},
+        {**base_payload, "meeting_date": None},
+        {key: value for key, value in base_payload.items() if key != "meeting_date"},
         {**base_payload, "meeting_date": "2026-02-30"},
         {**base_payload, "meeting_date": "0999-10-15"},
         {**base_payload, "meeting_date": "10000-10-15"},
@@ -1261,3 +1290,15 @@ async def test_shell_route_and_script_are_protected_and_refresh_uses_shell(clien
         script = await client.get(f"/assets/{name}")
         assert script.status_code == 200, name
         assert script.headers["content-type"].startswith("text/javascript"), name
+
+
+async def test_meeting_create_without_or_with_null_date_is_invalid_meeting_date(client, settings):
+    await _authorize(client, settings)
+    upload = await _upload_ready(client, settings, _wav_bytes())
+    payload = {"upload_id": upload["id"], "title": "Dateless", "language_hint": "en"}
+    for body in (payload, {**payload, "meeting_date": None}):
+        response = await client.post(
+            "/api/meetings", headers={"Origin": settings.public_url}, json=body
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"]["code"] == "invalid_meeting_date"

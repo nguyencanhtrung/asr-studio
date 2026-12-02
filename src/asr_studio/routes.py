@@ -1045,6 +1045,7 @@ def install_routes(
         payload = await _json_object(
             request,
             required={"upload_id", "title", "language_hint"},
+            # Required, but validated downstream so a missing date answers invalid_meeting_date.
             optional={"meeting_date"},
         )
         try:

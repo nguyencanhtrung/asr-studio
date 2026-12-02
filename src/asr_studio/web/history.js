@@ -729,7 +729,7 @@ function meetingLink(meeting, className) {
   title.textContent = meeting.title;
   const date = document.createElement("span");
   date.className = "link-date";
-  const parts = [meeting.meeting_date ? displayDate(meeting.meeting_date) : t("Chưa đặt ngày")];
+  const parts = [displayDate(meeting.meeting_date)];
   if (info.ready && info.durationSeconds !== null) parts.push(tr(formatRecordingDuration(info.durationSeconds)));
   date.textContent = parts.join(" · ");
   link.append(title, date);
@@ -772,8 +772,7 @@ const CALENDAR_TEMPLATE = `
     </div>
     <p class="cal-summary"></p>
     <div class="cal-weekdays" aria-hidden="true">${WEEKDAYS.map((name) => `<span>${name}</span>`).join("")}</div>
-    <div class="cal-days"></div>
-    <button type="button" class="cal-undated"><span>${t("Chưa đặt ngày")}</span><span class="cal-undated-count"></span></button>`;
+    <div class="cal-days"></div>`;
 
 function buildCalendar(root) {
   root.innerHTML = CALENDAR_TEMPLATE;
@@ -879,9 +878,6 @@ function renderCalendar(root, large, view) {
     fallback.tabIndex = 0;
   }
   if (focusedDate) root.querySelector(`.cal-day[data-date="${focusedDate}"]`)?.focus();
-  root.querySelector(".cal-undated-count").textContent = String(view.undatedCount);
-  root.querySelector(".cal-undated").classList.toggle("is-selected", selected === "undated");
-  root.querySelector(".cal-undated").setAttribute("aria-pressed", String(selected === "undated"));
 }
 
 function renderDayPanel(view) {
@@ -934,8 +930,6 @@ function onCalendarClick(event) {
     dispatch({ type: "history/calendar-step-clicked", step: Number(target.dataset.step) });
   } else if (target.classList.contains("cal-today")) {
     dispatch({ type: "history/calendar-today-clicked", today: todayKey() });
-  } else if (target.classList.contains("cal-undated")) {
-    dispatch({ type: "history/calendar-undated-clicked", mini });
   } else if (target.dataset.date) {
     dispatch({ type: "history/calendar-date-clicked", date: target.dataset.date, mini });
     if (!mini) focusDay(root, target.dataset.date); // the small calendar opens the large one, which takes focus
@@ -1077,11 +1071,10 @@ function renderEditor(s) {
   setProp($("#edit-date"), "value", editor.date);
   setProp($("#edit-title"), "disabled", editor.titleDisabled);
   const dateIsLocked = editor.dateDisabled && !s.editor.busy && coreSourceMutationUnavailable(s)
-    && (s.editor.date || null) === s.editor.original.meeting_date;
+    && s.editor.date === s.editor.original.meeting_date;
   if (dateIsLocked) $("#edit-date").setAttribute("aria-describedby", "edit-status");
   else $("#edit-date").removeAttribute("aria-describedby");
   setProp($("#edit-date"), "disabled", editor.dateDisabled);
-  setProp($("#edit-clear-date"), "disabled", editor.clearDisabled);
   setProp($("#edit-save"), "disabled", editor.saveDisabled);
   setProp($("#edit-cancel"), "disabled", editor.cancelDisabled);
   setProp($("#edit-save"), "textContent", tr(editor.saveLabel));
@@ -3710,7 +3703,7 @@ sidebar.addEventListener("keydown", (event) => {
 });
 // Choosing a meeting, a day or the home link leaves the drawer; dialogs it opens keep it underneath.
 sidebar.addEventListener("click", (event) => {
-  if (event.target.closest("a[href]:not(.github-link, .version-link), .cal-day, .cal-undated, .cal-chip, .cal-more, .calendar-expand")) {
+  if (event.target.closest("a[href]:not(.github-link, .version-link), .cal-day, .cal-chip, .cal-more, .calendar-expand")) {
     setSidebarDrawer(false, { restoreFocus: false });
   }
 }, true); // capture: the drawer is closed (page no longer inert) before the click's own handler moves focus
@@ -3805,11 +3798,6 @@ $("#meeting-delete-dialog").addEventListener("close", () => {
   if (nav().view === "meeting" && document.activeElement === document.body) $("#meeting-actions").focus();
 });
 $("#edit-cancel").addEventListener("click", () => dispatch({ type: "history/editor-cancelled" }));
-$("#edit-clear-date").addEventListener("click", () => {
-  $("#edit-date").value = ""; // a half-typed date reads as "" already, so only this drops it
-  dispatch({ type: "history/editor-edited", date: "" });
-  $("#edit-date").focus();
-});
 $("#edit-title").addEventListener("input", (event) => dispatch({ type: "history/editor-edited", title: event.currentTarget.value }));
 $("#edit-date").addEventListener("input", (event) => dispatch({ type: "history/editor-edited", date: event.currentTarget.value }));
 $("#edit-date").addEventListener("change", (event) => dispatch({ type: "history/editor-edited", date: event.currentTarget.value }));

@@ -111,11 +111,14 @@ def _assert_in_dialog_viewport(dialog, locator, name):
     assert element_box["y"] + element_box["height"] <= dialog_box["y"] + dialog_box["height"] + 1
 
 
-def _open_dialog(page):
+def _open_dialog(page, date="2026-10-15"):
+    """Open the dialog; the meeting date is required, so type one unless a test wants it empty."""
     page.get_by_role("button", name="Cuộc họp mới").first.click()
     dialog = page.get_by_role("dialog", name="Cuộc họp mới")
     expect(dialog).to_be_visible()
     expect(page.locator("#recording-file")).to_be_enabled(timeout=10_000)
+    if date:
+        page.locator("#meeting-date-input").fill(date)
     return dialog
 
 
@@ -191,6 +194,27 @@ def test_title_is_prefilled_from_the_file_name_until_the_user_types(live, signed
     _open_dialog(page)
     file_input.set_input_files(_recording("x" * 250 + ".wav"))
     assert len(title.input_value()) == 200
+
+
+def test_create_stays_disabled_until_a_date_is_entered(live, signed_in):
+    _context, page = signed_in()
+    requests = _track_requests(page)
+    dialog = _open_dialog(page, date=None)
+    date = page.locator("#meeting-date-input")
+    create = dialog.get_by_role("button", name="Tạo cuộc họp")
+    expect(date).to_have_attribute("required", "")
+    page.locator("#recording-file").set_input_files(_recording("No date.wav"))
+    page.locator("#meeting-name").fill("No date")
+    page.locator('input[name="language_hint"][value="en"]').check()
+    expect(date).to_have_value("")
+    expect(create).to_be_disabled()
+    expect(page.locator("#create-guidance")).to_have_text("Nhập ngày họp hợp lệ để tiếp tục.")
+    date.fill("2026-10-15")
+    expect(create).to_be_enabled()
+    date.fill("")
+    expect(create).to_be_disabled()
+    assert _count(requests, "POST", "/api/uploads") == 0
+    assert _count(requests, "POST", "/api/meetings") == 0
 
 
 def test_a_closed_file_picker_does_not_close_the_dialog(live, signed_in):
@@ -614,6 +638,11 @@ def test_retry_stays_disabled_while_the_form_is_invalid(live, signed_in, media_t
 
     retry = dialog.get_by_role("button", name="Tải lên lại")
     title = page.locator("#meeting-name")
+    expect(retry).to_be_enabled()
+    date = page.locator("#meeting-date-input")
+    date.fill("")
+    expect(retry).to_be_disabled()
+    date.fill("2026-10-15")
     expect(retry).to_be_enabled()
     for blank in ("", "   "):
         title.fill(blank)

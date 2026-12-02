@@ -3770,7 +3770,7 @@ function speakerForSnapshot(snapshot, segment) {
   return speaker && speaker.display_name ? speaker.display_name : speakerId || t("Chưa xác định");
 }
 
-const dateLabel = (date) => date || t("Chưa đặt ngày");
+const dateLabel = (date) => date || "—";
 
 // How the current meeting departs from the saved source, in words; [] while they agree or before the meeting loads.
 function sourceDifference(meeting, source) {

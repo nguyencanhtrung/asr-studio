@@ -36,7 +36,7 @@ một `processing_slot`; owner role không thay thế lifetime lock.
 
 | Dữ liệu | Các trường/quan hệ chính và bất biến |
 | --- | --- |
-| `meetings` | ID, title, meeting date có thể trống, metadata version, current generation ID, trạng thái xóa; ngày họp là ngày lịch, không phải timestamp upload |
+| `meetings` | ID, title, meeting date bắt buộc (trigger chặn NULL từ schema v26; API trả 400 `invalid_meeting_date` khi thiếu hoặc null), metadata version, current generation ID, trạng thái xóa; ngày họp là ngày lịch, không phải timestamp upload |
 | `recordings` / `uploads` | Meeting ID, đường dẫn do backend tạo, trạng thái nhận/kiểm tra/ready, metadata âm thanh; upload chưa ready không được xử lý |
 | `transcript_generations` | ID, meeting ID, ngôn ngữ gợi ý và cấu hình model của lần chạy, source version, thời điểm hoàn tất; chỉ current generation hoàn tất được sửa |
 | `segments` / `speakers` | Thuộc generation, ID ổn định, thời gian đoạn, văn bản, `original_speaker_id` do model gán và `speaker_id` đang dùng, display name và dấu chưa chắc chắn. Cho thêm nhãn thủ công trong generation; không sửa original assignment hoặc ghép speaker giữa hai generation |
@@ -78,7 +78,7 @@ Chọn HTTP JSON cho thao tác và polling trạng thái khi có tác vụ; chu 
 | Endpoint dự kiến | Hành vi |
 | --- | --- |
 | `POST /api/access/session` | Đổi token local hợp lệ lấy cookie; loại token khỏi URL theo ADR 0002 |
-| `GET /api/meetings` và `GET /api/meetings/{id}` | Lịch sử, lịch ngày/chưa đặt ngày, metadata và các kết quả hiện có |
+| `GET /api/meetings` và `GET /api/meetings/{id}` | Lịch sử, lịch theo ngày, metadata và các kết quả hiện có |
 | `POST /api/uploads`, `GET /api/uploads/{id}`, `PUT /api/uploads/{id}/content`, hoàn tất upload | Tạo vùng tạm bằng ID backend cấp, nhận file theo từng phần byte rồi kiểm tra; chưa hoàn tất không tạo recording ready |
 | `GET /api/asr-models` | Danh mục bốn lựa chọn ASR cho một lượt chạy, kèm readiness theo worker và phần cứng hiện tại, và trạng thái cài đặt từng model |
 | `POST /api/asr-models/{id}/install`, `DELETE /api/asr-models/{id}/install` | Xếp một job cài model vào service `model-installer`, hoặc xin dừng job đang chạy ([ADR 0012](adr/0012-model-installer-network-boundary.md)) |

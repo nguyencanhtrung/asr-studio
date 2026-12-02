@@ -264,10 +264,9 @@
                 <input id="edit-title" type="text" maxlength="200" autocomplete="off" required />
               </div>
               <div class="field-group">
-                <label for="edit-date">Ngày họp <span class="optional-mark">Tùy chọn</span></label>
+                <label for="edit-date">Ngày họp <span class="required-mark">*</span></label>
                 <div class="edit-date-row">
-                  <input id="edit-date" type="date" min="1000-01-01" max="9999-12-31" />
-                  <button class="text-button" id="edit-clear-date" type="button">Xóa ngày</button>
+                  <input id="edit-date" type="date" min="1000-01-01" max="9999-12-31" required />
                 </div>
               </div>
             </div>
@@ -979,9 +978,9 @@
               </div>
               <div class="field-row">
                 <div class="field-group date-field">
-                  <label for="meeting-date-input">Ngày họp <span class="optional-mark">Tùy chọn</span></label>
-                  <input id="meeting-date-input" name="meeting_date" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="meeting-date-help" />
-                  <p class="field-help" id="meeting-date-help" role="status">Tự điền từ metadata nếu có; bạn có thể nhập hoặc sửa ngày.</p>
+                  <label for="meeting-date-input">Ngày họp <span class="required-mark">*</span></label>
+                  <input id="meeting-date-input" name="meeting_date" type="date" min="1000-01-01" max="9999-12-31" required aria-describedby="meeting-date-help" />
+                  <p class="field-help" id="meeting-date-help" role="status">Tự điền từ metadata nếu có; nếu không, nhập ngày họp.</p>
                 </div>
                 <fieldset class="field-group language-field">
                   <legend>Gợi ý ngôn ngữ <span class="required-mark">*</span></legend>

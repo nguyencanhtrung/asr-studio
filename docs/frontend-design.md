@@ -101,8 +101,7 @@ Hai icon có tên truy cập và tooltip dù không có text hiển thị; Cài 
 - Tuần bắt đầu từ thứ Hai, gồm bảy cột **T2–CN**. Ô ngày ngoài tháng hiển thị mờ hơn.
 - Tiêu đề tháng/năm có nút trước/sau; cho chọn trực tiếp tháng, nhập/chọn năm và về **Hôm nay**.
 - Ngày có cuộc họp được đánh dấu bằng số lượng từ dữ liệu đã lưu. Ngày hiện tại có viền; ngày được chọn có nền nhấn.
-- Bấm một ngày hoặc **Chưa đặt ngày** để mở lịch lớn và chọn mục đó. Trên điện thoại, lịch nhỏ nằm trong drawer; nút **Lịch** ở thanh trên cùng (và biểu tượng mở rộng trong drawer, đóng drawer) mở lịch lớn ở tháng đang duyệt. Nút trên cùng ẩn ở màn hình rộng.
-- Mục **Chưa đặt ngày** kèm số lượng luôn cho phép tìm các cuộc họp thiếu ngày.
+- Bấm một ngày để mở lịch lớn và chọn mục đó. Trên điện thoại, lịch nhỏ nằm trong drawer; nút **Lịch** ở thanh trên cùng (và biểu tượng mở rộng trong drawer, đóng drawer) mở lịch lớn ở tháng đang duyệt. Nút trên cùng ẩn ở màn hình rộng.
 
 ### 5.2. Lịch lớn
 
@@ -110,13 +109,13 @@ Hai icon có tên truy cập và tooltip dù không có text hiển thị; Cài 
 - Hiển thị tổng số cuộc họp trong tháng; tháng trống có thông báo rõ.
 - Lưới tháng hiển thị tên cuộc họp trong từng ngày. Prototype hiển thị tối đa hai mục trong ô và nút `+N khác` để mở danh sách đầy đủ của ngày đó.
 - Panel ngày được chọn hiển thị ngày, số lượng và toàn bộ cuộc họp của ngày. Mỗi cuộc họp có tên, thời lượng và trạng thái; chọn mục để mở đúng transcript/notes.
-- Ngày trống và nhóm **Chưa đặt ngày** trống đều có thông báo phù hợp.
+- Ngày trống có thông báo phù hợp.
 - **Quay lại notes** trở về cuộc họp đang mở trước khi duyệt lịch. Chọn trực tiếp một cuộc họp trong lịch chuyển sang cuộc họp đó.
 
 ### 5.3. Quy tắc dữ liệu và trạng thái
 
 - Lịch nhỏ và lịch lớn dùng chung tháng/ngày đang chọn. Duyệt tháng hoặc năm không thay đổi metadata cuộc họp.
-- Xếp lịch theo **ngày họp** người dùng cung cấp, không tự lấy ngày upload/xử lý. Không có ngày thì vào **Chưa đặt ngày**.
+- Xếp lịch theo **ngày họp**. Mọi cuộc họp đều có ngày: upload điền sẵn từ metadata file hoặc người dùng nhập tay, Extension dùng ngày bắt đầu phiên ghi (UTC).
 - Ngày họp là giá trị ngày, không tự lệch sang ngày khác do chuyển đổi UTC. UI trình bày theo dạng `dd/mm/yyyy` như prototype.
 - Nhập/xóa cuộc họp cập nhật dấu ngày, số lượng và danh sách tương ứng. Frontend sản phẩm phải đọc dữ liệu thật từ backend.
 - Không hiển thị giờ bắt đầu giả khi chỉ có ngày và thời lượng. Lịch v1 phục vụ duyệt lịch sử; không có đặt lịch tương lai, kéo thả đổi lịch hay đồng bộ Google Calendar.
@@ -185,7 +184,7 @@ Bộ ảnh dùng cùng dữ liệu giả lập đã lưu, cả VI/EN và light/d
 
 Mục có nguồn hiện chip mốc thời gian để đối chiếu, chỉ ở chế độ **Xem** và không nằm trong Markdown (xem bên dưới). Các mục cần xác nhận được trình bày riêng với mức nhấn amber; không trộn với công việc đã thống nhất. Không tự đặt người phụ trách hoặc deadline còn thiếu.
 
-Theo Q19, chip mốc thời gian của một bản notes mở đúng bản chụp đã dùng lúc tạo, gồm văn bản, tên người nói và ngày họp trước các chỉnh sửa về sau. UI phân biệt đang xem nguồn cũ với transcript hiện tại: thẻ **Nguồn đã lưu lúc tạo notes** luôn nói đây là bản chụp bất biến, hiện mốc thời gian, người nói và ngày họp của bản chụp (**Chưa đặt ngày** khi lúc đó cuộc họp chưa có ngày) và, khi nguồn hiện tại đã khác (văn bản hoặc người nói của đoạn đổi, là lần chép lời khác, hoặc ngày họp đã được thêm, đổi hay xóa), thêm ghi chú nói rõ khác ở đâu; bản chụp chỉ đọc, vẫn nghe được mốc âm thanh tương ứng. Không đổi ngầm nguồn chỉ để khớp với transcript đang mở.
+Theo Q19, chip mốc thời gian của một bản notes mở đúng bản chụp đã dùng lúc tạo, gồm văn bản, tên người nói và ngày họp trước các chỉnh sửa về sau. UI phân biệt đang xem nguồn cũ với transcript hiện tại: thẻ **Nguồn đã lưu lúc tạo notes** luôn nói đây là bản chụp bất biến, hiện mốc thời gian, người nói và ngày họp của bản chụp (bản chụp cũ tạo trước khi ngày họp thành bắt buộc có thể không có ngày: hiện **—**) và, khi nguồn hiện tại đã khác (văn bản hoặc người nói của đoạn đổi, là lần chép lời khác, hoặc ngày họp đã được thêm, đổi hay xóa), thêm ghi chú nói rõ khác ở đâu; bản chụp chỉ đọc, vẫn nghe được mốc âm thanh tương ứng. Không đổi ngầm nguồn chỉ để khớp với transcript đang mở.
 
 Trích dẫn là dữ liệu riêng của bản notes, không phải link trong Markdown: mỗi mục lưu tiêu đề phần, văn bản đúng như đã render và các đoạn nguồn (ID, mốc bắt đầu). Ở chế độ **Xem**, mục có nguồn hiện sau nội dung một chip cho mỗi đoạn nguồn, nhãn `mm:ss` (`h:mm:ss` từ một giờ), là link `<a>` tới `/meetings/{id}?notes_source={snapshot}&segment={segment}#transcript` với tên truy cập “Nghe lại đoạn nguồn lúc …”. Chip chỉ gắn vào mục còn đúng tiêu đề phần và nội dung như lúc tạo; mục đã sửa hoặc chuyển phần không có chip, và sửa một mục không làm mất chip mục khác, trừ các mục trùng tiêu đề phần và nội dung: Markdown không cho biết mục nào trong nhóm là bản gốc, nên nhóm chỉ giữ chip (mỗi mục đúng chip của mình, theo thứ tự) khi số mục của nhóm bằng lúc tạo; sửa hay xoá một mục trong nhóm, hoặc thêm bản sao của chúng (kể cả sửa mục khác thành bản sao), làm cả nhóm mất chip. Markdown đã lưu, **Viết**, sao chép và tải về không chứa link. Bản notes tạo trước khi có trích dẫn không hiện chip và không báo lỗi.
 
@@ -203,7 +202,7 @@ Q26 cho lưu nguyên văn Markdown chỉnh tay dù có tham chiếu nguồn hỏ
 
 ### 6.4. Metadata cuộc họp
 
-Q23 bổ sung sửa tên/ngày họp sau import. Đổi ngày, kể cả thêm/xóa ngày, cập nhật lịch và làm notes cần cập nhật; snapshot/notes cũ giữ ngày trước đó. Khóa thay đổi ngày trong lúc tạo notes; đổi riêng tên không thay nguồn notes. Lưu có kiểm tra phiên bản và giữ bản nháp khi xung đột. Ngôn ngữ gợi ý được chọn cho lần xử lý mới, không sửa lịch sử của thế hệ đã có.
+Q23 bổ sung sửa tên/ngày họp sau import. Đổi ngày (không xóa được ngày) cập nhật lịch và làm notes cần cập nhật; snapshot/notes cũ giữ ngày trước đó. Khóa thay đổi ngày trong lúc tạo notes; đổi riêng tên không thay nguồn notes. Lưu có kiểm tra phiên bản và giữ bản nháp khi xung đột. Ngôn ngữ gợi ý được chọn cho lần xử lý mới, không sửa lịch sử của thế hệ đã có.
 
 Các thao tác sửa metadata/gán speaker là hành vi bổ sung sau prototype, chưa có UI sản phẩm đã kiểm thử.
 
@@ -214,7 +213,7 @@ Các thao tác sửa metadata/gán speaker là hành vi bổ sung sau prototype,
 | Chưa xác thực | Trang tối với logo/tên sản phẩm, hướng dẫn mở link từ terminal và ô nhập token; lỗi token có thông báo, không lộ dữ liệu cuộc họp |
 | Link có token hợp lệ | Vào ứng dụng, giữ phiên bằng cookie và loại token khỏi thanh địa chỉ theo đặc tả |
 | Chưa có cuộc họp | Trạng thái trống có hành động tạo cuộc họp; lịch không có dấu ngày giả |
-| Cuộc họp mới | Hộp thoại có vùng kéo thả/chọn audio hoặc video, tên cuộc họp, ngôn ngữ chính **Tiếng Việt/English**, ngày họp tùy chọn, ô **Chép lời ngay sau khi tạo** và một nút chính **Tạo cuộc họp**; luồng chọn/kết nối provider notes bổ sung theo mục 7.1. Chọn file thì tên được điền sẵn từ tên file (bỏ phần mở rộng, tối đa 200 ký tự) cho tới khi người dùng tự gõ; ngôn ngữ mặc định là lựa chọn lần trước nếu có; ô chép lời bật sẵn và nhớ lựa chọn cuối trong trình duyệt |
+| Cuộc họp mới | Hộp thoại có vùng kéo thả/chọn audio hoặc video, tên cuộc họp, ngôn ngữ chính **Tiếng Việt/English**, ngày họp bắt buộc (điền sẵn từ metadata nếu có), ô **Chép lời ngay sau khi tạo** và một nút chính **Tạo cuộc họp**; luồng chọn/kết nối provider notes bổ sung theo mục 7.1. Chọn file thì tên được điền sẵn từ tên file (bỏ phần mở rộng, tối đa 200 ký tự) cho tới khi người dùng tự gõ; ngôn ngữ mặc định là lựa chọn lần trước nếu có; ô chép lời bật sẵn và nhớ lựa chọn cuối trong trình duyệt |
 | Chọn nơi tạo notes | Có **ChatGPT** và **Google Antigravity qua OMP**; chọn bên nào thì kết nối bên đó, không bắt buộc cả hai |
 | Đang upload | Bấm **Tạo cuộc họp** chạy liền tải lên → kiểm tra → tạo theo máy trạng thái hiện có, không có bước tải lên riêng; nếu file đã được kiểm tra thì chỉ tạo. Với video, bước **Đang tách audio** (tiến độ riêng, hủy được) chạy trước bước tải lên; tiến độ về 0 khi bắt đầu tải lên. Tiến độ upload riêng; nhãn trạng thái bằng tiếng Việt (**Đang tải lên**, **Đang kiểm tra**, **Sẵn sàng tạo**, …), không hiện mã kỹ thuật như `IDLE`. **Hủy tải lên** dừng lượt đang chạy; upload bị ngắt báo chưa hoàn tất và cho **Tải lại từ đầu** (chạy lại cả luồng với file đã chọn) hoặc chọn file khác. Khi lỗi, form giữ nguyên dữ liệu; lỗi tạo cho **Thử tạo lại**, còn khi chưa biết cuộc họp đã được tạo hay chưa thì nút chính thành **Xác minh và thử lại** để gửi lại đúng yêu cầu |
 | Tạo xong, tự chép lời | Khi ô **Chép lời ngay sau khi tạo** đang bật, trang cuộc họp vừa mở gửi yêu cầu chép lời đúng một lần; tải lại trang hoặc Back không gửi lại. Khi tắt, người dùng tự bấm **Chép lời** |
@@ -279,7 +278,7 @@ Prototype hiện có không chứng minh các trạng thái backend trong mục 
 | FE-01 | Bố cục A và hệ editorial-engineering light/dark thống nhất, có sidebar, trang cuộc họp hai tab (Meeting notes, Transcript & bản ghi) và trình phát; đối chiếu AC-29 |
 | FE-02 | Brand là ASR Studio; footer chỉ có icon GitHub và dòng Version ngắn, đúng metadata bản chạy |
 | FE-03 | Danh sách gần đây gọn, tìm kiếm toàn lịch sử, lịch nhỏ ngay dưới danh sách và mở được lịch lớn |
-| FE-04 | Lịch nhỏ/lớn đồng bộ; xử lý tháng/năm cũ, tháng 12 sang tháng 1, năm nhuận, tháng trống, nhiều cuộc họp cùng ngày và thiếu ngày; đối chiếu AC-30 |
+| FE-04 | Lịch nhỏ/lớn đồng bộ; xử lý tháng/năm cũ, tháng 12 sang tháng 1, năm nhuận, tháng trống và nhiều cuộc họp cùng ngày; đối chiếu AC-30 |
 | FE-05 | Mở đúng cuộc họp từ lịch, dấu ngày cập nhật sau nhập/xóa; điều hướng giữ nguyên metadata và chỉnh sửa đã lưu |
 | FE-06 | Đặt/sửa/xóa tên người nói riêng từng cuộc họp; giữ nhãn gốc và không ghi đè notes cũ; đối chiếu AC-28 |
 | FE-07 | Timestamp dẫn tới nguồn, chỉnh sửa làm notes cần cập nhật, tạo lại có bản mới, copy/xuất đúng bản chọn; đối chiếu AC-05/07/11 |
@@ -389,7 +388,7 @@ Cờ bổ sung: `checkingSince` (mốc `action.now` đầu tiên khi server ki�
 | mở | `asr-models-load-failed` | giữ `asrModels = null`, ẩn control; tạo meeting vẫn được | |
 | không bận | `file-selected` hợp lệ | `selected`, xóa ngày tự gợi ý của file trước; giữ ngày nhập tay | hủy `shell/recording-date` cũ; DELETE upload cũ và các upload chờ dọn; `call shell/recording-date` với MP4/MOV/M4A/WebM |
 | `selected`, `dateReading` | `recording-date-read` đúng `dateRequest` | hết chờ; điền ngày hợp lệ nếu ô trống và chưa được người dùng sửa | |
-| `selected`, `dateReading` | `recording-date-failed` đúng `dateRequest` | hết chờ; giữ ngày hiện tại, vẫn cho tạo | |
+| `selected`, `dateReading` | `recording-date-failed` đúng `dateRequest` | hết chờ; giữ ngày hiện tại; ô trống thì người dùng phải nhập ngày mới tạo được | |
 | bất kỳ | `recording-date-*` với id cũ hoặc dialog đã đóng | không đổi | |
 | không bận | `file-selected` sai đuôi, quá lớn, chưa có chính sách | `error` | như trên |
 | đang bận hoặc tạo không rõ | `file-selected` | không đổi | |
@@ -453,7 +452,7 @@ Cờ bổ sung: `checkingSince` (mốc `action.now` đầu tiên khi server ki�
 
 Khi input file bị khóa bởi policy hoặc một lượt upload đang chạy, input vẫn dùng `disabled`; dropzone giữ semantics của button native để trình duyệt còn gửi drag events cho handler, nhưng view đặt `aria-disabled="true"` và `tabindex="-1"`. Handler luôn `preventDefault()` cho dragenter/dragover/drop rồi bỏ qua file khi input bị khóa, nên external file drop không điều hướng hoặc thay file đang upload.
 
-**Ngày từ metadata file.** Khi chọn MP4/MOV/M4A/WebM hợp lệ, effect `call shell/recording-date` gọi `readRecordingDate(file)` trong `audio-extract.js` ngay trên file gốc của máy người dùng, trước khi tách audio; không tạo upload hay gửi byte media để đọc ngày. Ưu tiên tag `com.apple.quicktime.creationdate` hoặc `DATE_RECORDED` (giữ ngày tại offset ghi trong tag); MP4/MOV/M4A còn đọc ngày tạo trong `moov/mvhd` v0/v1, dùng múi giờ trình duyệt khi header chỉ có UTC. Không lấy `lastModified`, ngày upload hoặc tag ngày phát hành. Bỏ ngày trống, không hợp lệ, mốc epoch và ngày vượt đồng hồ máy hơn một ngày. Hết thời gian chờ metadata thì để trống và vẫn cho tạo. `dateReading` khóa nút tạo trong lúc đọc nhưng vẫn cho nhập; `dateTouched` bảo vệ cả thao tác xóa ngày khi đang đọc, `autoDate` ghi nhận ngày tự điền, `dateRequest` tăng khi chọn file hoặc reset dialog để bỏ kết quả cũ. Dòng trợ giúp cạnh ngày báo nguồn metadata và cho phép sửa. Header được đọc bằng các lát nhỏ, nhảy qua payload theo độ dài box (có giới hạn số box); Mediabunny đọc tag, không giải mã video.
+**Ngày từ metadata file.** Khi chọn MP4/MOV/M4A/WebM hợp lệ, effect `call shell/recording-date` gọi `readRecordingDate(file)` trong `audio-extract.js` ngay trên file gốc của máy người dùng, trước khi tách audio; không tạo upload hay gửi byte media để đọc ngày. Ưu tiên tag `com.apple.quicktime.creationdate` hoặc `DATE_RECORDED` (giữ ngày tại offset ghi trong tag); MP4/MOV/M4A còn đọc ngày tạo trong `moov/mvhd` v0/v1, dùng múi giờ trình duyệt khi header chỉ có UTC. Không lấy `lastModified`, ngày upload hoặc tag ngày phát hành. Bỏ ngày trống, không hợp lệ, mốc epoch và ngày vượt đồng hồ máy hơn một ngày. Hết thời gian chờ metadata thì để trống; ngày họp bắt buộc nên người dùng phải nhập tay trước khi tạo. `dateReading` khóa nút tạo trong lúc đọc nhưng vẫn cho nhập; `dateTouched` bảo vệ cả thao tác xóa ngày khi đang đọc, `autoDate` ghi nhận ngày tự điền, `dateRequest` tăng khi chọn file hoặc reset dialog để bỏ kết quả cũ. Dòng trợ giúp cạnh ngày báo nguồn metadata và cho phép sửa. Header được đọc bằng các lát nhỏ, nhảy qua payload theo độ dài box (có giới hạn số box); Mediabunny đọc tag, không giải mã video.
 
 **Tách audio khỏi video (#117).** Với `.mp4`, `.mov`, `.webm`, trước khi tạo slot upload, `audio-extract.js` đọc file theo luồng và copy gói audio sang file audio-only, không giải mã hay mã hóa lại; mỗi tên file audio giữ phần tên và đổi đuôi. Thư viện là Mediabunny 1.61.6 (MPL-2.0), vendor nguyên bản ở `web/vendor/mediabunny/`, nạp bằng `import()` cùng origin khi chọn file đầu tiên cần đọc metadata hoặc tách audio; CSP không đổi (`script-src 'self'`, không `wasm-unsafe-eval`). Hiệu ứng `extract` chạy qua `deps.extract(file, {signal, onProgress})` của runner (core vẫn thuần, test bằng bản giả). Quyết định theo container:
 
@@ -752,7 +751,7 @@ Core `history-core.js` (`initialState`, `reduce`, các selector `selectHeading`,
 
 Địa chỉ trang và đồng hồ vào core bằng dữ liệu: view đóng dấu mọi action (cả kết quả `fetch` do runner gửi) bằng `at` = `{pathname, search, hash, tab}` (`tab` là tab mà entry lịch sử hiện tại nhớ), action `booted` mang `today`, các action lịch mang ngày chúng nói tới. Core không đọc `location`, `history` hay `Date`; số học ngày dùng công thức ngày dân sự thuần.
 
-**State** (`state.history`): `meetings`, `recent`, `total`, `listId`; `query` (chữ đang gõ), `shownQuery` (query mà sidebar vẽ lần cuối), `results`, `searchFailed`, `searchId`; `calendar` {`year`, `month`, `selected` là ngày hoặc `undated`}; `view` (`home`, `loading`, `error`, `meeting`, `calendar`), `heading` (view error giữ tiêu đề cũ), `loadId`, `loadDone`, `loadError`, `meeting` (không bị xóa khi chuyển sang cuộc họp khác đang tải); `tab`, `tabWaiting`; `notes` {`count`, `known`, `status`, `locked`, `lockKnown`}; `editor` {`session`, `original`, `version`, `title`, `date`, `busy`, `error`, `conflict`, `saveLabel`, `focusDate`}, `editSeq`, `saveId`, `editStatus`; `deletion` {`pending`, `meetingId`, `failures`, `dialog` {`open`, `confirmation`, `error`}, `after`}. Các bộ đếm sự kiện view vẽ theo, theo thứ tự cố định mỗi lần state đổi: `left` {`rev`, `kind`: `switch` hoặc `home`; tên cũ `legacy` đến 4c; view đổi nó thành các action `task/meeting-left`, `transcript/meeting-switched` (chỉ `switch`) và `playback/meeting-left`, xem 11.9 đến 11.11}, `installRev` + `installKind` (`load`, `save`, `conflict`, `refresh`: một cuộc họp từ máy chủ thành cuộc họp hiện tại), `paintRev` (vẽ lại phần đầu cuộc họp và transcript), `lockRev`, `summaryRev`, `contextRev` (báo tin `channel/meeting-context` cho notes.js, sau khi view và tab đã vẽ), `readyRev` (cuộc họp tải xong: view gửi `task/meeting-ready`, xem 11.9), `focus` {`rev`, `target`}.
+**State** (`state.history`): `meetings`, `recent`, `total`, `listId`; `query` (chữ đang gõ), `shownQuery` (query mà sidebar vẽ lần cuối), `results`, `searchFailed`, `searchId`; `calendar` {`year`, `month`, `selected` là ngày}; `view` (`home`, `loading`, `error`, `meeting`, `calendar`), `heading` (view error giữ tiêu đề cũ), `loadId`, `loadDone`, `loadError`, `meeting` (không bị xóa khi chuyển sang cuộc họp khác đang tải); `tab`, `tabWaiting`; `notes` {`count`, `known`, `status`, `locked`, `lockKnown`}; `editor` {`session`, `original`, `version`, `title`, `date`, `busy`, `error`, `conflict`, `saveLabel`, `focusDate`}, `editSeq`, `saveId`, `editStatus`; `deletion` {`pending`, `meetingId`, `failures`, `dialog` {`open`, `confirmation`, `error`}, `after`}. Các bộ đếm sự kiện view vẽ theo, theo thứ tự cố định mỗi lần state đổi: `left` {`rev`, `kind`: `switch` hoặc `home`; tên cũ `legacy` đến 4c; view đổi nó thành các action `task/meeting-left`, `transcript/meeting-switched` (chỉ `switch`) và `playback/meeting-left`, xem 11.9 đến 11.11}, `installRev` + `installKind` (`load`, `save`, `conflict`, `refresh`: một cuộc họp từ máy chủ thành cuộc họp hiện tại), `paintRev` (vẽ lại phần đầu cuộc họp và transcript), `lockRev`, `summaryRev`, `contextRev` (báo tin `channel/meeting-context` cho notes.js, sau khi view và tab đã vẽ), `readyRev` (cuộc họp tải xong: view gửi `task/meeting-ready`, xem 11.9), `focus` {`rev`, `target`}.
 
 **Id chống response cũ và key effect**: `listId` (`history/list`), `searchId` (`history/search`), `loadId` (`history/meeting`; `loadId` cũng tăng khi về home hoặc mở lịch), `saveId` (`history/save`, `history/conflict`; đóng editor cũng tăng `saveId`), `editor.session` (một phiên sửa: kết quả lưu chỉ áp khi cuộc họp và phiên còn đúng), xóa (`history/delete`, meta là id cuộc họp). Timer: `history/search-timer` (`schedule` 120 ms), `history/tab-timer` (`schedule` 4000 ms). Lệnh tới trình duyệt: `call address.push` (`history/address`).
 
@@ -762,8 +761,8 @@ Core `history-core.js` (`initialState`, `reduce`, các selector `selectHeading`,
 | --- | --- | --- | --- |
 | bất kỳ | `booted {today}` | `calendar` ở hôm nay; địa chỉ có cuộc họp: như `meeting-requested`, không thì như `home-shown`; | `fetch` danh sách |
 | bất kỳ | `home-shown`, `home-clicked` (bấm logo; địa chỉ khác `/` thì đẩy một entry), `popped` không có cuộc họp trong địa chỉ | `view = home`, `loadId + 1` (hủy tải đang chạy), tab về `null`, `left` bump (view dừng poll task và hủy tua), `contextRev + 1`, sidebar theo query đang gõ | hủy timer tab; `call address.push /` nếu cần |
-| bất kỳ | `calendar-opened` (hoặc bấm một ngày/`Chưa đặt ngày` ở lịch nhỏ) | `view = calendar`, `loadId + 1`, `contextRev + 1`, focus tiêu đề lịch; đã ở lịch: không làm gì | `fetch` danh sách |
-| bất kỳ | `meeting-calendar-opened` (nút **Lịch cuộc họp** ở đầu cuộc họp) | như `calendar-opened`, nhưng trước đó đặt `calendar.year` và `calendar.month` theo `meeting.meeting_date` của cuộc họp đang mở (không đổi ngày đang chọn); cuộc họp chưa đặt ngày hoặc ngày ngoài khoảng năm: giữ tháng lịch hiện tại | `fetch` danh sách |
+| bất kỳ | `calendar-opened` (hoặc bấm một ngày ở lịch nhỏ) | `view = calendar`, `loadId + 1`, `contextRev + 1`, focus tiêu đề lịch; đã ở lịch: không làm gì | `fetch` danh sách |
+| bất kỳ | `meeting-calendar-opened` (nút **Lịch cuộc họp** ở đầu cuộc họp) | như `calendar-opened`, nhưng trước đó đặt `calendar.year` và `calendar.month` theo `meeting.meeting_date` của cuộc họp đang mở (không đổi ngày đang chọn); ngày ngoài khoảng năm: giữ tháng lịch hiện tại | `fetch` danh sách |
 | bất kỳ | `meeting-link-clicked {meetingId, tab?}` | như `meeting-requested`; địa chỉ khác (hoặc `tab` hợp lệ khác hash hiện tại) thì đẩy một entry `/meetings/:id#tab`; `tab` lạ bị bỏ qua | `call address.push` |
 | bất kỳ | `popped` có cuộc họp, `hash-changed` | cuộc họp: như `meeting-requested` (cùng cuộc họp: vẽ luôn tab mà địa chỉ nêu); hash đổi khi đang xem cuộc họp: chọn lại tab theo địa chỉ | |
 
@@ -792,7 +791,7 @@ Core `history-core.js` (`initialState`, `reduce`, các selector `selectHeading`,
 | đang tìm | `search-loaded` / `search-failed`, `searchId` khớp | `results`, `searchFailed`, sidebar vẽ theo `query` | |
 | đang tìm | câu trả lời với `searchId` cũ | không đổi | |
 
-**Lịch** (chung cho lịch nhỏ và lớn): `calendar-step-clicked` đổi tháng (không vượt năm 1000–9999), `calendar-month-chosen`, `calendar-year-entered {text}` (lúc gõ, Enter và blur: chỉ nhận đủ bốn chữ số trong khoảng; chữ lẻ giữ nguyên trong ô khi gõ và view trả năm thật về ô khi Enter/blur), `calendar-today-clicked {today}`, `calendar-date-clicked {date, mini}`, `calendar-undated-clicked {mini}`, `calendar-arrow-pressed {date, step}` (±1 ngày, ±7 ngày; không vượt khoảng năm). `mini` mở lịch lớn như `calendar-opened`. Duyệt lịch không đổi metadata cuộc họp. Focus ngày sau phím mũi tên hoặc bấm ngày ở lịch lớn là việc của view sau khi vẽ.
+**Lịch** (chung cho lịch nhỏ và lớn): `calendar-step-clicked` đổi tháng (không vượt năm 1000–9999), `calendar-month-chosen`, `calendar-year-entered {text}` (lúc gõ, Enter và blur: chỉ nhận đủ bốn chữ số trong khoảng; chữ lẻ giữ nguyên trong ô khi gõ và view trả năm thật về ô khi Enter/blur), `calendar-today-clicked {today}`, `calendar-date-clicked {date, mini}`, `calendar-arrow-pressed {date, step}` (±1 ngày, ±7 ngày; không vượt khoảng năm). `mini` mở lịch lớn như `calendar-opened`. Duyệt lịch không đổi metadata cuộc họp. Focus ngày sau phím mũi tên hoặc bấm ngày ở lịch lớn là việc của view sau khi vẽ.
 
 **Tab**:
 
@@ -815,7 +814,7 @@ Core `history-core.js` (`initialState`, `reduce`, các selector `selectHeading`,
 | --- | --- | --- | --- |
 | có cuộc họp | `editor-opened` | `editor` mới từ cuộc họp (`original`, `version`), focus tên | |
 | đang sửa | `editor-edited {title|date}` | giá trị trong `editor` | |
-| đang sửa, không bận | `editor-submitted` tên rỗng hoặc dài hơn 200 ký tự, ngày nhập dở (`badInput`), hoặc đổi ngày khi khóa | `editor.error`; ngày nhập dở: focus ô ngày | |
+| đang sửa, không bận | `editor-submitted` tên rỗng hoặc dài hơn 200 ký tự, ngày trống hoặc nhập dở (`badInput`), hoặc đổi ngày khi khóa | `editor.error`; ngày nhập dở: focus ô ngày | |
 | đang sửa, không bận | `editor-submitted` không đổi gì | editor đóng | |
 | đang sửa, không bận | `editor-submitted` có đổi | `busy = true`, `saveId + 1` | `fetch PATCH` chỉ các trường đổi cùng `expected_metadata_version` |
 | bận | `editor-submitted` | không đổi (không gửi lần hai) | |

@@ -27,7 +27,7 @@ def prepare_diarization_model(path: Path) -> Path:
 def seed_meeting(
     data_dir: Path,
     title: str,
-    meeting_date: str | None = None,
+    meeting_date: str = "2026-01-15",
     *,
     language_hint: str = "en",
     duration_seconds: float = 1.0,
