@@ -511,6 +511,7 @@ const { t, UI_LOCALE } = (() => {
       "Kết nối Google Antigravity": "Connect Google Antigravity",
       "Kết nối Google: đang kiểm tra trạng thái": "Google connection: checking status",
       "Kết nối OpenAI: đang kiểm tra trạng thái": "OpenAI connection: checking status",
+      "Kết nối Local AI: sắp hỗ trợ": "Local AI connection: coming later",
       "Kết nối {name} đã đổi trong lúc chạy nên tác vụ dừng lại.": "The {name} connection changed during the run, so the task stopped.",
       "Kết nối {name}: {state}": "{name} connection: {state}",
       "Kết nối {provider} để tạo notes": "Connect {provider} to create notes",
