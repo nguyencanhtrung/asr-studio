@@ -287,11 +287,14 @@ def test_date_metadata_prefills_a_missing_date_blocks_create_and_a_manual_date_i
     expect(page.locator("#meeting-date-input")).to_have_value("")
     expect(page.locator("#meeting-date-input")).to_have_attribute("required", "")
     expect(dialog.get_by_role("button", name="Tạo cuộc họp")).to_be_disabled()
-    expect(page.locator("#create-guidance")).to_contain_text("Nhập ngày họp hợp lệ")
+    expect(page.locator("#create-guidance")).to_have_text("Nhập ngày họp hợp lệ để tiếp tục.")
     page.locator("#meeting-date-input").fill("2026-10-16")
     expect(dialog.get_by_role("button", name="Tạo cuộc họp")).to_be_enabled()
     page.locator("#recording-file").set_input_files(str(dated))
     expect(page.locator("#meeting-date-input")).to_have_value("2026-10-16")
+    expect(page.locator("#meeting-date-help")).to_have_text(
+        "Tự điền từ metadata nếu có; nếu không, nhập ngày họp."
+    )
 
 
 def test_uncopyable_codec_sends_the_original_file(live, signed_in, tmp_path):

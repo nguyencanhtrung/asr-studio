@@ -76,7 +76,7 @@ async def _upload_ready(client: AsyncClient, settings: Settings, content: bytes)
 _require_media_tools = require_media_tools
 
 
-async def test_wav_upload_normalizes_attaches_idempotently_and_keeps_date_empty(client, settings):
+async def test_wav_upload_normalizes_attaches_idempotently_with_the_date(client, settings):
     await _authorize(client, settings)
     policy = await client.get("/api/uploads/policy")
     assert policy.status_code == 200

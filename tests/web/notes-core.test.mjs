@@ -29,7 +29,7 @@ const meeting = (id = "m1") => ({
   id,
   title: "Weekly",
   metadata_version: 3,
-  meeting_date: null,
+  meeting_date: "2026-10-19",
   notes_source_locked: false,
   transcription: { generation: GENERATION, task: null },
 });
@@ -1950,7 +1950,7 @@ const SNAPSHOT = (id) => ({
   id,
   meeting_id: "m1",
   generation_id: "g1",
-  meeting_date: null,
+  meeting_date: "2026-10-19",
   speakers: [],
   segments: [{ id: "seg1", start_seconds: 12, text: "hello", speaker_id: "s1" }],
 });
@@ -2626,7 +2626,7 @@ test("source: closing bumps the id so a late snapshot is dropped; a stale failur
   const ref = { meetingId: "m1", snapshotId: "s9", segmentId: "seg1" };
   env.dispatch("source-opened", { reference: ref, fromClick: false });
   env.dispatch("source-closed", { href: null });
-  const snap = { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: null, speakers: [], segments: [{ id: "seg1", start_seconds: 12, text: "hello", speaker_id: "s1" }] };
+  const snap = { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: "2026-10-19", speakers: [], segments: [{ id: "seg1", start_seconds: 12, text: "hello", speaker_id: "s1" }] };
   await env.answer(env.is("GET", "/api/notes-sources/s9"), 200, snap);
   assert.equal(env.state().source.current, null);
   assert.equal(env.state().source.visible, false);
@@ -2636,7 +2636,7 @@ test("source: a negative start or missing segment fails", async () => {
   await opened(env);
   const ref = { meetingId: "m1", snapshotId: "s9", segmentId: "seg1" };
   env.dispatch("source-opened", { reference: ref, fromClick: false });
-  await env.answer(env.is("GET", "/api/notes-sources/s9"), 200, { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: null, speakers: [], segments: [{ id: "seg1", start_seconds: -1, text: "hello", speaker_id: "s1" }] });
+  await env.answer(env.is("GET", "/api/notes-sources/s9"), 200, { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: "2026-10-19", speakers: [], segments: [{ id: "seg1", start_seconds: -1, text: "hello", speaker_id: "s1" }] });
   assert.equal(env.state().source.current, null);
   assert.match(text(env.state().source.status), /Không tìm thấy đoạn/);
 });
@@ -2646,7 +2646,7 @@ test("source seek answered true marks the source on the player", async () => {
   env.hostResults["history.seekNotesSource"] = async () => true;
   const ref = { meetingId: "m1", snapshotId: "s9", segmentId: "seg1" };
   env.dispatch("source-opened", { reference: ref, fromClick: false });
-  await env.answer(env.is("GET", "/api/notes-sources/s9"), 200, { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: null, speakers: [], segments: [{ id: "seg1", start_seconds: 12, text: "hello", speaker_id: "s1" }] });
+  await env.answer(env.is("GET", "/api/notes-sources/s9"), 200, { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: "2026-10-19", speakers: [], segments: [{ id: "seg1", start_seconds: 12, text: "hello", speaker_id: "s1" }] });
   await tick();
   const mark = env.hostCalls.length;
   env.dispatch("source-seek-clicked");
@@ -2809,13 +2809,14 @@ test("a location for another meeting does not open a source (real source href)",
   env.dispatch("location-changed", { href: ORIGIN + sourceHref("m1", "s9", "seg1") });
   assert.equal(env.requests.filter((r) => r.url.includes("/api/notes-sources/")).length, 1);
 });
-test("a source dated differently from the meeting says so; a failed source bumps the focus", async () => {
+test("a legacy source with no date differs from the meeting's current date and says so; a failed source bumps the focus", async () => {
   const env = setup();
   await opened(env);
   const ref = { meetingId: "m1", snapshotId: "s9", segmentId: "seg1" };
   env.hostResults["history.seekNotesSource"] = async () => true;
   env.dispatch("source-opened", { reference: ref, fromClick: false });
-  await env.answer(env.is("GET", "/api/notes-sources/s9"), 200, { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: "2026-10-19", speakers: [], segments: [{ id: "seg1", start_seconds: 12, text: "hello", speaker_id: "s1" }] });
+  // meeting_date: null models a legacy snapshot made before the date became required.
+  await env.answer(env.is("GET", "/api/notes-sources/s9"), 200, { id: "s9", meeting_id: "m1", generation_id: "g1", meeting_date: null, speakers: [], segments: [{ id: "seg1", start_seconds: 12, text: "hello", speaker_id: "s1" }] });
   const view = selectView(env.state()).source;
   assert.ok(view.difference.some((part) => /Ngày họp hiện tại/.test(text(part))));
   const focus = env.state().source.focus;
