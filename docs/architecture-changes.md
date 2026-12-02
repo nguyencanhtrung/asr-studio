@@ -3530,10 +3530,32 @@ remain unchanged.
 automatic processing and frontend guidance. Scope: [#277](https://github.com/nguyencanhtrung/asr-studio/issues/277),
 [PR #294](https://github.com/nguyencanhtrung/asr-studio/pull/294).
 
+### Required meeting date
+
+**Problem.** Upload reads the date from file metadata and Extension recordings use the
+session start date (UTC), so the "Chưa đặt ngày" calendar bucket only served files without
+metadata and manual date clearing.
+
+**Change.** `meeting_date` is required. Schema v26 fills NULL rows from the date part
+of `created_at` and adds triggers that reject a NULL date on insert or update. The API
+returns 400 `invalid_meeting_date` for a missing or null date. The upload dialog
+requires a date (metadata prefills it), the editor loses **Xóa ngày**, and the calendar
+loses the undated bucket. Old notes snapshots without a date show **—**.
+
+**Compatibility.** Forward-only data fill. The migration does not bump metadata or notes
+source versions, but notes made while a meeting was undated kept a NULL snapshot date, so
+after the fill they read stale (accurate: they were written without a date) and can be
+regenerated. Clients that send no date get 400. A v25 binary cannot open a v26 database; roll back from a backup. PR #302.
+
+**Tag / target.** UX, data. Targets: `storage.py`, `recordings.py`, `routes.py`, upload
+dialog, meeting editor, calendar.
+
 ### Settings rail: item icons and uniform kickers
 
 **Problem.** Group titles carried icons and indented their items, the gap between groups was small, and page kickers followed no rule (`AI & PROVIDERS`, `MODEL / PIPELINE`, one shared `LOCAL AI / MODEL CATALOG`).
 
 **Change.** Group titles are plain text; every nav item has a leading 16px static SVG icon aligned with the title text. The indent rule is removed and group spacing grows. "Tổng quan kết nối" becomes "Tổng quan". Each page kicker reads `<group title> / <item label>`, with matching English strings. Browser tests derive the expected kicker from the nav DOM and check icon alignment.
+
+PR #301.
 
 **Tag / target:** design, UX. Target: Settings modal rail, `shell.html`, `connections.css`, `i18n.js`.

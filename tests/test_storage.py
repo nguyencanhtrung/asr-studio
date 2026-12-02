@@ -458,9 +458,10 @@ def _create_v24_database(data_dir, monkeypatch):
     """Run the unchanged v1-v24 migration chain; v25 is withheld for this build only."""
     with monkeypatch.context() as patch:
         patch.setattr(storage_module, "_migrate_v25", lambda connection: None)
+        patch.setattr(storage_module, "_migrate_v26", lambda connection: None)
         database = initialize(data_dir)
     with sqlite3.connect(database) as connection:
-        connection.execute("DELETE FROM schema_migrations WHERE version = 25")
+        connection.execute("DELETE FROM schema_migrations WHERE version IN (25, 26)")
     return database
 
 
@@ -1328,7 +1329,8 @@ def test_schema_v15_records_the_runtime_of_existing_generations(tmp_path):
         connection.execute("ALTER TABLE transcript_generations DROP COLUMN compute_type")
         connection.execute("ALTER TABLE transcript_generations DROP COLUMN diarization_mode")
         connection.execute(
-            "INSERT INTO meetings(id, title, language_hint) VALUES ('m', 'Older', 'vi')"
+            "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+            "VALUES ('m', 'Older', '2026-01-15', 'vi')"
         )
         connection.execute(
             "INSERT INTO tasks(id, request_id, request_hash, meeting_id, kind, model_path, "
@@ -1351,3 +1353,57 @@ def test_schema_v15_records_the_runtime_of_existing_generations(tmp_path):
         assert connection.execute("SELECT asr_model FROM tasks WHERE id = 't'").fetchone() == (
             "auto",
         )
+
+
+def test_schema_v26_backfills_null_meeting_dates_from_created_at(tmp_path):
+    data_dir = tmp_path / "v26-data"
+    database = initialize(data_dir)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TRIGGER meetings_require_date_insert")
+        connection.execute("DROP TRIGGER meetings_require_date_update")
+        connection.execute("DELETE FROM schema_migrations WHERE version = 26")
+        for meeting_id, created_at, meeting_date in (
+            ("sqlite-ts", "2025-03-09 23:59:59", None),
+            ("iso-ts", "2025-04-10T01:02:03Z", None),
+            ("dated", "2025-05-11 00:00:00", "2026-01-02"),
+        ):
+            connection.execute(
+                "INSERT INTO meetings(id, title, meeting_date, language_hint, created_at) "
+                "VALUES (?, ?, ?, 'en', ?)",
+                (meeting_id, meeting_id, meeting_date, created_at),
+            )
+
+    initialize(data_dir)
+
+    with sqlite3.connect(database) as connection:
+        rows = connection.execute(
+            "SELECT id, meeting_date, metadata_version, notes_source_version "
+            "FROM meetings ORDER BY id"
+        ).fetchall()
+        assert connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone() == (
+            SCHEMA_VERSION,
+        )
+    assert rows == [
+        ("dated", "2026-01-02", 1, 1),
+        ("iso-ts", "2025-04-10", 1, 1),
+        ("sqlite-ts", "2025-03-09", 1, 1),
+    ]
+
+
+def test_meeting_date_triggers_reject_null_insert_and_update(tmp_path):
+    database = initialize(tmp_path / "trigger-data")
+    with sqlite3.connect(database) as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="meeting_date is required"):
+            connection.execute(
+                "INSERT INTO meetings(id, title, language_hint) VALUES ('n', 'No date', 'en')"
+            )
+        connection.execute(
+            "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+            "VALUES ('d', 'Dated', '2026-01-15', 'en')"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="meeting_date is required"):
+            connection.execute("UPDATE meetings SET meeting_date = NULL WHERE id = 'd'")
+        connection.execute("UPDATE meetings SET meeting_date = '2026-02-01' WHERE id = 'd'")
+        assert connection.execute("SELECT meeting_date FROM meetings").fetchall() == [
+            ("2026-02-01",)
+        ]

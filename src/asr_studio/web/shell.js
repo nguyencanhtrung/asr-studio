@@ -117,7 +117,7 @@ function render(state) {
     ? t("Đang đọc ngày từ metadata file trên máy…")
     : state.autoDate
       ? t("Ngày từ metadata file. Bạn có thể sửa.")
-      : t("Tự điền từ metadata nếu có; bạn có thể nhập hoặc sửa ngày."));
+      : t("Tự điền từ metadata nếu có; nếu không, nhập ngày họp."));
   for (const input of languageInputs) setProp(input, "checked", input.value === state.form.language);
   setProp(autoTranscribeInput, "checked", state.form.autoTranscribe);
   for (const input of [titleInput, dateInput, autoTranscribeInput, ...languageInputs]) setProp(input, "disabled", view.fieldsDisabled);
@@ -293,16 +293,16 @@ export function meetingIdFromPath() {
 }
 
 export function formatMeetingDate(value) {
-  if (!value) return { label: t("Chưa đặt ngày"), dateTime: "" };
+  if (!value) return { label: "—", dateTime: "" };
   const date = String(value).slice(0, 10);
   const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return { label: t("Chưa đặt ngày"), dateTime: "" };
+  if (!match) return { label: "—", dateTime: "" };
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   const parsed = new Date(Date.UTC(year, month - 1, day));
   if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
-    return { label: t("Chưa đặt ngày"), dateTime: "" };
+    return { label: "—", dateTime: "" };
   }
   return {
     label: new Intl.DateTimeFormat(UI_LOCALE, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(parsed),

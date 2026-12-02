@@ -11,7 +11,7 @@ from pathlib import Path
 from asr_studio.notes_history import install_notes_history
 from asr_studio.transcript_history import install_transcript_history
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 
 
 def _install_notes_lifecycle(connection: sqlite3.Connection) -> None:
@@ -938,6 +938,29 @@ def _migrate_v21(connection: sqlite3.Connection) -> None:
         )
 
 
+def _migrate_v26(connection: sqlite3.Connection) -> None:
+    """Require a meeting date: backfill undated rows, then reject NULL dates.
+
+    Backfill takes the date part of ``created_at`` (``YYYY-MM-DD`` prefix of both
+    CURRENT_TIMESTAMP and ISO values).  It is a fill, so it does not bump
+    ``metadata_version`` or ``notes_source_version``.  Triggers avoid a table rebuild.
+    """
+    connection.execute(
+        "UPDATE meetings SET meeting_date = substr(created_at, 1, 10) WHERE meeting_date IS NULL"
+    )
+    connection.execute(
+        "CREATE TRIGGER IF NOT EXISTS meetings_require_date_insert BEFORE INSERT ON meetings "
+        "WHEN NEW.meeting_date IS NULL "
+        "BEGIN SELECT RAISE(ABORT, 'meetings.meeting_date is required'); END"
+    )
+    connection.execute(
+        "CREATE TRIGGER IF NOT EXISTS meetings_require_date_update "
+        "BEFORE UPDATE OF meeting_date ON meetings "
+        "WHEN NEW.meeting_date IS NULL "
+        "BEGIN SELECT RAISE(ABORT, 'meetings.meeting_date is required'); END"
+    )
+
+
 def _migrate_v25(connection: sqlite3.Connection) -> None:
     """Persist stage policy snapshots and the fail-closed admission gate.
 
@@ -1187,6 +1210,9 @@ def initialize(data_dir: Path) -> Path:
         if current_version < 25:
             _migrate_v25(connection)
             connection.execute("INSERT INTO schema_migrations(version) VALUES (25)")
+        if current_version < 26:
+            _migrate_v26(connection)
+            connection.execute("INSERT INTO schema_migrations(version) VALUES (26)")
         connection.commit()
     finally:
         connection.close()

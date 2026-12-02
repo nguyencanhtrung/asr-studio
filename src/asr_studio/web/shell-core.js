@@ -79,7 +79,7 @@ function formatDuration(seconds) {
 const SERVER_ERROR_MESSAGES = {
   invalid_media: t("File không đạt yêu cầu. Hãy kiểm tra định dạng, thời lượng và nội dung file."),
   duration_mismatch: t("File bị cắt ngắn hoặc thời lượng không hợp lệ. Hãy chọn file khác."),
-  invalid_meeting_date: t("Ngày họp chưa đầy đủ hoặc không hợp lệ. Nhập đủ ngày, tháng, năm hoặc bấm “Xóa ngày” để bỏ ngày."),
+  invalid_meeting_date: t("Ngày họp chưa đầy đủ hoặc không hợp lệ. Nhập đủ ngày, tháng, năm."),
   meeting_not_found: t("Không có cuộc họp này."),
   stale_version: t("Dữ liệu đã thay đổi. Hãy tải lại rồi thử lại."),
   meeting_task_active: t("Cuộc họp còn tác vụ đang chạy. Hãy đợi tác vụ hoàn tất rồi thử lại."),
@@ -259,7 +259,6 @@ function formValuesAreValid(form) {
 }
 
 function validMeetingDate(value) {
-  if (!value) return true;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
@@ -382,6 +381,7 @@ function guidance(state) {
   if (!validFile(state)) return t("Chọn một file hợp lệ để tiếp tục.");
   if (state.dateReading) return t("Đang đọc ngày từ metadata file trên máy…");
   if (!form.title.trim()) return t("Nhập tên cuộc họp để tiếp tục.");
+  if (!validMeetingDate(form.date)) return t("Nhập ngày họp hợp lệ để tiếp tục.");
   if (!form.language) return t("Chọn English hoặc Tiếng Việt để tiếp tục.");
   if (state.validationUncertain) return t("Không thể xác nhận trạng thái file. Upload vẫn được giữ lại; hãy kiểm tra lại hoặc hủy.");
   if (state.createUncertain) return t("Gửi lại đúng yêu cầu để xác minh kết quả; máy chủ sẽ không tạo bản trùng.");
@@ -901,7 +901,7 @@ function startCreate(state) {
   const payload = state.createRetryPayload || {
     upload_id: state.uploadId,
     title: state.form.title.trim(),
-    meeting_date: state.form.date || null,
+    meeting_date: state.form.date,
     language_hint: state.form.language,
   };
   const createRequest = state.createRequest + 1;

@@ -74,7 +74,8 @@ def _seed_ready_processing_meeting(
     with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO meetings(id, title, language_hint) VALUES (?, ?, 'vi')",
+            "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+            "VALUES (?, ?, '2026-01-15', 'vi')",
             (meeting_id, title),
         )
         connection.execute(

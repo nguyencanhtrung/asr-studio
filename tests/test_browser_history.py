@@ -474,7 +474,6 @@ def test_design_system_history_and_transcript_are_responsive(live, signed_in, tm
         duration_seconds=720,
     )
     seed_meeting(live.settings.data_dir, "English roadmap", "2026-10-14")
-    seed_meeting(live.settings.data_dir, "Cuộc họp chưa đặt ngày")
     _publish_browser_generation(live, meeting_id)
 
     context, page = signed_in(
@@ -529,7 +528,6 @@ def test_history_search_calendar_navigation_and_return(live, browser_context):
     seed_meeting(data_dir, "Gamma planning", "2026-10-09")
     alpha = seed_meeting(data_dir, "Alpha review", "2026-10-14", duration_seconds=720)
     beta = seed_meeting(data_dir, "Beta sync", "2026-10-14", duration_seconds=5025)
-    seed_meeting(data_dir, "Zeta undated")
     seed_meeting(data_dir, "Leap day", "2024-02-29")
     page.goto(f"{live.url}/", wait_until="domcontentloaded")
 
@@ -634,7 +632,8 @@ def test_history_search_calendar_navigation_and_return(live, browser_context):
         "2"
     )
     expect(large.locator(".cal-summary")).to_have_text("3 cuộc họp trong tháng")
-    expect(large.locator(".cal-undated-count")).to_have_text("1")
+    expect(large.locator(".cal-undated")).to_have_count(0)
+    expect(page.locator("#mini-calendar .cal-undated")).to_have_count(0)
 
     large.locator('.cal-day[data-date="2026-10-14"]').click()
     expect(page.locator("#day-panel-title")).to_have_text("14/10/2026")
@@ -643,12 +642,6 @@ def test_history_search_calendar_navigation_and_return(live, browser_context):
     assert not any(
         ":" in text for text in page.locator("#day-panel-list a.day-meeting").all_inner_texts()
     ), "date-only meetings must not show a start time"
-
-    large.locator(".cal-undated").click()
-    expect(page.locator("#day-panel-title")).to_have_text("Chưa đặt ngày")
-    expect(page.locator("#day-panel-list a.day-meeting")).to_have_text(
-        ["Zeta undatedChưa đặt ngày · 1 giâyUpload thủ công · Đã lưu"]
-    )
 
     large.get_by_role("button", name="Hôm nay").click()
     expect(page.locator("#day-panel-title")).to_have_text("17/10/2026")
@@ -749,19 +742,19 @@ def _confirm_meeting_deletion(page, meeting_title):
     confirm.click()
 
 
-def test_meeting_deletion_refreshes_recent_search_calendar_and_undated(live, browser_context):
+def test_meeting_deletion_refreshes_recent_search_and_calendar(live, browser_context):
     dated = seed_meeting(live.settings.data_dir, "Dated deletion target", "2026-10-14")
-    undated = seed_meeting(live.settings.data_dir, "Undated item to remove")
+    second = seed_meeting(live.settings.data_dir, "Second item to remove", "2026-10-15")
     seed_meeting(live.settings.data_dir, "Keep this calendar meeting", "2026-10-14")
     context, page = browser_context
     page.goto(f"{live.url}/", wait_until="domcontentloaded")
-    expect(page.locator("#recent-list a")).to_have_count(2)
+    expect(page.locator("#recent-list a")).to_have_count(3)
 
     page.locator("#recent-list a").filter(has_text="Dated deletion target").click()
     expect(page.locator("#meeting-title")).to_have_text("Dated deletion target")
     _confirm_meeting_deletion(page, "Dated deletion target")
     page.wait_for_url(f"{live.url}/")
-    expect(page.locator("#recent-list a")).to_have_count(1)
+    expect(page.locator("#recent-list a")).to_have_count(2)
     expect(page.locator("#recent-list")).not_to_contain_text("Dated deletion target")
     search = page.get_by_label("Tìm cuộc họp theo tên")
     search.fill("Dated deletion target")
@@ -771,25 +764,23 @@ def test_meeting_deletion_refreshes_recent_search_calendar_and_undated(live, bro
     expect(
         page.locator('#large-calendar .cal-day[data-date="2026-10-14"] .cal-count')
     ).to_have_text("1")
-    expect(page.locator("#large-calendar .cal-undated-count")).to_have_text("1")
     page.get_by_role("button", name="Quay lại notes").click()
 
-    search.fill("Undated item to remove")
-    page.locator("#recent-list a").filter(has_text="Undated item to remove").click()
-    expect(page.locator("#meeting-title")).to_have_text("Undated item to remove")
-    _confirm_meeting_deletion(page, "Undated item to remove")
+    search.fill("Second item to remove")
+    page.locator("#recent-list a").filter(has_text="Second item to remove").click()
+    expect(page.locator("#meeting-title")).to_have_text("Second item to remove")
+    _confirm_meeting_deletion(page, "Second item to remove")
     page.wait_for_url(f"{live.url}/")
     search.fill("")
     expect(page.locator("#recent-list a")).to_have_count(1)
-    expect(page.locator("#recent-list")).not_to_contain_text("Undated item to remove")
+    expect(page.locator("#recent-list")).not_to_contain_text("Second item to remove")
     expect(page.locator("#recent-list")).to_contain_text("Keep this calendar meeting")
     open_calendar(page)
-    expect(page.locator("#large-calendar .cal-undated-count")).to_have_text("0")
-    page.locator("#large-calendar .cal-undated").click()
-    expect(page.locator("#day-panel-list a.day-meeting")).to_have_count(0)
-    expect(page.locator("#day-panel-empty")).to_have_text("Mọi cuộc họp đều đã có ngày.")
+    expect(
+        page.locator('#large-calendar .cal-day[data-date="2026-10-15"] .cal-count')
+    ).to_have_count(0)
     assert context.request.get(f"{live.url}/api/meetings/{dated}").status == 404
-    assert context.request.get(f"{live.url}/api/meetings/{undated}").status == 404
+    assert context.request.get(f"{live.url}/api/meetings/{second}").status == 404
 
 
 @pytest.mark.parametrize("selected_after_other_delete", ["target", "other"])
@@ -1279,8 +1270,8 @@ def test_empty_history_states(live, browser_context):
     expect(page.locator("#large-calendar .cal-summary")).to_have_text(
         "Không có cuộc họp trong tháng này."
     )
-    page.locator("#large-calendar .cal-undated").click()
-    expect(page.locator("#day-panel-empty")).to_have_text("Mọi cuộc họp đều đã có ngày.")
+    page.locator("#large-calendar .cal-today").click()
+    expect(page.locator("#day-panel-empty")).to_have_text("Không có cuộc họp trong ngày này.")
     expect(page.locator("#large-calendar .cal-count")).to_have_count(0)
     page.get_by_role("button", name="Quay lại notes").click()
     expect(page.locator("#home-view")).to_be_visible()
@@ -1406,7 +1397,7 @@ def test_sidebar_fits_beside_a_classic_scrollbar_and_still_scrolls(live, signed_
 
 def test_calendar_opens_from_the_sidebar_and_the_mobile_header(live, signed_in):
     dated = seed_meeting(live.settings.data_dir, "Dated meeting", "2026-10-14")
-    seed_meeting(live.settings.data_dir, "Undated meeting")
+    seed_meeting(live.settings.data_dir, "Second meeting", "2026-10-15")
     _context, page = signed_in(viewport={"width": 1280, "height": 800})
     page.goto(f"{live.url}/", wait_until="domcontentloaded")
 
@@ -1426,11 +1417,7 @@ def test_calendar_opens_from_the_sidebar_and_the_mobile_header(live, signed_in):
     page.get_by_role("button", name="Quay lại notes").click()
     expect(page.locator("#home-view")).to_be_visible()
 
-    page.locator("#mini-calendar .cal-undated").click()
-    expect(page.locator("#calendar-view")).to_be_visible()
-    expect(page.locator("#day-panel-title")).to_have_text("Chưa đặt ngày")
-    page.get_by_role("button", name="Quay lại notes").click()
-    expect(page.locator("#home-view")).to_be_visible()
+    expect(page.locator("#mini-calendar .cal-undated")).to_have_count(0)
 
     page.set_viewport_size({"width": 375, "height": 800})
     expect(page.locator("#mini-calendar")).to_be_hidden()
@@ -1447,9 +1434,9 @@ def test_calendar_opens_from_the_sidebar_and_the_mobile_header(live, signed_in):
     expect(page.locator("#mini-calendar")).to_be_visible()
     search = page.get_by_role("searchbox", name="Tìm cuộc họp theo tên")
     expect(search).to_be_focused()
-    search.fill("Undated")
+    search.fill("Second")
     expect(page.locator("#recent-list a")).to_have_count(1)
-    expect(page.locator("#recent-list a")).to_contain_text("Undated meeting")
+    expect(page.locator("#recent-list a")).to_contain_text("Second meeting")
     search.clear()
 
     mini_day = page.locator('#mini-calendar .cal-day[data-date="2026-10-14"]')
@@ -1665,7 +1652,7 @@ def test_edit_metadata_conflict_keeps_draft_and_persists_across_restart(live, br
     page_a.locator("#meeting-actions").click()
     page_a.get_by_role("button", name="Sửa thông tin").click()
     page_a.locator("#edit-title").fill("Draft from A")
-    page_a.locator("#edit-clear-date").click()
+    page_a.locator("#edit-date").fill("2026-02-28")
 
     # Tab B saves a title-only edit; it must not carry a date or language.
     page_b.locator("#meeting-actions").click()
@@ -1681,46 +1668,37 @@ def test_edit_metadata_conflict_keeps_draft_and_persists_across_restart(live, br
     page_a.get_by_role("button", name="Lưu thay đổi").click()
     expect(page_a.locator("#edit-conflict")).to_contain_text("Saved from B")
     expect(page_a.locator("#edit-title")).to_have_value("Draft from A")
-    expect(page_a.locator("#edit-date")).to_have_value("")
+    expect(page_a.locator("#edit-date")).to_have_value("2026-02-28")
     expect(page_a.locator("#meeting-title")).to_have_text("Saved from B")
     expect(page_a.locator("#meeting-date")).to_have_attribute("datetime", "2026-10-14")
     stored = context.request.get(f"{live.url}/api/meetings/{meeting_id}").json()
     assert (stored["title"], stored["meeting_date"]) == ("Saved from B", "2026-10-14")
 
-    # After comparing, an explicit second save wins and removes the date.
+    # After comparing, an explicit second save wins and moves the date.
     page_a.get_by_role("button", name="Lưu bản nháp").click()
     expect(page_a.locator("#meeting-title")).to_have_text("Draft from A")
-    expect(page_a.locator("#meeting-date")).to_have_text("Chưa đặt ngày")
+    expect(page_a.locator("#meeting-date")).to_have_attribute("datetime", "2026-02-28")
     expect(page_a.locator("#meeting-language")).to_have_text("Tiếng Việt")
-    expect(page_a.locator("#recent-list")).not_to_contain_text("Draft from A")
     open_calendar(page_a)
-    expect(page_a.locator("#large-calendar .cal-undated-count")).to_have_text("1")
     expect(page_a.locator('#large-calendar .cal-day[data-date="2026-10-14"]')).not_to_have_class(
         "has-meetings"
     )
     page_a.get_by_label("Tìm cuộc họp theo tên").fill("draft")
     expect(page_a.locator("#recent-list a")).to_have_count(1)
-    expect(page_a.locator("#recent-list a")).to_contain_text("Chưa đặt ngày")
 
     # Restart the server: the edits come from SQLite, not frontend memory.
     live.stop()
     live.start()
     page_a.reload(wait_until="domcontentloaded")
-    expect(page_a.locator("#large-calendar .cal-undated-count")).to_have_text("1")
     page_a.goto(f"{live.url}/meetings/{meeting_id}", wait_until="domcontentloaded")
     expect(page_a.locator("#meeting-title")).to_have_text("Draft from A")
-    expect(page_a.locator("#meeting-date")).to_have_text("Chưa đặt ngày")
+    expect(page_a.locator("#meeting-date")).to_have_attribute("datetime", "2026-02-28")
     final = context.request.get(f"{live.url}/api/meetings/{meeting_id}").json()
     assert final["metadata_version"] == 3
     assert final["notes_source_version"] == 2  # only the date change bumped the notes source
     assert final["language_hint"] == "vi"
 
-    # Re-adding a date from the editor moves it back onto the calendar.
-    page_a.locator("#meeting-actions").click()
-    page_a.get_by_role("button", name="Sửa thông tin").click()
-    page_a.locator("#edit-date").fill("2026-02-28")
-    page_a.get_by_role("button", name="Lưu thay đổi").click()
-    expect(page_a.locator("#meeting-date")).to_have_attribute("datetime", "2026-02-28")
+    # The moved date is on the calendar.
     open_calendar(page_a)
     page_a.locator("#large-calendar .cal-month").select_option("1")
     expect(
@@ -1739,7 +1717,7 @@ def record_patches(page) -> list[dict]:
     return patches
 
 
-def test_partial_date_is_not_treated_as_clearing_the_date(live, browser_context):
+def test_partial_or_empty_date_never_saves_and_there_is_no_clear_control(live, browser_context):
     context, page = browser_context
     meeting_id = seed_meeting(live.settings.data_dir, "Keep my date", "2026-10-14")
     page.goto(f"{live.url}/meetings/{meeting_id}", wait_until="domcontentloaded")
@@ -1752,7 +1730,7 @@ def test_partial_date_is_not_treated_as_clearing_the_date(live, browser_context)
     date.focus()
     page.keyboard.press("Backspace")  # clears only the focused month segment
     assert date.evaluate("element => element.validity.badInput") is True
-    assert date.input_value() == "", "a partial date reads as empty, which must not mean delete"
+    assert date.input_value() == "", "a partial date reads as empty, which must not save"
     page.locator("#edit-title").fill("Renamed too")
 
     page.get_by_role("button", name="Lưu thay đổi").click()
@@ -1763,13 +1741,19 @@ def test_partial_date_is_not_treated_as_clearing_the_date(live, browser_context)
     stored = context.request.get(f"{live.url}/api/meetings/{meeting_id}").json()
     assert (stored["title"], stored["meeting_date"]) == ("Keep my date", "2026-10-14")
 
-    # Deleting the date is still possible, but only on purpose.
-    page.locator("#edit-clear-date").click()
-    assert page.locator("#edit-date").evaluate("element => element.validity.badInput") is False
+    # An emptied date is refused the same way, and the editor offers no way to clear it.
+    expect(page.locator("#edit-clear-date")).to_have_count(0)
+    date.fill("")
     page.get_by_role("button", name="Lưu thay đổi").click()
-    expect(page.locator("#meeting-date")).to_have_text("Chưa đặt ngày")
+    expect(page.locator("#edit-error")).to_contain_text("chưa đầy đủ")
+    expect(page.locator("#edit-error")).not_to_contain_text("Xóa ngày")
+    assert patches == []
+
+    date.fill("2026-10-20")
+    page.get_by_role("button", name="Lưu thay đổi").click()
+    expect(page.locator("#meeting-date")).to_have_attribute("datetime", "2026-10-20")
     assert patches == [
-        {"expected_metadata_version": 1, "title": "Renamed too", "meeting_date": None}
+        {"expected_metadata_version": 1, "title": "Renamed too", "meeting_date": "2026-10-20"}
     ]
 
 
@@ -1911,7 +1895,6 @@ def test_mini_calendar_opens_large_calendar_and_supports_keyboard(
 ):
     _, page = browser_context
     seed_meeting(live.settings.data_dir, "Mini target", "2026-10-14")
-    seed_meeting(live.settings.data_dir, "Mini undated")
     history_request_started = threading.Event()
     history_request_release = threading.Event()
     original_list_meetings = routes_module.list_meetings
@@ -1967,11 +1950,6 @@ def test_mini_calendar_opens_large_calendar_and_supports_keyboard(
     expect(calendar).to_be_visible()
     page.get_by_role("button", name="Quay lại notes").click()
     expect(calendar).to_be_hidden()
-
-    mini.locator(".cal-undated").click()
-    expect(calendar).to_be_visible()
-    expect(page.locator("#day-panel-title")).to_have_text("Chưa đặt ngày")
-    expect(page.locator("#day-panel-list a.day-meeting")).to_contain_text(["Mini undated"])
 
 
 def hold_first(page, pattern, method):

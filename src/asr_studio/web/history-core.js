@@ -231,7 +231,6 @@ export function validYear(text) {
 }
 
 export function validMeetingDate(text) {
-  if (text === "") return true;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return false;
   const year = validYear(match[1]);
@@ -386,7 +385,7 @@ export const initialState = {
   results: [],
   searchFailed: false,
   searchId: 0,
-  calendar: null, // {year, month, selected: a day key or "undated"}
+  calendar: null, // {year, month, selected: a day key}
   // views
   view: null, // home | loading | error | meeting | calendar
   heading: null, // home | calendar | loading | meeting: the error view keeps the heading it found
@@ -627,14 +626,14 @@ function submitEditor(state, action) {
   const title = editor.title.trim();
   const fail = (patch) => out({ ...state, editor: { ...editor, ...patch } });
   if (!title || Array.from(title).length > 200) return fail({ error: t("Tên cuộc họp phải có từ 1 đến 200 ký tự.") });
-  // A half-typed date reads as "" but is not a deletion: only "Xóa ngày" or an empty field removes the date.
+  // An empty or half-typed date reads as "" and never saves: every meeting keeps a date.
   if (action.badInput || !validMeetingDate(editor.date)) {
     return fail({
-      error: t("Ngày họp chưa đầy đủ hoặc không hợp lệ. Nhập đủ ngày, tháng, năm hoặc bấm “Xóa ngày” để bỏ ngày."),
+      error: t("Ngày họp chưa đầy đủ hoặc không hợp lệ. Nhập đủ ngày, tháng, năm."),
       focusDate: editor.focusDate + 1,
     });
   }
-  const meetingDate = editor.date || null;
+  const meetingDate = editor.date;
   if (meetingDate !== editor.original.meeting_date && sourceMutationUnavailable(state)) {
     return fail({ error: t("Ngày họp đang bị khóa để giữ nguyên nguồn của notes. Tên cuộc họp vẫn có thể được lưu sau khi trả ngày về giá trị ban đầu.") });
   }
@@ -693,13 +692,13 @@ function conflictLoaded(state, action) {
   if (!current || typeof current !== "object" || typeof current.id !== "string") return conflictFailed(state, action);
   const editor = state.editor;
   const titleEdited = editor.title.trim() !== editor.original.title;
-  const dateEdited = (editor.date || null) !== editor.original.meeting_date;
+  const dateEdited = editor.date !== editor.original.meeting_date;
   const original = {
     title: titleEdited ? editor.original.title : current.title,
     meeting_date: dateEdited ? editor.original.meeting_date : current.meeting_date,
   };
   let next = installMeeting(state, current, "conflict");
-  const date = current.meeting_date ? displayDate(current.meeting_date) : t("Chưa đặt ngày");
+  const date = displayDate(current.meeting_date);
   const kept = [titleEdited && t("tên"), dateEdited && t("ngày họp")].filter(Boolean);
   const fields = kept.length === 2 ? [kept[0], t(" và "), kept[1]] : kept;
   next = {
@@ -1075,10 +1074,6 @@ export function reduce(state, action) {
       return out({ ...state, calendar: shiftMonth(state.calendar, action.step) });
     case "history/calendar-today-clicked":
       return out(selectDate(state, action.today));
-    case "history/calendar-undated-clicked": {
-      const next = { ...state, calendar: { ...state.calendar, selected: "undated" } };
-      return action.mini ? openCalendar(next, at) : out(next);
-    }
     case "history/calendar-date-clicked": {
       const next = selectDate(state, action.date);
       return action.mini ? openCalendar(next, at) : out(next);
@@ -1094,7 +1089,7 @@ export function reduce(state, action) {
     case "history/calendar-opened":
       return openCalendar(state, at);
     // The meeting header's "Lịch cuộc họp": the large calendar on the month of the open meeting's date.
-    // An undated meeting (or no meeting) leaves the calendar where it was.
+    // No open meeting leaves the calendar where it was.
     case "history/meeting-calendar-opened": {
       const key = state.meeting && state.meeting.meeting_date;
       const dated = typeof key === "string" && /^\d{4}-\d{2}-\d{2}/.test(key) ? parseKey(key.slice(0, 10)) : null;
@@ -1263,13 +1258,12 @@ export function selectSidebar(state) {
   const searching = state.shownQuery.trim() !== "";
   const items = searching ? state.results : state.recent;
   const noMeetings = !searching && state.total === 0;
-  const noDated = !searching && state.total > 0 && state.recent.length === 0;
   return {
     items,
     count: searching ? items.length : state.total,
     heading: searching ? t("Kết quả") : t("Gần đây"),
-    emptyHidden: !(noMeetings || noDated),
-    emptyText: noMeetings ? t("Cuộc họp đã lưu sẽ xuất hiện tại đây.") : t("Chưa có cuộc họp nào có ngày. Mở nhóm Chưa đặt ngày trong lịch."),
+    emptyHidden: !noMeetings,
+    emptyText: t("Cuộc họp đã lưu sẽ xuất hiện tại đây."),
     searchErrorHidden: !(searching && state.searchFailed),
     noResultsHidden: !(searching && !state.searchFailed && items.length === 0),
     noResultsText: t("Không tìm thấy cuộc họp nào khớp “{query}”.", { query: state.shownQuery.trim() }),
@@ -1283,13 +1277,11 @@ export function selectCalendar(state) {
   const monthKey = `${pad(year, 4)}-${pad(month + 1)}-`;
   const byDate = new Map();
   for (const meeting of state.meetings) {
-    if (!meeting.meeting_date) continue;
     if (!byDate.has(meeting.meeting_date)) byDate.set(meeting.meeting_date, []);
     byDate.get(meeting.meeting_date).push(meeting);
   }
-  const undated = state.meetings.filter((meeting) => !meeting.meeting_date);
-  const monthCount = state.meetings.filter((meeting) => meeting.meeting_date && meeting.meeting_date.startsWith(monthKey)).length;
-  const dayMeetings = selected === "undated" ? undated : byDate.get(selected) || [];
+  const monthCount = state.meetings.filter((meeting) => meeting.meeting_date.startsWith(monthKey)).length;
+  const dayMeetings = byDate.get(selected) || [];
   return {
     year,
     month,
@@ -1298,11 +1290,10 @@ export function selectCalendar(state) {
     byDate,
     cells: monthGrid(year, month),
     summary: monthCount ? t("{count} cuộc họp trong tháng", { count: monthCount }) : t("Không có cuộc họp trong tháng này."),
-    undatedCount: undated.length,
     day: {
-      title: selected === "undated" ? t("Chưa đặt ngày") : displayDate(selected),
+      title: displayDate(selected),
       meetings: dayMeetings,
-      emptyText: selected === "undated" ? t("Mọi cuộc họp đều đã có ngày.") : t("Không có cuộc họp trong ngày này."),
+      emptyText: t("Không có cuộc họp trong ngày này."),
     },
   };
 }
@@ -1321,7 +1312,7 @@ export function selectEditor(state) {
   const editor = state.editor;
   if (!editor) return { open: false, status: state.editStatus };
   const locked = sourceMutationUnavailable(state);
-  const dateChanged = (editor.date || null) !== editor.original.meeting_date;
+  const dateChanged = editor.date !== editor.original.meeting_date;
   const dateLocked = !editor.busy && locked && !dateChanged;
   return {
     open: true,
@@ -1334,7 +1325,6 @@ export function selectEditor(state) {
     focusDate: editor.focusDate,
     titleDisabled: editor.busy,
     dateDisabled: editor.busy || (locked && !dateChanged),
-    clearDisabled: editor.busy || (locked && !dateChanged),
     saveDisabled: editor.busy || (locked && dateChanged),
     cancelDisabled: editor.busy,
   };

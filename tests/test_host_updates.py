@@ -85,8 +85,8 @@ def _seed_update_work(
     with sqlite3.connect(database_path(data_dir)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO meetings(id, title, language_hint) "
-            "VALUES ('update-meeting', 'Update', 'en')"
+            "INSERT INTO meetings(id, title, meeting_date, language_hint) "
+            "VALUES ('update-meeting', 'Update', '2026-01-15', 'en')"
         )
         connection.execute(
             "INSERT INTO uploads(id, filename, declared_size, status, raw_key, managed_key) "

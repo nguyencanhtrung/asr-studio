@@ -1375,7 +1375,6 @@ def test_a_snapshot_keeps_both_speaker_assignments_names_and_date_through_every_
     metadata_version = 1
     for fields in (
         {"meeting_date": "2026-10-20"},
-        {"meeting_date": None},
         {"meeting_date": "2026-10-21"},
         {"title": "Renamed"},
     ):
@@ -1402,9 +1401,7 @@ def test_a_snapshot_keeps_both_speaker_assignments_names_and_date_through_every_
 # it gives notes made before it. The seeded meeting starts at (2, 1, 1) after one speaker is added.
 _SOURCE_EDITS = [
     ("title", (2, 1, 2), "current"),
-    ("date added", (2, 2, 2), "stale"),
     ("date changed", (2, 2, 2), "stale"),
-    ("date cleared", (2, 2, 2), "stale"),
     ("segment text", (3, 1, 1), "stale"),
     ("speaker name", (3, 1, 1), "stale"),
     ("speaker assignment", (3, 1, 1), "stale"),
@@ -1417,8 +1414,9 @@ def _edit_source(data_dir, meeting_id, generation_id, segment_ids, riley_id, kin
     if kind == "title":
         update_meeting(data_dir, meeting_id, expected_version=1, fields={"title": "Renamed"})
     elif kind.startswith("date"):
-        date = None if kind == "date cleared" else "2026-10-20"
-        update_meeting(data_dir, meeting_id, expected_version=1, fields={"meeting_date": date})
+        update_meeting(
+            data_dir, meeting_id, expected_version=1, fields={"meeting_date": "2026-10-20"}
+        )
     elif kind == "segment text":
         update_current_generation_segment_text(
             data_dir, meeting_id, segment_ids[0], **transcript, text="Edited after notes."
@@ -1440,6 +1438,19 @@ def _edit_source(data_dir, meeting_id, generation_id, segment_ids, riley_id, kin
         add_current_generation_speaker(data_dir, meeting_id, **transcript, display_name="Casey")
 
 
+def test_notes_made_while_the_meeting_was_undated_read_stale_after_the_v26_fill(tmp_path):
+    # Before v26 an undated meeting stored a NULL snapshot date; v26 then filled the meeting's date.
+    data_dir = tmp_path / "data"
+    meeting_id, generation_id, _ = seed_completed_transcript(data_dir, meeting_date="2026-10-19")
+    revision = _publish(data_dir, meeting_id, generation_id, source_version=1)
+    assert revision["source_state"] == "current"
+    with sqlite3.connect(database_path(data_dir)) as connection:
+        connection.execute("DROP TRIGGER notes_sources_update_guard")
+        connection.execute("UPDATE notes_sources SET meeting_date = NULL")
+
+    assert get_note(data_dir, revision["id"])["source_state"] == "stale"
+
+
 @pytest.mark.parametrize(
     ("kind", "versions", "state"), _SOURCE_EDITS, ids=[case[0] for case in _SOURCE_EDITS]
 )
@@ -1448,7 +1459,7 @@ def test_each_edit_bumps_its_version_and_only_a_source_edit_marks_notes_stale(
 ):
     data_dir = tmp_path / "data"
     meeting_id, generation_id, segment_ids = seed_completed_transcript(
-        data_dir, meeting_date=None if kind == "date added" else "2026-10-19"
+        data_dir, meeting_date="2026-10-19"
     )
     riley = add_current_generation_speaker(
         data_dir,
@@ -1472,17 +1483,11 @@ def test_each_edit_bumps_its_version_and_only_a_source_edit_marks_notes_stale(
     assert _stored(data_dir, revision) == before
 
 
-@pytest.mark.parametrize(
-    ("meeting_date", "attempts"),
-    [("2026-10-19", ("2026-10-20", None)), (None, ("2026-10-20",))],
-    ids=["change and delete a date", "add a date"],
-)
-def test_source_edits_stay_locked_until_the_worker_has_stopped_but_a_title_does_not(
-    tmp_path, meeting_date, attempts
-):
+def test_source_edits_stay_locked_until_the_worker_has_stopped_but_a_title_does_not(tmp_path):
+    attempts = ("2026-10-20",)
     data_dir = tmp_path / "data"
     meeting_id, generation_id, segment_ids = seed_completed_transcript(
-        data_dir, meeting_date=meeting_date
+        data_dir, meeting_date="2026-10-19"
     )
     riley = add_current_generation_speaker(
         data_dir,

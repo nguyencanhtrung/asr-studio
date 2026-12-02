@@ -33,7 +33,7 @@ import time
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -995,17 +995,10 @@ class EgressObserverProcess:
         return evidence
 
 
-def open_undated_history_meeting(
-    page: Any, meeting_id: str, *, on_stage: Callable[[str], None]
-) -> None:
-    """Open an undated meeting through the browser's calendar history path."""
-    on_stage("select_undated_calendar_group")
-    undated_group = page.locator("#mini-calendar .cal-undated")
-    undated_group.wait_for(state="visible", timeout=10_000)
-    undated_group.click(timeout=10_000)
-
-    on_stage("open_matching_day_panel_link")
-    meeting_link = page.locator(f'#day-panel-list a[href="/meetings/{meeting_id}"]')
+def open_history_meeting(page: Any, meeting_id: str, *, on_stage: Callable[[str], None]) -> None:
+    """Open a meeting through the recent list's history link."""
+    on_stage("open_recent_list_link")
+    meeting_link = page.locator(f'#recent-list a[href="/meetings/{meeting_id}"]')
     meeting_link.wait_for(state="visible", timeout=10_000)
     meeting_link.click(timeout=10_000)
 
@@ -1526,7 +1519,12 @@ class SmokeHarness:
         meeting = client.json(
             "POST",
             "/api/meetings",
-            payload={"upload_id": upload_id, "title": title, "language_hint": "en"},
+            payload={
+                "upload_id": upload_id,
+                "title": title,
+                "meeting_date": date.today().isoformat(),
+                "language_hint": "en",
+            },
             expected=(201,),
         )
         meeting_id = meeting.get("id")
@@ -2407,7 +2405,7 @@ print(json.dumps({"observed_schema": observed_schema, "tables": tables,
                     report_stage("open_home")
                     page.goto(f"{self.base_url}/", wait_until="domcontentloaded", timeout=30_000)
 
-                    open_undated_history_meeting(page, meeting_id, on_stage=report_stage)
+                    open_history_meeting(page, meeting_id, on_stage=report_stage)
                     complete_check("history_read")
 
                     report_stage("edit_meeting_title")

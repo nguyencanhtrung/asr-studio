@@ -418,7 +418,6 @@ async def test_source_edit_routes_answer_409_until_the_stopped_worker_releases_t
             {"expected_source_version": 2, "display_name": "Dana"},
         ),
         ("PATCH", meeting, {"expected_metadata_version": 1, "meeting_date": "2026-10-20"}),
-        ("PATCH", meeting, {"expected_metadata_version": 1, "meeting_date": None}),
     ]
 
     async def answers() -> list[tuple[int, str]]:

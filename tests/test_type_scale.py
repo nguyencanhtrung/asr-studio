@@ -115,7 +115,7 @@ def _screens(live, page, meeting_id):
     expect(page.locator("dialog[open]")).to_be_visible()
     yield "new meeting dialog"
     page.locator("#close-dialog").click()
-    page.locator("#open-calendar:visible, #mini-calendar .cal-undated:visible").first.click()
+    page.locator("#open-calendar:visible, #mini-calendar .cal-day.is-today:visible").first.click()
     expect(page.locator("#large-calendar .cal-day").first).to_be_visible()
     yield "calendar"
     page.goto(f"{live.url}/meetings/{meeting_id}")
@@ -708,7 +708,7 @@ def test_header_right_edge_matches_the_content_column_on_every_view(live, signed
     page.goto(f"{live.url}/")
     expect(page.locator("#home-view")).to_be_visible()
     measure("home")
-    page.locator("#open-calendar:visible, #mini-calendar .cal-undated:visible").first.click()
+    page.locator("#open-calendar:visible, #mini-calendar .cal-day.is-today:visible").first.click()
     expect(page.locator("#large-calendar .cal-day").first).to_be_visible()
     measure("calendar")
     page.goto(f"{live.url}/meetings/{meeting_id}")

@@ -529,26 +529,25 @@ def _validate_title(title: object) -> str:
     return title.strip()
 
 
-def _validate_date(meeting_date: object) -> str | None:
-    if meeting_date is not None:
-        if not isinstance(meeting_date, str):
-            raise RecordingError(400, "invalid_meeting_date", "Use a YYYY-MM-DD meeting date.")
-        try:
-            parsed_date = date.fromisoformat(meeting_date)
-        except ValueError:
-            raise RecordingError(
-                400, "invalid_meeting_date", "Use a valid YYYY-MM-DD meeting date."
-            ) from None
-        if parsed_date.isoformat() != meeting_date:
-            raise RecordingError(400, "invalid_meeting_date", "Use a YYYY-MM-DD meeting date.")
-        if not 1000 <= parsed_date.year <= 9999:
-            raise RecordingError(400, "invalid_meeting_date", "Use a YYYY-MM-DD meeting date.")
+def _validate_date(meeting_date: object) -> str:
+    if not isinstance(meeting_date, str):
+        raise RecordingError(400, "invalid_meeting_date", "Use a YYYY-MM-DD meeting date.")
+    try:
+        parsed_date = date.fromisoformat(meeting_date)
+    except ValueError:
+        raise RecordingError(
+            400, "invalid_meeting_date", "Use a valid YYYY-MM-DD meeting date."
+        ) from None
+    if parsed_date.isoformat() != meeting_date:
+        raise RecordingError(400, "invalid_meeting_date", "Use a YYYY-MM-DD meeting date.")
+    if not 1000 <= parsed_date.year <= 9999:
+        raise RecordingError(400, "invalid_meeting_date", "Use a YYYY-MM-DD meeting date.")
     return meeting_date
 
 
 def _validate_meeting(
     title: object, meeting_date: object, language_hint: object
-) -> tuple[str, str | None, str]:
+) -> tuple[str, str, str]:
     normalized_title = _validate_title(title)
     normalized_date = _validate_date(meeting_date)
     if not isinstance(language_hint, str) or language_hint not in {"en", "vi"}:
@@ -764,9 +763,9 @@ def _search_key(text: str) -> str:
 
 
 def list_meetings(data_dir: Path, *, query: str | None = None) -> dict[str, object]:
-    """Meeting history: newest meeting date first, undated last, title search over all rows.
+    """Meeting history: newest meeting date first, title search over all rows.
 
-    ``recent`` ignores the search and holds at most three dated meetings.
+    ``recent`` ignores the search and holds at most three meetings.
     """
     with _connect(data_dir) as connection:
         rows = connection.execute(
@@ -779,7 +778,7 @@ def list_meetings(data_dir: Path, *, query: str | None = None) -> dict[str, obje
             "FROM meetings JOIN recordings ON recordings.meeting_id = meetings.id "
             "LEFT JOIN extension_recording_sessions AS sessions "
             "ON sessions.id = recordings.extension_session_id "
-            "ORDER BY meetings.meeting_date IS NULL, meetings.meeting_date DESC, "
+            "ORDER BY meetings.meeting_date DESC, "
             "meetings.created_at DESC, meetings.rowid DESC"
         ).fetchall()
     from asr_studio.processing import processing_state
@@ -792,7 +791,7 @@ def list_meetings(data_dir: Path, *, query: str | None = None) -> dict[str, obje
     return {
         "meetings": matches,
         "total": len(items),
-        "recent": [item for item in items if item["meeting_date"] is not None][:3],
+        "recent": items[:3],
     }
 
 

@@ -231,7 +231,7 @@ def test_recording_date_is_read_locally_before_upload_and_only_audio_is_sent(
     page.on(
         "request", lambda request: requests.append((request.method, urlsplit(request.url).path))
     )
-    dialog = _open_dialog(page)
+    dialog = _open_dialog(page, date=None)
     page.locator("#recording-file").set_input_files(str(video))
     expect(page.locator("#meeting-date-input")).to_have_value(expected)
     expect(page.locator("#meeting-date-help")).to_have_text(
@@ -262,8 +262,10 @@ def test_recording_date_is_read_locally_before_upload_and_only_audio_is_sent(
     assert [stream["codec_type"] for stream in probe(stored)["streams"]] == ["audio"]
 
 
-def test_date_metadata_is_optional_and_a_manual_date_is_preserved(live, signed_in, tmp_path):
-    source = make_video(tmp_path / "undated.mp4")
+def test_date_metadata_prefills_a_missing_date_blocks_create_and_a_manual_date_is_preserved(
+    live, signed_in, tmp_path
+):
+    source = make_video(tmp_path / "nodate.mp4")
     dated = tmp_path / "dated.mp4"
     _ffmpeg(
         "-i",
@@ -275,17 +277,20 @@ def test_date_metadata_is_optional_and_a_manual_date_is_preserved(live, signed_i
         str(dated),
     )
     _context, page = signed_in()
-    _open_dialog(page)
+    dialog = _open_dialog(page, date=None)
     page.locator("#recording-file").set_input_files(str(source))
+    page.locator("#meeting-name").fill("Họp không ngày")
+    page.locator('input[name="language_hint"][value="en"]').check()
     expect(page.locator("#meeting-date-help")).to_have_text(
-        "Tự điền từ metadata nếu có; bạn có thể nhập hoặc sửa ngày."
+        "Tự điền từ metadata nếu có; nếu không, nhập ngày họp."
     )
     expect(page.locator("#meeting-date-input")).to_have_value("")
+    expect(page.locator("#meeting-date-input")).to_have_attribute("required", "")
+    expect(dialog.get_by_role("button", name="Tạo cuộc họp")).to_be_disabled()
+    expect(page.locator("#create-guidance")).to_contain_text("Nhập ngày họp hợp lệ")
     page.locator("#meeting-date-input").fill("2026-10-16")
+    expect(dialog.get_by_role("button", name="Tạo cuộc họp")).to_be_enabled()
     page.locator("#recording-file").set_input_files(str(dated))
-    expect(page.locator("#meeting-date-help")).to_have_text(
-        "Tự điền từ metadata nếu có; bạn có thể nhập hoặc sửa ngày."
-    )
     expect(page.locator("#meeting-date-input")).to_have_value("2026-10-16")
 
 
