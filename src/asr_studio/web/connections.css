@@ -2237,6 +2237,11 @@ button.provider-overview-row:focus-visible {
     gap: 6px;
   }
 
+  /* Three display modes with icons do not fit two columns: stack them, one line each. */
+  .settings-field .language-options:has(> .theme-swatch) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   #settings-panel-about > .connection-ledger {
     padding-right: 14px;
     padding-left: 14px;

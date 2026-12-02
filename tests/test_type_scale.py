@@ -412,7 +412,7 @@ def test_the_chatgpt_usage_link_is_a_control_size(browser_runtime, width):  # no
     context, page, _ = signed_in_page(
         browser, live, api=api, viewport={"width": width, "height": 900}
     )
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=True)
     open_account_details(page)
     link = page.get_by_role("link", name="Xem mức sử dụng ChatGPT")
     expect(link).to_be_visible()

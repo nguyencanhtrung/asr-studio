@@ -612,10 +612,15 @@ def route_providers_online(page, live, **statuses):
     )
 
 
-def click_launcher(page, launcher):
-    """Click a visible launcher; an offline (hidden) one is reached via the gear and its tab."""
+def click_launcher(page, launcher, *, online):
+    """Click an online launcher; an offline (hidden) one is reached via the gear and its tab.
+
+    The caller states which; the matching visibility is asserted before acting, so a wrong
+    expectation fails here instead of silently taking the other path.
+    """
     button = page.locator(launcher)
-    if button.is_visible():
+    if online:
+        expect(button).to_be_visible()
         button.click()
     else:
         expect(button).to_be_hidden()
@@ -625,9 +630,9 @@ def click_launcher(page, launcher):
         page.locator(f"#settings-tab-{provider}").click()
 
 
-def open_connection_dialog(page, launcher="#launcher-chatgpt"):
+def open_connection_dialog(page, launcher="#launcher-chatgpt", *, online):
     reveal_launchers(page)
-    click_launcher(page, launcher)
+    click_launcher(page, launcher, online=online)
     expect(page.locator("#connections-dialog")).to_be_visible()
 
 
@@ -687,7 +692,7 @@ def test_chatgpt_login_model_verification_and_disconnect(browser_runtime):
     expect(page.locator("#launcher-chatgpt")).to_have_attribute("data-state", "disconnected")
     assert page.evaluate("document.documentElement.dataset.theme") == "light"
 
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     expect(page.get_by_role("button", name="Continue with ChatGPT")).to_be_visible()
     page.get_by_role("button", name="Continue with ChatGPT").click()
     expect(page.get_by_role("button", name="Hủy đăng nhập")).to_be_visible()
@@ -777,13 +782,13 @@ def test_chatgpt_remote_callback_import_and_explicit_registration_recreation(
     if language == "en":
         page.evaluate("localStorage.setItem('asr-studio:lang', 'en')")
         page.reload(wait_until="domcontentloaded")
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
 
     page.get_by_role("button", name="Continue with ChatGPT").click()
     expect(page.locator("#connection-callback")).to_be_visible()
     page.locator("#connection-callback-input").fill("unfinished callback")
     page.locator("#connections-close").click()
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     expect(page.locator("#connection-callback-input")).to_have_value("")
     api.callback_error = "invalid_callback_url"
     page.locator("#connection-callback-input").fill("invalid callback")
@@ -888,7 +893,7 @@ def test_replayed_chatgpt_callback_is_not_persisted_or_retried(browser_runtime):
     live, browser = browser_runtime
     api = MockProviderApi()
     context, page, _ = signed_in_page(browser, live, api=api)
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     page.get_by_role("button", name="Continue with ChatGPT").click()
     callback = (
         "http://127.0.0.1:8765/auth/chatgpt/callback?state=ui-test-state&code=replayed-secret"
@@ -991,7 +996,7 @@ def test_settings_dialog_focus_boundaries_stay_inside_native_dialog(browser_runt
     context, page, _ = signed_in_page(
         browser, live, api=api, viewport={"width": 390, "height": 780}
     )
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=True)
     focusables = """() => {
       const selector = [
         "#connections-dialog button",
@@ -1079,14 +1084,14 @@ def test_google_button_opens_dialog_at_antigravity_and_tracks_its_status(browser
 
     expect(google).to_be_visible()  # the connected provider is the only launcher shown
     expect(openai).to_be_hidden()
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=True)
     assert body.evaluate("element => element.scrollTop") == 0
     page.locator("#connections-close").click()
     expect(google).to_be_focused()
 
     # A fresh page: the model sections are still hidden when Google is clicked, as on first use.
     page.reload()
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=True)
     expect(page.locator("#antigravity-model")).to_have_value("gemini-3-pro-high")
     assert_landed_on_antigravity(page)
     expect(page.locator("#antigravity-status")).to_have_text("Đã kết nối")
@@ -1147,7 +1152,7 @@ def test_google_button_lands_on_antigravity_when_chatgpt_sections_render_above(b
     google = page.locator("#launcher-antigravity")
 
     # First use: the ChatGPT sections render above the heading while the loads are in flight.
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=True)
     expect(page.locator("#connection-model")).to_have_value("gpt-6.1-sol")
     expect(page.locator("#antigravity-model")).to_have_value("gemini-3-pro-high")
     assert_landed_on_antigravity(page)
@@ -1159,7 +1164,7 @@ def test_google_button_lands_on_antigravity_when_chatgpt_sections_render_above(b
     expect(google).to_be_focused()
 
     # The OpenAI opener still starts at the top, ChatGPT sections shown, focus outside Antigravity.
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=True)
     assert page.locator(".connections-body").evaluate("element => element.scrollTop") == 0
     expect(page.locator("#antigravity-title")).not_to_be_focused()
     page.locator("#connections-close").click()
@@ -1183,7 +1188,7 @@ def test_slow_page_load_status_cannot_overwrite_state_read_through_the_dialog(br
     expect(google).to_have_attribute("aria-label", "Kết nối Google: đang kiểm tra trạng thái")
 
     # The user opens the dialog and disconnects both providers while that read is pending.
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
     open_account_details(page, "antigravity")
     page.locator("#antigravity-disconnect").click()
     page.locator("#antigravity-disconnect-confirm-button").click()
@@ -1249,7 +1254,7 @@ def test_google_button_shows_an_error_when_its_status_cannot_be_read(browser_run
             status=500, content_type="application/json", body=json.dumps({"detail": "unavailable"})
         ),
     )
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=True)
 
     expect(google).to_have_attribute("data-state", "error")
     expect(google).to_have_attribute("aria-label", "Kết nối Google: không đọc được trạng thái")
@@ -1261,7 +1266,7 @@ def test_google_button_shows_an_error_when_its_status_cannot_be_read(browser_run
 def test_antigravity_login_catalog_verification_and_disconnect(browser_runtime):
     live, browser = browser_runtime
     context, page, api = signed_in_page(browser, live)
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
 
     expect(page.get_by_role("heading", name="Google Antigravity", level=4)).to_be_visible()
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
@@ -1312,7 +1317,7 @@ def test_antigravity_status_poll_recovers_after_status_only_get_failure(browser_
     live, browser = browser_runtime
     context, page, api = signed_in_page(browser, live)
     api.next_antigravity_poll_error = {"code": "provider_timeout", "status": 503}
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
     expect(page.locator("#antigravity-login-link")).to_have_attribute(
         "href", "https://accounts.google.com/o/oauth2/auth?state=test"
@@ -1343,7 +1348,7 @@ def test_antigravity_input_is_trimmed_transient_and_not_retried(browser_runtime)
     context, page, api = signed_in_page(browser, live)
     api.antigravity_polls = ["pending"] * 10
     api.next_antigravity_input_error = {"code": "provider_busy", "status": 409}
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
     expect(page.locator("#antigravity-input")).to_be_focused()
     redirect = "https://127.0.0.1/omp/callback?code=omp-secret"
@@ -1409,7 +1414,7 @@ def test_synthetic_verify_quota_and_busy_errors_are_single_mutations(
         api.next_antigravity_verification_error = error
         launcher = "#launcher-antigravity"
         verify_path = "/api/providers/antigravity/verify"
-    open_connection_dialog(page, launcher)
+    open_connection_dialog(page, launcher, online=False)
     page.get_by_role("button", name="Kiểm tra").click()
     error_message = (
         "#connection-error-message" if provider == "chatgpt" else "#antigravity-error-message"
@@ -1459,7 +1464,7 @@ def test_saved_verification_summary_is_rendered_for_each_provider(browser_runtim
         expected_model = "gemini-3-pro-high"
 
     context, page, _ = signed_in_page(browser, live, api=api)
-    open_connection_dialog(page, launcher)
+    open_connection_dialog(page, launcher, online=True)
     expect(page.locator(row)).to_be_visible()
     expect(page.locator(summary)).to_contain_text(expected_model)
     assert "2026" in page.locator(summary).inner_text()
@@ -1471,7 +1476,7 @@ def test_saved_verification_summary_is_rendered_for_each_provider(browser_runtim
         api.antigravity_verification = None
     page.locator("#connections-close").click()
     page.reload(wait_until="domcontentloaded")
-    open_connection_dialog(page, launcher)
+    open_connection_dialog(page, launcher, online=True)
     expect(page.locator(row)).to_be_hidden()
     context.close()
 
@@ -1515,7 +1520,7 @@ def test_antigravity_reconnect_error_refreshes_status_and_hides_stale_controls(
     api.antigravity_failure_code = error_code
     if operation == "models":
         api.antigravity_failure_operation = operation
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
 
     if operation == "verify":
         expect(page.locator("#antigravity-status")).to_have_text("Đã kết nối")
@@ -1550,7 +1555,7 @@ def test_restored_antigravity_login_missing_on_server_expires_locally(browser_ru
         ["antigravity-session", future],
     )
     page.reload(wait_until="domcontentloaded")
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
 
     expect(page.get_by_role("button", name="Kết nối Google Antigravity")).to_be_visible()
     assert page.evaluate("sessionStorage.getItem('asr.antigravity.pendingLogin')") is None
@@ -1564,7 +1569,7 @@ def test_missing_antigravity_login_can_be_cancelled_without_sticking(browser_run
     live, browser = browser_runtime
     context, page, api = signed_in_page(browser, live)
     api.antigravity_polls = ["pending"] * 10
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
     expect(page.locator("#antigravity-cancel")).to_be_visible()
 
@@ -1594,7 +1599,7 @@ def test_expired_antigravity_login_clears_unsent_input(browser_runtime):
     live, browser = browser_runtime
     context, page, api = signed_in_page(browser, live)
     api.antigravity_polls = ["pending", "expired"]
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
     expect(page.locator("#antigravity-input")).to_be_focused()
     page.locator("#antigravity-input").fill("unsent-redirect-value")
@@ -1616,7 +1621,7 @@ def test_expired_restored_antigravity_login_is_discarded_without_polling(browser
     )
     api.calls.clear()
     page.reload(wait_until="domcontentloaded")
-    open_connection_dialog(page, "#launcher-antigravity")
+    open_connection_dialog(page, "#launcher-antigravity", online=False)
 
     expect(page.get_by_role("button", name="Kết nối Google Antigravity")).to_be_visible()
     assert page.evaluate("sessionStorage.getItem('asr.antigravity.pendingLogin')") is None
@@ -1631,7 +1636,7 @@ def test_login_cancel_expiry_and_api_errors(browser_runtime):
         "code": "STATUS_TEMPORARILY_UNAVAILABLE",
         "message": "Chưa đọc được trạng thái đăng nhập. Hãy thử lại.",
     }
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     page.get_by_role("button", name="Continue with ChatGPT").click()
     expect(page.locator("#connection-error-message")).to_have_text(
         "Chưa đọc được trạng thái đăng nhập. Hãy thử lại.", timeout=6000
@@ -1673,7 +1678,7 @@ def test_luna_effort_is_saved_and_used_for_verification(browser_runtime, model_i
         "reasoning_effort": "default",
     }
 
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     expect(page.locator("#connection-model")).to_have_value(model_id)
     expect(page.locator("#connection-effort")).to_be_enabled()
     page.locator("#connection-effort").select_option("max")
@@ -1690,7 +1695,7 @@ def test_luna_effort_is_saved_and_used_for_verification(browser_runtime, model_i
     ) in api.calls
 
     page.locator("#connections-close").click()
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=True)
     expect(page.locator("#connection-effort")).to_have_value("max")
     context.close()
 
@@ -1718,7 +1723,7 @@ def test_unavailable_model_is_preserved_and_dialog_is_accessible_on_mobile(brows
 
     page.reload()  # the connected OpenAI launcher is now online and visible in the drawer
     expect(page.locator("#launcher-chatgpt")).to_have_attribute("data-state", "connected")
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=True)
     expect(page.locator("#connection-status")).to_have_text("Đã kết nối")
     expect(page.locator("#connection-model option").first).to_have_text(
         "gpt-retired — không khả dụng với tài khoản này"
@@ -1771,7 +1776,7 @@ def test_provider_reconnect_error_refreshes_status_without_replaying_verify(
     api.preferences = {"provider": "chatgpt", "models": {"chatgpt": "gpt-6.1-sol"}}
     api.provider_failure_operation = operation
     api.provider_failure_code = error_code
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     if operation != "models":
         expect(page.locator("#connection-status")).to_have_text("Đã kết nối")
 
@@ -1809,7 +1814,7 @@ def test_local_auth_401_does_not_mark_provider_reconnect(browser_runtime):
     context, page, api = signed_in_page(browser, live)
     api.status = "connected"
     api.preferences = {"provider": "chatgpt", "models": {"chatgpt": "gpt-6.1-sol"}}
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     expect(page.locator("#connection-status")).to_have_text("Đã kết nối")
     provider_reads_before = sum(
         method == "GET" and path == "/api/providers" for method, path, _ in api.calls
@@ -1832,11 +1837,11 @@ def test_local_auth_401_does_not_mark_provider_reconnect(browser_runtime):
 def test_pending_login_survives_reload_and_can_be_cancelled(browser_runtime):
     live, browser = browser_runtime
     context, page, api = signed_in_page(browser, live)
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     page.get_by_role("button", name="Continue with ChatGPT").click()
     expect(page.get_by_role("button", name="Hủy đăng nhập")).to_be_visible()
     page.reload(wait_until="domcontentloaded")
-    open_connection_dialog(page)
+    open_connection_dialog(page, online=False)
     expect(page.get_by_role("button", name="Hủy đăng nhập")).to_be_visible()
     page.get_by_role("button", name="Hủy đăng nhập").click()
     expect(page.locator("#connection-message")).to_have_text("Đã hủy đăng nhập ChatGPT.")
@@ -1849,7 +1854,7 @@ def test_separate_browser_profiles_replace_pending_login_and_show_notice(browser
     live, browser = browser_runtime
     api = MockProviderApi()
     first_context, first_page, _ = signed_in_page(browser, live, api=api)
-    open_connection_dialog(first_page)
+    open_connection_dialog(first_page, online=False)
     first_page.get_by_role("button", name="Continue with ChatGPT").click()
     expect(first_page.get_by_role("button", name="Hủy đăng nhập")).to_be_visible()
     first_id = json.loads(
@@ -1857,7 +1862,7 @@ def test_separate_browser_profiles_replace_pending_login_and_show_notice(browser
     )["id"]
 
     second_context, second_page, _ = signed_in_page(browser, live, api=api)
-    open_connection_dialog(second_page)
+    open_connection_dialog(second_page, online=False)
     second_page.get_by_role("button", name="Continue with ChatGPT").click()
     expect(second_page.get_by_role("button", name="Hủy đăng nhập")).to_be_visible()
 
@@ -1902,7 +1907,34 @@ def test_sidebar_launchers_show_only_online_providers(browser_runtime, openai, g
     )
     row = page.locator(".sidebar .connection-launchers")
     visible = page.locator(".sidebar .connection-launcher:visible")
+    # Wait for the first provider read to be applied, not the initial markup.
+    page.wait_for_function(
+        """() => ["#launcher-chatgpt", "#launcher-antigravity"].every(selector => {
+          const state = document.querySelector(selector).dataset.state;
+          return state && state !== "loading";
+        })"""
+    )
     expect(visible).to_have_count(online)
+    layout = page.evaluate(
+        """() => {
+          const node = selector => document.querySelector(selector);
+          const footer = node(".sidebar-footer").getBoundingClientRect();
+          const meta = node(".sidebar-footer-meta");
+          return {
+            height: footer.height,
+            metaOffset: meta.getBoundingClientRect().top - footer.top,
+            padding: parseFloat(getComputedStyle(node(".sidebar-footer")).paddingTop),
+            metaMargin: parseFloat(getComputedStyle(meta).marginTop),
+          };
+        }"""
+    )
+    if online == 0:
+        # No empty band: the meta divider sits one footer padding plus its own margin below the top.
+        assert layout["metaOffset"] <= layout["padding"] + layout["metaMargin"] + 1, layout
+        assert layout["height"] < 130, layout
+    else:
+        # Footer height is the reserved 9rem + 18px (162px), as on main, for 1 and 2 launchers.
+        assert abs(layout["height"] - 162) <= 1, layout
     expect(page.locator("#launcher-local")).to_be_hidden()
     expect(page.locator("#launcher-local")).to_have_attribute("hidden", "")
     if online == 0:

@@ -252,6 +252,15 @@ textarea:focus-visible {
   font-size: var(--text-label);
 }
 
+/* No launcher online: the row is hidden, so the footer drops the height reserved for it. */
+.sidebar:has(.connection-launchers[hidden]) {
+  --sidebar-footer-height: 4.5rem;
+}
+
+.sidebar-footer:has(> .connection-launchers[hidden]) {
+  min-height: 0;
+}
+
 .sidebar-footer-meta {
   display: flex;
   width: 100%;
@@ -3773,10 +3782,8 @@ textarea:focus-visible {
 
 /* Footer launchers: borderless text buttons on the sidebar background; only online providers render (hidden otherwise). */
 .sidebar .connection-launchers { display: flex; width: 100%; justify-content: center; gap: 7px; }
-.sidebar .connection-launchers[hidden], .sidebar .connection-launcher[hidden] { display: none; }
-.sidebar .connection-launcher { display: inline-flex; position: static; flex: 1 1 0; width: auto; height: auto; min-height: 33px; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 5px; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: var(--ink-2); cursor: pointer; font-size: var(--control-font-size); font-weight: 600; transition: background-color 150ms ease, color 150ms ease; }
+.sidebar .connection-launcher { display: inline-flex; position: static; flex: 1 1 0; width: auto; height: auto; min-height: 33px; min-width: 0; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 5px; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: var(--ink-2); cursor: pointer; font-size: var(--control-font-size); font-weight: 600; transition: background-color 150ms ease, color 150ms ease; }
 .sidebar .connection-launchers[data-count="1"] .connection-launcher { flex: 0 1 auto; min-width: 50%; }
-.sidebar .connection-launcher { min-width: 0; }
 /* Three launchers: tighter gap/padding, and the name shrinks with an ellipsis instead of overflowing. */
 .sidebar .connection-launchers[data-count="3"] { gap: 2px; }
 .sidebar .connection-launchers[data-count="3"] .connection-launcher { gap: 4px; padding: 5px 3px; }

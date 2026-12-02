@@ -153,7 +153,7 @@ def test_provider_buttons_still_open_the_same_dialog_at_their_section(live, sign
     route_providers_online(page, live)  # online providers are the ones with a sidebar launcher
     page.goto(f"{live.url}/")
     expect(page.locator("#launcher-antigravity")).to_be_visible()
-    click_launcher(page, "#launcher-antigravity")
+    click_launcher(page, "#launcher-antigravity", online=True)
     expect(page.locator("#connections-dialog")).to_be_visible()
     expect(page.locator("#antigravity-title")).to_be_focused()
     page.keyboard.press("Escape")
@@ -662,7 +662,7 @@ def test_in_forced_colors_only_the_selected_section_draws_a_border(live, signed_
 def test_a_disconnected_provider_hides_what_only_an_account_can_use(live, signed_in):
     _context, page = signed_in(viewport={"width": 1280, "height": 800})
     page.goto(f"{live.url}/")
-    click_launcher(page, "#launcher-chatgpt")
+    click_launcher(page, "#launcher-chatgpt", online=False)
     expect(page.locator("#connection-state-badge")).to_have_text("Chưa kết nối")
     expect(page.locator("#antigravity-badge")).to_have_text("Chưa kết nối")
     expect(page.get_by_role("heading", name="OpenAI", level=4)).to_be_visible()
@@ -674,14 +674,14 @@ def test_a_disconnected_provider_hides_what_only_an_account_can_use(live, signed
     expect(page.locator("#connection-verification-section")).to_be_hidden()
     expect(page.locator("#connection-sign-in")).to_be_visible()
     page.keyboard.press("Escape")
-    click_launcher(page, "#launcher-antigravity")
+    click_launcher(page, "#launcher-antigravity", online=False)
     expect(page.locator("#antigravity-account-details")).to_have_attribute("open", "")
     expect(page.locator("#antigravity-ledger")).to_be_hidden()
     expect(page.locator("#antigravity-verification-section")).to_be_hidden()
     expect(page.locator("#antigravity-sign-in")).to_be_visible()
     # A disconnect whose remote revocation is unconfirmed sends the user to this page.
     page.keyboard.press("Escape")
-    click_launcher(page, "#launcher-chatgpt")
+    click_launcher(page, "#launcher-chatgpt", online=False)
     expect(page.locator(".connection-usage-link")).to_be_visible()
 
 
@@ -1432,3 +1432,21 @@ def test_provider_tab_keeps_no_stuck_focus_ring_and_phone_row_lists_every_sectio
         "el => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX !== 'visible'"
     )
     assert overflow(page) <= 0
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_display_mode_options_stay_one_line_at_phone_widths(live, signed_in, width):
+    _context, page = signed_in(viewport={"width": width, "height": 800})
+    page.goto(f"{live.url}/")
+    open_section(page, "Giao diện")
+    fieldsets = page.locator("#settings-panel-theme fieldset")
+    language = fieldsets.nth(0).locator("label").all()
+    modes = fieldsets.nth(1).locator("label").all()
+    assert len(modes) == 3
+    line = "e => parseFloat(getComputedStyle(e).fontSize)"
+    reference = round(language[0].bounding_box()["height"])
+    for label in [*language, *modes]:
+        span = label.locator("span")
+        assert span.bounding_box()["height"] <= span.evaluate(line) * 1.8, label.inner_text()
+        assert round(label.bounding_box()["height"]) == reference, label.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
