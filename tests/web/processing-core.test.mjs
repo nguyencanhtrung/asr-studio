@@ -1031,3 +1031,60 @@ test("#277 F: retry notes posts only the snapshot and recipe displayed at click"
     confirmed_recipe_version: 2,
   });
 });
+
+test("selectProcessing collapses succeeded workflows unless action, error, or notice is active", () => {
+  const succeeded = apiWorkflow({
+    state: "succeeded",
+    source: WITH_GENERATION,
+    transcription: apiStep("transcription", "succeeded", null),
+    notes: apiStep("notes", "succeeded", null, { source_snapshot_id: "snapshot-1", recipe_version: 2 }),
+  });
+
+  const quiet = selectProcessing({ ...initialState, meetingId: "meeting-1", visible: true, workflow: succeeded });
+  assert.equal(quiet.visible, true);
+  assert.equal(quiet.autoOpen, false);
+
+  const withError = selectProcessing({
+    ...initialState,
+    meetingId: "meeting-1",
+    visible: true,
+    workflow: succeeded,
+    error: { code: "network_error", text: { text: "err" } },
+  });
+  assert.equal(withError.autoOpen, true);
+
+  const withNotice = selectProcessing({
+    ...initialState,
+    meetingId: "meeting-1",
+    visible: true,
+    workflow: succeeded,
+    notice: { text: "done" },
+  });
+  assert.equal(withNotice.autoOpen, true);
+
+  const withAction = selectProcessing({
+    ...initialState,
+    meetingId: "meeting-1",
+    visible: true,
+    workflow: succeeded,
+    action: { kind: "retry_notes", requestId: "retry_notes-1", phase: "reading" },
+  });
+  assert.equal(withAction.autoOpen, true);
+
+  for (const state of ["waiting", "running", "needs_attention", "canceled"]) {
+    const activeView = selectProcessing({
+      ...initialState,
+      meetingId: "meeting-1",
+      visible: true,
+      workflow: apiWorkflow({
+        state,
+        source: WITH_GENERATION,
+        transcription: apiStep("transcription", state === "succeeded" ? "succeeded" : "waiting", null),
+        notes: apiStep("notes", "waiting", null),
+      }),
+    });
+    assert.equal(activeView.autoOpen, true, `expected autoOpen=true for ${state}`);
+  }
+
+  assert.equal(selectProcessing(initialState).autoOpen, false);
+});

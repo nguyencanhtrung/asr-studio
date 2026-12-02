@@ -756,3 +756,54 @@ def test_stage_and_workflow_saves_refresh_shared_version_without_losing_drafts(
         assert actual_workflow["asr"]["language"] == "en"
     finally:
         context.close()
+
+
+def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapses(
+    live, signed_in
+):
+    meeting_id = _seed_ready_processing_meeting(live, "Completed automatic workflow")
+    with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
+        connection.execute(
+            "UPDATE processing_workflows SET state = 'succeeded', attention_reason = NULL "
+            "WHERE meeting_id = ?",
+            (meeting_id,),
+        )
+        connection.execute(
+            "UPDATE processing_steps SET state = 'succeeded', waiting_reason = NULL "
+            "WHERE workflow_id IN (SELECT id FROM processing_workflows WHERE meeting_id = ?)",
+            (meeting_id,),
+        )
+        connection.commit()
+
+    context, page = signed_in(viewport={"width": 1440, "height": 900})
+    try:
+        page = open_page(context, live, f"/meetings/{meeting_id}")
+        expect(page.locator("#meeting-title")).to_have_text("Completed automatic workflow")
+        status_bar = page.locator("#meeting-status-bar")
+        panel = page.locator("#automatic-processing-panel")
+        toggle = page.locator("#processing-details-toggle")
+
+        expect(status_bar).to_be_visible()
+        expect(panel).to_be_hidden()
+        expect(toggle).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+
+        # DOM order: .meeting-status-bar precedes #automatic-processing-panel.
+        assert page.evaluate(
+            """() => {
+                const bar = document.getElementById('meeting-status-bar');
+                const auto = document.getElementById('automatic-processing-panel');
+                return Boolean(bar.compareDocumentPosition(auto) & Node.DOCUMENT_POSITION_FOLLOWING);
+            }"""
+        )
+
+        toggle.click()
+        expect(panel).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        assert panel.bounding_box()["y"] >= status_bar.bounding_box()["y"] + status_bar.bounding_box()["height"]
+
+        toggle.click()
+        expect(panel).to_be_hidden()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+    finally:
+        context.close()

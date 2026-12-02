@@ -1204,6 +1204,7 @@ hoặc cũ không được phép đổi trạng thái record hợp lệ.
 Core sở hữu lát `processing` trong store history; runner thực hiện fetch, timer và
 `meeting.refresh`. State giữ `meetingId`, `loadId`, workflow, `visible`/`hidden`,
 `readId`/`readPending`, `pollId`/`pollPending`, một `action`, lỗi và thông báo.
+Khung `#automatic-processing-panel` đặt ngay dưới thanh trạng thái `.meeting-status-bar`: tự động mở khi workflow đang chờ, đang chạy, cần chú ý, bị hủy hoặc có action/lỗi/thông báo; khi workflow ở trạng thái `succeeded` và không có action/lỗi/thông báo, khung đóng mặc định và mở/đóng qua nút **Chi tiết xử lý** (`#processing-details-toggle`).
 Workflow có trạng thái riêng từ server; core không tự suy ra đã lưu transcript/notes. Core giữ
 `skipped` là trạng thái riêng, lấy từ recipe và step durable. Khi stage bị tắt, copy không được
 khẳng định output tương ứng đã được tạo.

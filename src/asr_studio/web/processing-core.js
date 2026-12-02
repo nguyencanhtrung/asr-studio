@@ -664,7 +664,7 @@ function sourceText(source, workflow = null, { holdReason = null, canConfirm = f
 
 export function selectProcessing(state) {
   const workflow = state.workflow;
-  if (!workflow) return { visible: false, workflow: null, steps: [], actions: {}, message: null, error: state.error, notice: state.notice, action: state.action };
+  if (!workflow) return { visible: false, autoOpen: false, workflow: null, steps: [], actions: {}, message: null, error: state.error, notice: state.notice, action: state.action };
   const action = state.action;
   const intent = action?.intended;
   const asrEnabled = stageEnabled(workflow, "asr");
@@ -701,8 +701,10 @@ export function selectProcessing(state) {
         : action?.kind === "retry_notes" && intent?.source_snapshot_id
           ? t("Tạo lại notes từ bản transcript đã lưu · cài đặt phiên bản {recipe}.", { recipe: intent.recipe_version })
           : null;
+  const autoOpen = workflow.state !== "succeeded" || Boolean(action) || Boolean(state.error) || Boolean(state.notice);
   return {
     visible: true,
+    autoOpen,
     workflow,
     steps: [
       { kind: "transcription", label: "Transcript", ...transcript },
