@@ -491,13 +491,17 @@ Store: `combine({ chatgpt, antigravity, launcher })`; mọi reducer thấy mọi
 | bất kỳ | kết quả với `loadId` cũ | không đổi | |
 | trang vừa tải | `header-requested` rồi kết quả | ChatGPT: đặt trạng thái chỉ khi `headerGen = loadId` (chưa có lượt tải mới hơn), sai thì nút `error`; Google: đặt nút chỉ khi chưa có trạng thái | `fetch provider/header` |
 
-The **Connections overview** (panel title **AI Provider**) is read-only: each provider row shows text status and the selected model; **OpenAI** and **Google Antigravity** open child pages, **Local AI** is disabled with **Coming later**; **Automatic processing** is reached only from its own nav item. No one-shot scroll state or effect remains; each opener selects the child page directly.
+The **Overview** (panel title **Tổng quan**) is read-only: each provider row shows text status and the selected model; **OpenAI** and **Google Antigravity** open child pages, **Local AI** is disabled with **Coming later**; **Automatic processing** is reached only from its own nav item. No one-shot scroll state or effect remains; each opener selects the child page directly.
 
 The Settings section state (`launcher.section`: `ai`, `openai`, `antigravity`, `processing`, `asr`, `diarization`, `devices`, `extension`, `theme`, `about`; `local` is disabled) opens the overview, provider page or `action.section`, and clears `asr-studio:settings-section` when the language page reopens. `settings-section-selected` changes the page. On phones the tab row contains only the eight top-level sections (`ai`, `processing`, `asr`, `diarization`, `devices`, `extension`, `theme`, `about`) and child pages provide a back link; desktop keeps the sub-items in the same list and skips **Local AI** in arrow-key navigation. Provider pages place the status, model, **Reasoning effort**, **Save**, **Check with synthetic data** and an always-present account disclosure in order; the disclosure is closed in a steady connected state and open while disconnected or while sign-in, an error, confirmation or focus requires it. The account rows are hidden when no account data exists. Its marker rotates over 150 ms, with the existing reduced-motion override removing that transition. Language and display mode remain owned by `i18n.js` and `theme.js`, outside the store.
 
 Settings groups the desktop navigation into providers, models and processing,
 recording and connections, and application preferences (#284). Automatic
-processing and ASR are peers in the model group. From 900 CSS pixels, provider
+processing and ASR are peers in the model group. Group titles are plain
+uppercase text; each nav item has one leading 16px line icon (static inline SVG,
+`aria-hidden`), and the icon's left edge matches the title text. Every page
+kicker reads `<group title> / <item label>` from the nav, in both languages.
+From 900 CSS pixels, provider
 model and effort fields share a row; narrower layouts stack them. The modal,
 account disclosures, Save, synthetic test, usage and authentication actions keep
 their existing behavior. At 680 CSS pixels and below, existing top-level tabs

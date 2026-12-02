@@ -3545,7 +3545,17 @@ loses the undated bucket. Old notes snapshots without a date show **—**.
 **Compatibility.** Forward-only data fill. The migration does not bump metadata or notes
 source versions, but notes made while a meeting was undated kept a NULL snapshot date, so
 after the fill they read stale (accurate: they were written without a date) and can be
-regenerated. Clients that send no date get 400.
+regenerated. Clients that send no date get 400. A v25 binary cannot open a v26 database; roll back from a backup. PR #302.
 
 **Tag / target.** UX, data. Targets: `storage.py`, `recordings.py`, `routes.py`, upload
 dialog, meeting editor, calendar.
+
+### Settings rail: item icons and uniform kickers
+
+**Problem.** Group titles carried icons and indented their items, the gap between groups was small, and page kickers followed no rule (`AI & PROVIDERS`, `MODEL / PIPELINE`, one shared `LOCAL AI / MODEL CATALOG`).
+
+**Change.** Group titles are plain text; every nav item has a leading 16px static SVG icon aligned with the title text. The indent rule is removed and group spacing grows. "Tổng quan kết nối" becomes "Tổng quan". Each page kicker reads `<group title> / <item label>`, with matching English strings. Browser tests derive the expected kicker from the nav DOM and check icon alignment.
+
+PR #301.
+
+**Tag / target:** design, UX. Target: Settings modal rail, `shell.html`, `connections.css`, `i18n.js`.

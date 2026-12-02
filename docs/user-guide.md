@@ -795,13 +795,13 @@ retry. The app also continues pending deletions at startup.
 The sidebar has two status buttons: **OpenAI** (ChatGPT) and **Google** (Antigravity).
 Each shows **Connected**, **Not connected**, **Sign in again** or **Unavailable**, and opens the
 **Settings** dialog at that provider. The **Settings** gear next to the GitHub link (on a phone,
-the last button in the top bar) opens the same dialog at **AI Provider**. The desktop list contains
-the read-only **AI Provider** overview and its sub-items **OpenAI**, **Google Antigravity**, disabled
-**Local AI** (**Coming later**) and **Automatic processing**, followed by **ASR Model**, **Devices**,
-**Theme** and **About**. On phones only the top-level items remain in the row; provider and
+the last button in the top bar) opens the same dialog at **Overview**. The desktop list has four sections: **Provider**
+(**Overview**, **OpenAI**, **Google Antigravity**, disabled **Local AI** with **Coming later**),
+**Models and processing** (**Automatic processing**, **ASR Model**, **Diarization**), **Recording and
+connections** (**Devices**, **Chrome Extension**) and **Application** (**Theme**, **About**). On phones only the top-level items remain in the row; provider and
 processing pages have a back link.
 
-- **AI Provider:** sign in, model, **Reasoning effort**, synthetic check and disconnect for each provider.
+- **OpenAI / Google Antigravity:** sign in, model, **Reasoning effort**, synthetic check and disconnect for each provider.
 - **Automatic processing:** choose the transcription model, transcript language, notes provider and notes output language.
 - **ASR Model:** see [Check the ASR models](#check-the-asr-models).
 - **Devices:** create extension pairing codes, choose their expiry, inspect the server endpoint and revoke paired devices.

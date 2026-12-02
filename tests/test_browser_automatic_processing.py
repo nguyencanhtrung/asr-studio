@@ -148,7 +148,7 @@ def test_settings_show_explicit_recipe_and_waiting_reason_in_vi_then_en_dark(liv
     asr_link = page.get_by_role("link", name="ASR Model")
     expect(asr_link).to_have_count(1)
     expect(asr_link).to_have_attribute("href", "#settings-panel-asr")
-    provider_link = page.get_by_role("link", name="AI Provider")
+    provider_link = page.get_by_role("link", name="Tổng quan", exact=True)
     expect(provider_link).to_have_count(1)
     expect(provider_link).to_have_attribute("href", "#settings-panel-ai")
 

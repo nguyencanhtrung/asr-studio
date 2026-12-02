@@ -147,10 +147,6 @@
   outline-offset: -2px;
 }
 
-.settings-subtab {
-  padding-left: 24px;
-}
-
 .settings-subtab[aria-disabled="true"] {
   color: var(--ink-3);
   cursor: not-allowed;
@@ -1741,11 +1737,6 @@ button.provider-overview-row:focus-visible {
 .settings-nav-group:first-child {
   margin-top: 0;
 }
-@media (min-width: 681px) {
-  #settings-tab-processing {
-    padding-left: 12px;
-  }
-}
 @media (min-width: 900px) {
   .connection-model-section form {
     display: grid;
@@ -1834,10 +1825,6 @@ button.provider-overview-row:focus-visible {
 
 .settings-tab:focus-visible {
   outline-offset: -2px;
-}
-
-.settings-subtab {
-  padding-left: 24px;
 }
 
 .settings-tab-state {
@@ -3059,8 +3046,13 @@ button.provider-overview-row:focus-visible {
   font-size: 0.75rem;
 }
 
-/* Navigation rail: 12px items, mono 10px uppercase group titles with a 14px icon. */
+/* Navigation rail: 12px items with a leading 16px line icon, plain mono 10px uppercase group titles. */
 #connections-dialog .settings-tab {
+  display: grid;
+  grid-template-columns: 16px auto;
+  align-items: center;
+  justify-content: start;
+  column-gap: 10px;
   font-size: 0.75rem;
   font-weight: 400;
   border-radius: 6px;
@@ -3071,13 +3063,13 @@ button.provider-overview-row:focus-visible {
 }
 
 #connections-dialog .settings-tab .settings-tab-state {
+  grid-column: 2;
   font-size: 0.75rem;
 }
 
+/* The group title text starts where the item icon starts: 12px inset plus the 1px tab border. */
 #connections-dialog .settings-nav-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  margin-inline-start: 13px;
   font-family: var(--font-mono);
   font-size: 0.625rem;
   font-weight: 600;
@@ -3086,17 +3078,13 @@ button.provider-overview-row:focus-visible {
   text-transform: uppercase;
 }
 
-.settings-nav-icon {
-  flex: none;
-  width: 14px;
-  height: 14px;
+#connections-dialog .settings-nav-group:not(:first-child) {
+  margin-top: 26px;
 }
 
-/* Items start where the group title text starts: inset 12px + icon 14px + gap 6px, less the 1px tab border. */
-@media (min-width: 681px) {
-  #connections-dialog .settings-tab {
-    padding-inline-start: 31px;
-  }
+.settings-nav-icon {
+  width: 16px;
+  height: 16px;
 }
 
 /* Page header: mono kicker, serif title, 13px lede. Every section shows it, sub-pages included. */
