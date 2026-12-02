@@ -1,0 +1,58 @@
+# v0.3.0 release evidence
+
+Draft. Rows marked `TODO(root)` need input before the release decision.
+
+## Candidate
+
+| Field | Value |
+| --- | --- |
+| Version and tag | `0.3.0 / v0.3.0` |
+| Source commit | `TODO(root): candidate commit` |
+| Preparation base | `7aab9af850de0d3a858e589b97e78ca6a7bcfbad` (origin/main) |
+| Previous release | `v0.2.8` / `d902ecec4fdab450514f0a1ac73e226d977d20c8` |
+| Changed areas | UI and text, storage (schema 20 to 26), ASR and diarization model per run, Notes recipe and provider settings, Chrome extension stage policy |
+| Storage schema | 20 in v0.2.8, 26 in v0.3.0 (forward-only) |
+| Image, dependencies, native runtime | Unchanged. `git diff --stat v0.2.8 origin/main -- Dockerfile pyproject.toml uv.lock third_party` is empty. The version bump touches `pyproject.toml` and `uv.lock` only for the project version. |
+| Decision date | `TODO(root)` |
+| CI (base) | [Pipeline on main 7aab9af: success](https://github.com/nguyencanhtrung/asr-studio/actions/runs/46804137670) |
+| CI (candidate) | `TODO(root): candidate-commit CI run link` |
+| Release decision | `TODO(root)` |
+
+## Artifacts
+
+| Platform | Registry digest | Configuration digest | Inventory | Source archive and SHA-256 | Publication checks |
+| --- | --- | --- | --- | --- | --- |
+| amd64 | `TODO(tag pipeline)` | `TODO(tag pipeline)` | `TODO(tag pipeline)` | `TODO(tag pipeline)` | `TODO(tag pipeline)` |
+| arm64 | `TODO(tag pipeline)` | `TODO(tag pipeline)` | `TODO(tag pipeline)` | `TODO(tag pipeline)` | `TODO(tag pipeline)` |
+
+Combined manifest digest: `TODO(tag pipeline)`
+
+## Checks and measurements
+
+| Check | Evidence | Original result | Report or run | Scope or omission reason |
+| --- | --- | --- | --- | --- |
+| UI or text: browser scenarios with synthetic fixtures | NEW | `TODO(root)` | `TODO(root): candidate CI run` | Required-date dialog, Settings, Transcript, Notes, extension stage controls. Candidate CI runs the browser suites. |
+| Storage: integration tests and persistence smoke | NEW | `TODO(root)` | `TODO(root): candidate CI run` | v26 migration tests (NULL date fill, triggers). |
+| Storage: upgrade test v0.2.8 to v0.3.0 | NEW | PASS | Local script, synthetic data, base `7aab9af` | v0.2.8 code seeds schema 20 (dated and undated meetings, transcripts, cited Notes); main opens a copy: schema 26, NULL dates filled from `created_at`, other row counts unchanged, NULL insert/update rejected, `/api/meetings` and Notes return 200, undated-era Notes read stale, v0.2.8 refuses the upgraded database. Does not exercise `update.sh --apply`. |
+| ASR and diarization (model per run): fixed audio sample on the affected path | NOT_RUN | UNKNOWN | none | NOT_RUN — pending user decision. |
+| ASR and diarization: quality and timing measurement on GPU | NOT_RUN | UNKNOWN | none | NOT_RUN — pending user decision. |
+| Notes and provider: fixed transcript samples with the affected configuration | NOT_RUN | UNKNOWN | none | NOT_RUN — pending user decision. Synthetic-provider integration tests run in CI. |
+| Notes: quality, calls and latency measurement | NOT_RUN | UNKNOWN | none | NOT_RUN — pending user decision. |
+| Image, dependency or native runtime | Not required | not applicable | none | No change to the image inputs; see Candidate. Per-platform inventory and source bundle still come from the tag pipeline. |
+| Fresh source installation: `scripts/offline-smoke.py --mode source` | NOT_RUN | UNKNOWN | none | Needs a local Docker build with network fetches, real ASR and diarization on GPU and an authorized two-voice WAV. Pending user decision; run from the release tag. |
+| Fresh image installation: `scripts/offline-smoke.py --mode pull` | NOT_RUN | UNKNOWN | none | Runs from the release tag after publication. |
+
+## Benchmark configuration
+
+No new or reused benchmark report. No performance claim is made.
+
+## Limitations and blockers
+
+- Native Windows ([#245](https://github.com/nguyencanhtrung/asr-studio/issues/245)) and macOS ([#246](https://github.com/nguyencanhtrung/asr-studio/issues/246)) Chrome profile acceptance remain open.
+- Schema 26 is forward-only. A v0.2.8 binary refuses the migrated database. Rollback needs the cold backup.
+- Sidebar launchers and theme options ship in [#303](https://github.com/nguyencanhtrung/asr-studio/pull/303); merge it before the candidate is frozen.
+
+Synthetic provider checks: `TODO(root)` (scope: no real provider authentication or inference)
+Real provider authentication and inference: NOT_RUN — pending user decision
+Fresh source installation: NOT_RUN — pending user decision
+Fresh image installation: NOT_RUN until the tag pipeline publishes the image

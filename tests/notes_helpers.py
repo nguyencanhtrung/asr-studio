@@ -46,7 +46,7 @@ def seed_completed_transcript(
     data_dir: Path,
     *,
     title: str = "Planning meeting",
-    meeting_date: str | None = "2026-10-19",
+    meeting_date: str = "2026-10-19",
 ) -> tuple[str, str, list[str]]:
     initialize(data_dir)
     meeting_id = seed_meeting(data_dir, title, meeting_date, duration_seconds=30.0)

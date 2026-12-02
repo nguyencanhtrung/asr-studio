@@ -8,7 +8,7 @@ Từ vựng dùng để mô tả việc chuyển bản ghi cuộc họp thành t
 Người trực tiếp nhập bản ghi, theo dõi xử lý và duyệt kết quả trong ứng dụng. V1 có một người vận hành; những người tham gia cuộc họp không mặc nhiên là người sử dụng ứng dụng.
 
 **Cuộc họp (Meeting)**:
-Buổi trao đổi có nội dung cần được tổng kết, khác với lần hệ thống xử lý bản ghi của buổi đó. Ngày họp là ngày diễn ra buổi trao đổi khi đã được xác nhận.
+Buổi trao đổi có nội dung cần được tổng kết, khác với lần hệ thống xử lý bản ghi của buổi đó. Ngày họp là ngày diễn ra buổi trao đổi; mọi cuộc họp đều có ngày họp.
 
 **Bản ghi (Recording)**:
 Nguồn âm thanh hoặc video chứa nội dung cuộc họp. File nguồn do người dùng cung cấp và bản sao âm thanh do ứng dụng quản lý là hai đối tượng riêng.
@@ -38,11 +38,11 @@ _Avoid_: Transcript
 Một phiên bản meeting notes có thể được xem, chỉnh sửa và chọn để xuất. Tạo lại notes từ transcript sinh một bản mới và giữ bản trước.
 
 **Nguồn tạo notes (Notes source)**:
-Tập nội dung làm cơ sở cho một bản notes, gồm transcript, tên người nói của cuộc họp và ngày họp đã nhập nếu có.
+Tập nội dung làm cơ sở cho một bản notes, gồm transcript, tên người nói của cuộc họp và ngày họp của cuộc họp.
 _Avoid_: Bản ghi, notes cũ
 
 **Bản chụp nguồn (Notes source snapshot)**:
-Bản giữ nguyên nguồn đã dùng để tạo một bản notes, gồm nội dung transcript với các mốc nguồn, tên người nói và ngày họp nếu có. Bản chụp không thay đổi khi người vận hành sửa transcript hoặc tên người nói về sau.
+Bản giữ nguyên nguồn đã dùng để tạo một bản notes, gồm nội dung transcript với các mốc nguồn, tên người nói và ngày họp. Bản chụp tạo trước khi ngày họp thành bắt buộc có thể không có ngày. Bản chụp không thay đổi khi người vận hành sửa transcript hoặc tên người nói về sau.
 _Avoid_: Thế hệ transcript, bản notes
 
 **Lần xử lý bản ghi (Recording processing run)**:

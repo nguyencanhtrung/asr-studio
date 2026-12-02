@@ -19,7 +19,7 @@ const meeting = (id) => ({
   id,
   title: "Weekly",
   metadata_version: 1,
-  meeting_date: null,
+  meeting_date: "2026-10-19",
   notes_source_locked: false,
   transcription: { generation: { id: "g1", status: "complete", source_version: 1, segments: [] }, task: null },
 });
