@@ -3559,3 +3559,13 @@ dialog, meeting editor, calendar.
 PR #301.
 
 **Tag / target:** design, UX. Target: Settings modal rail, `shell.html`, `connections.css`, `i18n.js`.
+
+### Fresh install opens the stage-policy gate
+
+**Problem.** Migration v25 created the stage-policy gate as `disabled / execution_not_ready` on every database, so on a new install Extension recordings were refused with `stage_policy_admission_disabled` until an operator ran the CLI `stage-policy enable`.
+
+**Change.** When `initialize()` finds a database with no prior schema (only the baseline marker), v25 leaves the gate `enabled` with no reason, because no pre-policy process can exist. An upgrade from an earlier schema still gets `disabled / execution_not_ready`; a database already at v25 or later is untouched, so an operator disable persists. Unknown gate formats stay disabled.
+
+**Compatibility.** No schema change. Upgrades behave as before. A fresh database that crashed mid-migration resumes as an upgrade and stays disabled (fail closed).
+
+**Tag / target.** Fix, data. Targets: `storage.py`, `docs/extension-stage-policy.md`, `docs/extension-automatic-processing.md`.

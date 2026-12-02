@@ -172,7 +172,7 @@ def _create_ready_format1_workflow(
         for width, theme, language in product((1440, 390), ("light", "dark"), ("vi", "en"))
     ],
 )
-def test_default_disabled_format1_hold_has_guidance_and_only_cancel_is_keyboard_action(
+def test_disabled_format1_hold_has_guidance_and_only_cancel_is_keyboard_action(
     live, signed_in, width, theme, language
 ):
     context, bootstrap = signed_in(
@@ -181,7 +181,9 @@ def test_default_disabled_format1_hold_has_guidance_and_only_cancel_is_keyboard_
     )
     try:
         context.add_init_script(f"localStorage.setItem('asr-studio:lang', {language!r})")
-        meeting_id = _create_ready_format1_workflow(live, f"{language}-{width}-{uuid.uuid4().hex}")
+        meeting_id = _create_ready_format1_workflow(
+            live, f"{language}-{width}-{uuid.uuid4().hex}", admission="disabled"
+        )
         gate = _processing_request(bootstrap, "/api/processing-stage-policy/v1")
         assert gate["admission"]["state"] == "disabled"
         page = open_page(context, live, f"/meetings/{meeting_id}")

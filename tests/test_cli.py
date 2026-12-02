@@ -47,6 +47,8 @@ def test_stage_policy_cli_requires_acknowledgement_and_reports_cutover_state(
 ):
     data_dir = tmp_path / "data"
     initialize(data_dir)
+    # A fresh install is enabled; model the upgrade state the operator must open.
+    set_processing_stage_gate(data_dir, admission="disabled", reason="execution_not_ready")
     monkeypatch.setenv("ASR_DATA_DIR", str(data_dir))
 
     assert main(["stage-policy", "status", "--json"]) == 0

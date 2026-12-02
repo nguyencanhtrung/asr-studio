@@ -53,6 +53,10 @@ treated as legacy. Before `createAttempted`, a successful capability probe may r
 from the exact stored request. After `createAttempted`, recovery replays that stored request
 without changing its identity, credentials, language, or first body.
 
+A fresh install opens the server admission gate automatically, so Extension recordings process
+without an operator step. An upgrade from a pre-policy release keeps the gate disabled until the
+operator enables it with the acknowledgement below.
+
 The local operator cutover is separate from the extension preference API. Use the current-source
 commands `python -m asr_studio.cli stage-policy status --json`, `disable --reason ...`, and
 `enable --acknowledge-compatible-processes-stopped`; `rollback --reason ...` is the disable path

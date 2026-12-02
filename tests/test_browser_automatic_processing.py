@@ -15,7 +15,7 @@ from test_browser_history import open_page  # noqa: F401
 from test_browser_history import signed_in as signed_in
 
 from asr_studio.extension_ingest import publish_ready_derivative
-from asr_studio.processing import cancel_workflow
+from asr_studio.processing import cancel_workflow, set_processing_stage_gate
 from asr_studio.storage import database_path, initialize
 
 pytestmark = pytest.mark.browser
@@ -172,6 +172,9 @@ def test_settings_show_explicit_recipe_and_waiting_reason_in_vi_then_en_dark(liv
 def test_stage_policy_preserves_dependent_draft_and_focuses_after_conflict(
     live, signed_in, width, theme, language
 ):
+    initialize(live.settings.data_dir)
+    # A fresh install is enabled; this test covers the upgrade-style disabled gate.
+    set_processing_stage_gate(live.settings.data_dir, admission="disabled")
     context, page = signed_in(
         color_scheme=theme,
         viewport={"width": width, "height": 860},
@@ -418,6 +421,8 @@ def test_stage_policy_save_keeps_focus_when_user_moves_during_request(live, sign
         return save_policy(*args, **kwargs)
 
     monkeypatch.setattr(processing_routes, "save_processing_stage_policy", delayed_save)
+    initialize(live.settings.data_dir)
+    set_processing_stage_gate(live.settings.data_dir, admission="disabled")
     context, page = signed_in(viewport={"width": 1440, "height": 900})
     try:
         _open_automatic_processing(page)
@@ -439,6 +444,23 @@ def test_stage_policy_save_keeps_focus_when_user_moves_during_request(live, sign
         assert actual["policy"]["asr"] is False
     finally:
         release.set()
+        context.close()
+
+
+def test_fresh_install_settings_show_no_server_hold(live, signed_in):
+    initialize(live.settings.data_dir)
+    context, page = signed_in(viewport={"width": 1440, "height": 900})
+    try:
+        _open_automatic_processing(page)
+        expect(page.locator("#processing-stage-policy-version")).to_have_text("v1")
+        expect(page.locator("#processing-stage-policy-status")).not_to_contain_text(
+            "Máy chủ chưa cho phép"
+        )
+        assert (
+            _processing_request(page, "/api/processing-stage-policy/v1")["admission"]["state"]
+            == "enabled"
+        )
+    finally:
         context.close()
 
 
