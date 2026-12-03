@@ -762,8 +762,7 @@ def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapse
     meeting_id = _seed_ready_processing_meeting(live, "Completed automatic workflow")
     with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
         connection.execute(
-            "UPDATE processing_workflows SET state = 'succeeded', attention_reason = NULL "
-            "WHERE meeting_id = ?",
+            "UPDATE processing_workflows SET state = 'succeeded' WHERE meeting_id = ?",
             (meeting_id,),
         )
         connection.execute(

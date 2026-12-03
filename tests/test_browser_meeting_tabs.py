@@ -1239,7 +1239,12 @@ def test_notes_tab_holds_the_whole_notes_part(live, signed_in):
         assert panel.locator(selector).count() == 1, selector
         assert page.locator(f"#meeting-panel-transcript {selector}").count() == 0, selector
     # The processing details sit under the status strip, outside the tab panels.
-    assert page.locator("#meeting-status-bar + #notes-task-details + #meeting-tabs").count() == 1
+    assert (
+        page.locator(
+            "#meeting-status-bar + #automatic-processing-panel + #notes-task-details + #meeting-tabs"
+        ).count()
+        == 1
+    )
     assert page.locator("#notes-task-details #notes-steps").count() == 1
     assert page.locator("#meeting-panel-transcript #notes-task-details").count() == 0
     # The saved source is not part of the notes: its card sits in the Transcript tab.
@@ -1822,10 +1827,15 @@ def test_on_a_phone_the_tablist_is_right_under_the_header_and_the_provider_launc
         """() => {
           const box = selector => document.querySelector(selector).getBoundingClientRect();
           const tabs = document.querySelector("#meeting-tabs");
+          let before = tabs.previousElementSibling;
+          while (
+            before
+            && (before.id === "notes-task-details" || before.id === "automatic-processing-panel")
+          ) {
+            before = before.previousElementSibling;
+          }
           return {
-            before: (tabs.previousElementSibling.id === "notes-task-details"
-              ? tabs.previousElementSibling.previousElementSibling
-              : tabs.previousElementSibling).id,
+            before: before ? before.id : null,
             gap: box("#meeting-tabs").top - box("#meeting-status-bar").bottom,
             panel: box("#meeting-panel-transcript").top - box("#meeting-tabs").bottom,
             footerTop: box(".sidebar-footer").top,
