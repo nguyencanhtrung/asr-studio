@@ -9,6 +9,7 @@ import {
   PROTOTYPE,
   bindingFromCapabilities,
   canonicalManifest,
+  isValidDeviceExpiresAt,
   normalizeServerUrl,
   permissionPattern,
   redactedBinding,
@@ -124,4 +125,16 @@ test("the finalize manifest is canonical and contiguous", () => {
   assert.equal(manifest.text, `v1\n0:0:2:${digest}\n1:2:2:${digest}\n`);
   assert.equal(manifest.totalBytes, 4);
   assert.equal(manifest.chunkCount, 2);
+});
+
+test("device expiry validation accepts null, millisecond, and microsecond ISO-8601 timestamps", () => {
+  assert.equal(isValidDeviceExpiresAt(null), true);
+  assert.equal(isValidDeviceExpiresAt("2026-12-03T10:11:11.123Z"), true);
+  assert.equal(isValidDeviceExpiresAt("2026-12-03T10:11:11.123456Z"), true);
+  assert.equal(isValidDeviceExpiresAt("2026-12-03T10:11:11.123456+07:00"), true);
+
+  assert.equal(isValidDeviceExpiresAt("2026-02-30T10:11:11.123456Z"), false);
+  assert.equal(isValidDeviceExpiresAt("2026-12-03T10:11:11.123456"), false);
+  assert.equal(isValidDeviceExpiresAt(12345), false);
+  assert.equal(isValidDeviceExpiresAt(undefined), false);
 });
