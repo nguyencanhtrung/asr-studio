@@ -311,6 +311,25 @@
               <dd id="meeting-source"></dd>
             </div>
           </dl>
+          <div class="meeting-status-bar" id="meeting-status-bar">
+          <ul class="meeting-status-strip" id="meeting-status-strip" aria-label="Trạng thái cuộc họp">
+            <li class="meeting-status-item" id="status-recording" data-state="done"><span aria-hidden="true"></span><span>Bản ghi · Đã lưu</span></li>
+            <li class="meeting-status-item" id="status-transcript" data-state="idle"><span aria-hidden="true"></span><span>Transcript · Chưa chép lời</span></li>
+            <li class="meeting-status-item" id="status-notes" data-state="idle"><span aria-hidden="true"></span><span>Notes · Đang kiểm tra</span></li>
+          </ul>
+          <ul class="meeting-count-pills" id="meeting-count-pills" aria-label="Số liệu transcript" hidden>
+            <li class="meeting-status-item" id="count-segments" data-state="idle"><span aria-hidden="true"></span><span></span></li>
+            <li class="meeting-status-item" id="count-review" data-state="warning"><span aria-hidden="true"></span><span></span></li>
+            <li class="meeting-status-item" id="count-speakers" data-state="idle" hidden><span aria-hidden="true"></span><span></span></li>
+          </ul>
+          <span class="processing-details-slot" id="processing-details-slot">
+            <button class="meeting-details-toggle" id="processing-details-toggle" type="button" aria-controls="notes-task-details" aria-expanded="false" hidden>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M4 14h12" /><circle cx="8" cy="6" r="1.8" fill="var(--surface)" /><circle cx="12" cy="14" r="1.8" fill="var(--surface)" /></svg>
+              <span>Chi tiết xử lý</span>
+              <svg class="meeting-details-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+            </button>
+          </span>
+          </div>
           <section class="automatic-processing-panel" id="automatic-processing-panel" aria-labelledby="automatic-processing-title" hidden>
             <div class="automatic-processing-heading">
               <div>
@@ -331,25 +350,6 @@
               <button class="primary-button" id="automatic-processing-use-source" type="button">Dùng nguồn đang hiển thị</button>
             </div>
           </section>
-          <div class="meeting-status-bar" id="meeting-status-bar">
-          <ul class="meeting-status-strip" id="meeting-status-strip" aria-label="Trạng thái cuộc họp">
-            <li class="meeting-status-item" id="status-recording" data-state="done"><span aria-hidden="true"></span><span>Bản ghi · Đã lưu</span></li>
-            <li class="meeting-status-item" id="status-transcript" data-state="idle"><span aria-hidden="true"></span><span>Transcript · Chưa chép lời</span></li>
-            <li class="meeting-status-item" id="status-notes" data-state="idle"><span aria-hidden="true"></span><span>Notes · Đang kiểm tra</span></li>
-          </ul>
-          <ul class="meeting-count-pills" id="meeting-count-pills" aria-label="Số liệu transcript" hidden>
-            <li class="meeting-status-item" id="count-segments" data-state="idle"><span aria-hidden="true"></span><span></span></li>
-            <li class="meeting-status-item" id="count-review" data-state="warning"><span aria-hidden="true"></span><span></span></li>
-            <li class="meeting-status-item" id="count-speakers" data-state="idle" hidden><span aria-hidden="true"></span><span></span></li>
-          </ul>
-          <span class="processing-details-slot" id="processing-details-slot">
-            <button class="meeting-details-toggle" id="processing-details-toggle" type="button" aria-controls="notes-task-details" aria-expanded="false" hidden>
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M4 14h12" /><circle cx="8" cy="6" r="1.8" fill="var(--surface)" /><circle cx="12" cy="14" r="1.8" fill="var(--surface)" /></svg>
-              <span>Chi tiết xử lý</span>
-              <svg class="meeting-details-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
-            </button>
-          </span>
-          </div>
           <details class="notes-task-details" id="notes-task-details" hidden>
             <summary hidden>Chi tiết xử lý</summary>
             <ol class="notes-steps" id="notes-steps">

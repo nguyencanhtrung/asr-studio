@@ -656,26 +656,62 @@ function renderTabCounts(generation) {
   $("#count-speakers").lastElementChild.textContent = t("{count} người nói", { count: speakers });
 }
 
-// "Chi tiết xử lý" in the status strip discloses the notes panel's existing task details.
+// "Chi tiết xử lý" in the status strip discloses the notes panel's existing task details
+// or a completed automatic-processing workflow when collapsed.
+function automaticProcessingExpandedFor(autoPanel, meetingId) {
+  return Boolean(meetingId)
+    && autoPanel.dataset.expandedMeetingId === meetingId
+    && autoPanel.dataset.userExpanded === "true";
+}
+
+function setAutomaticProcessingExpanded(autoPanel, meetingId, expanded) {
+  if (!meetingId || !expanded) {
+    delete autoPanel.dataset.expandedMeetingId;
+    delete autoPanel.dataset.userExpanded;
+    return;
+  }
+  autoPanel.dataset.expandedMeetingId = meetingId;
+  autoPanel.dataset.userExpanded = "true";
+}
+
 function initProcessingDetailsToggle() {
   const button = $("#processing-details-toggle");
   const details = $("#notes-task-details");
   const panel = $("#meeting-panel-notes");
+  const autoPanel = $("#automatic-processing-panel");
   const sync = () => {
-    button.hidden = details.hidden || panel.hidden;
+    const meetingId = nav().meeting?.id || null;
+    if (autoPanel.dataset.expandedMeetingId && autoPanel.dataset.expandedMeetingId !== meetingId) {
+      setAutomaticProcessingExpanded(autoPanel, null, false);
+    }
+    const processingView = selectProcessing(store.getState().processing);
+    const hasNotesDetails = !details.hidden && !panel.hidden;
+    const hasQuietAuto = Boolean(processingView.visible && !processingView.autoOpen);
+    const expanded = (hasNotesDetails && details.open) || (hasQuietAuto && automaticProcessingExpandedFor(autoPanel, meetingId));
+    button.hidden = !hasNotesDetails && !hasQuietAuto;
     details.toggleAttribute("data-off-tab", panel.hidden);
-    button.setAttribute("aria-expanded", String(details.open));
+    button.setAttribute("aria-expanded", String(expanded));
+    button.setAttribute("aria-controls", hasNotesDetails ? "notes-task-details" : "automatic-processing-panel");
   };
   button.addEventListener("click", () => {
-    details.open = !details.open;
+    const processingView = selectProcessing(store.getState().processing);
+    const hasNotesDetails = !details.hidden && !panel.hidden;
+    const hasQuietAuto = Boolean(processingView.visible && !processingView.autoOpen);
+    const nextOpen = button.getAttribute("aria-expanded") !== "true";
+    if (hasNotesDetails) details.open = nextOpen;
+    if (hasQuietAuto) {
+      setAutomaticProcessingExpanded(autoPanel, nav().meeting?.id || null, nextOpen);
+      autoPanel.hidden = !nextOpen;
+    }
     sync();
   });
   const observer = new MutationObserver(sync);
   observer.observe(details, { attributes: true, attributeFilter: ["hidden", "open"] });
   observer.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   sync();
+  return sync;
 }
-initProcessingDetailsToggle();
+const syncProcessingDetailsToggle = initProcessingDetailsToggle();
 
 // ---- sidebar ----
 
@@ -1265,8 +1301,17 @@ function renderAutomaticProcessing(processing) {
   const view = selectProcessing(processing);
   const panel = $("#automatic-processing-panel");
   const focusedAction = document.activeElement?.closest?.("#automatic-processing-actions button");
-  setProp(panel, "hidden", !view.visible);
-  if (!view.visible) return;
+  const meetingId = nav().meeting?.id || null;
+  if (panel.dataset.expandedMeetingId && panel.dataset.expandedMeetingId !== meetingId) {
+    setAutomaticProcessingExpanded(panel, null, false);
+  }
+  if (!view.visible) {
+    setAutomaticProcessingExpanded(panel, null, false);
+    setProp(panel, "hidden", true);
+    syncProcessingDetailsToggle();
+    return;
+  }
+  setProp(panel, "hidden", !view.autoOpen && !automaticProcessingExpandedFor(panel, meetingId));
   const workflow = view.workflow;
   setAttr($("#automatic-processing-state"), "data-state", workflow.state === "succeeded" ? "done" : workflow.state === "canceled" ? "warning" : workflow.state === "needs_attention" ? "problem" : workflow.state === "running" ? "active" : "idle");
   setProp($("#automatic-processing-state"), "textContent", tr(automaticProcessingStateLabel(workflow, view)));
@@ -1323,6 +1368,7 @@ function renderAutomaticProcessing(processing) {
   setProp(apply, "textContent", action?.kind === "apply_current_settings" ? t("Đang đọc cài đặt…") : t("Áp dụng cài đặt hiện tại"));
   setProp(source, "textContent", action?.kind === "use_current_source" ? t("Đang áp dụng nguồn…") : tr(view.sourceActionLabel));
   setAttr(panel, "aria-busy", busy ? "true" : "false");
+  syncProcessingDetailsToggle();
   if (focusedAction && (focusedAction.hidden || focusedAction.disabled)) {
     const active = document.activeElement;
     if (active !== focusedAction && active !== document.body && active?.isConnected) return;
