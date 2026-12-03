@@ -11,6 +11,9 @@ Evidence: [evidence-v0.3.1.md](evidence-v0.3.1.md)
   - Wired `#processing-details-toggle` (`Chi tiết xử lý` / `Processing details`) in `src/asr_studio/web/history.js` to toggle collapsed completed automatic-processing workflows open/closed while keeping `aria-expanded` in sync and preserving user toggle state across polls on the same meeting.
 - **Host updater (`#306`):**
   - Inspect running container version during host updates and expose `make update` ([#306](https://github.com/nguyencanhtrung/asr-studio/pull/306)).
+- **Chrome extension pairing timestamp fix (`6654980`):**
+  - Updated `ISO_DATE_TIME` in `extensions/chrome/protocol.js` to accept fractional seconds up to 9 digits (including 6-digit microsecond `device_expires_at` values returned by the backend), fixing `protocol_mismatch` when pairing devices with an expiration lifetime.
+  - Added unit tests for `isValidDeviceExpiresAt` in `extensions/chrome/tests/protocol.test.mjs`.
 
 ## Upgrade
 
@@ -21,4 +24,5 @@ Evidence: [evidence-v0.3.1.md](evidence-v0.3.1.md)
 
 - Full CI suite (`Repository and browser tests`, `Quality and browser tests`, `Native Chrome extension tests`, `Build container` for `linux/amd64` and `linux/arm64`) passed on PR [#309](https://github.com/nguyencanhtrung/asr-studio/pull/309) (run [47010185702](https://github.com/nguyencanhtrung/asr-studio/actions/runs/47010185702)).
 - Web unit tests (`node --test tests/web/*.test.mjs`) passed 1024/1024 locally and in CI.
+- Chrome extension unit tests (`node --test extensions/chrome/tests/*.test.mjs`) passed 69/69 locally.
 - No GPU ASR/diarization or real-provider benchmarks were changed or re-run (`NOT_RUN`, scope unchanged from `v0.3.0`).
