@@ -1239,12 +1239,10 @@ def test_notes_tab_holds_the_whole_notes_part(live, signed_in):
         assert panel.locator(selector).count() == 1, selector
         assert page.locator(f"#meeting-panel-transcript {selector}").count() == 0, selector
     # The processing details sit under the status strip, outside the tab panels.
-    assert (
-        page.locator(
-            "#meeting-status-bar + #automatic-processing-panel + #notes-task-details + #meeting-tabs"
-        ).count()
-        == 1
+    selector = (
+        "#meeting-status-bar + #automatic-processing-panel + #notes-task-details + #meeting-tabs"
     )
+    assert page.locator(selector).count() == 1
     assert page.locator("#notes-task-details #notes-steps").count() == 1
     assert page.locator("#meeting-panel-transcript #notes-task-details").count() == 0
     # The saved source is not part of the notes: its card sits in the Transcript tab.
