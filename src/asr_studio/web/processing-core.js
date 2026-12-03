@@ -701,7 +701,8 @@ export function selectProcessing(state) {
         : action?.kind === "retry_notes" && intent?.source_snapshot_id
           ? t("Tạo lại notes từ bản transcript đã lưu · cài đặt phiên bản {recipe}.", { recipe: intent.recipe_version })
           : null;
-  const autoOpen = workflow.state !== "succeeded" || Boolean(action) || Boolean(state.error) || Boolean(state.notice);
+  const hasSkippedStep = workflow.steps.some((step) => step.state === "skipped");
+  const autoOpen = workflow.state !== "succeeded" || hasSkippedStep || Boolean(action) || Boolean(state.error) || Boolean(state.notice);
   return {
     visible: true,
     autoOpen,

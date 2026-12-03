@@ -1071,6 +1071,19 @@ test("selectProcessing collapses succeeded workflows unless action, error, or no
   });
   assert.equal(withAction.autoOpen, true);
 
+  const withSkipped = selectProcessing({
+    ...initialState,
+    meetingId: "meeting-1",
+    visible: true,
+    workflow: apiWorkflow({
+      state: "succeeded",
+      source: WITH_GENERATION,
+      transcription: apiStep("transcription", "succeeded", null),
+      notes: apiStep("notes", "skipped", "skipped_notes_disabled"),
+    }),
+  });
+  assert.equal(withSkipped.autoOpen, true);
+
   for (const state of ["waiting", "running", "needs_attention", "canceled"]) {
     const activeView = selectProcessing({
       ...initialState,

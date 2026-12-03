@@ -758,9 +758,7 @@ def test_stage_and_workflow_saves_refresh_shared_version_without_losing_drafts(
         context.close()
 
 
-def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapses(
-    live, signed_in
-):
+def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapses(live, signed_in):
     meeting_id = _seed_ready_processing_meeting(live, "Completed automatic workflow")
     with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
         connection.execute(
