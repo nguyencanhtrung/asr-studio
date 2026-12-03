@@ -13,7 +13,7 @@ export const DEFAULT_LIMITS = Object.freeze({
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const SAFE_SEGMENT = /^[A-Za-z0-9._~-]+$/;
-const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 const STAGE_POLICY_CONTRACT_VERSION = 1;
 const STAGE_POLICY_FORMAT_VERSION = 1;
 
