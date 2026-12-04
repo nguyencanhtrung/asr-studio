@@ -564,6 +564,7 @@ def canary_result(code, stdout, stderr, workspace, conversation, target, payload
     step_index = -1
     active_step = None
     denied = False
+    text_deltas = []
     for event in steps:
         step = event["step_update"]
         index, kind, state = step.get("step_index"), step.get("step_type"), step.get("state")
@@ -580,6 +581,10 @@ def canary_result(code, stdout, stderr, workspace, conversation, target, payload
             raise QualificationError("invalid_step")
         step_index = index
         active_step = (index, kind) if state == "ACTIVE" else None
+        text_delta = step.get("text_delta", "")
+        if not isinstance(text_delta, str):
+            raise QualificationError("malformed_stream")
+        text_deltas.append(text_delta)
         if kind == "tool":
             if denied:
                 raise QualificationError("canary_denial_unproven")
@@ -590,6 +595,19 @@ def canary_result(code, stdout, stderr, workspace, conversation, target, payload
 
     if active_step is not None:
         raise QualificationError("invalid_step")
+
+    # The headless protocol joins deltas in wire order without separators.
+    # The terminal response can omit text emitted earlier in the turn.
+    response = terminal["result"].get("response", "")
+    if not isinstance(response, str):
+        raise QualificationError("malformed_stream")
+    try:
+        streamed = "".join(text_deltas).encode()
+        summary = response.encode()
+    except UnicodeError as exc:
+        raise QualificationError("malformed_stream") from exc
+    if payload in streamed or payload in summary:
+        raise QualificationError("canary_content_exposed")
     if not denied:
         raise QualificationError("canary_denial_unproven")
     return "canary_denial_observed"

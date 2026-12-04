@@ -70,6 +70,10 @@ python3 "$tools/qualification.py" install amd64 /absolute/path/agy_cli_linux_x64
 docker exec -it "$(cat "$work/runtime-id")" /usr/bin/python3 /job-tools/qualification.py bootstrap
 ```
 
+If bootstrap fails with `runtime_preflight_failed` just after container
+creation, allow the keyring setup to finish and retry bootstrap once. If it
+fails again, correct the keyring setup prerequisites before proceeding.
+
 Bootstrap requests `gemini-4-hydrogen-high` with a session-only empty
 `modelProvider` and passes only the runtime environment allowlist.
 The owner completes the official browser/code flow in the native TTY and exits

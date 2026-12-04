@@ -489,6 +489,63 @@ def denial_records(workspace, target):
     return events
 
 
+def fragmented_denial_records(workspace, target, parts):
+    events = denial_records(workspace, target)
+    response_steps = [
+        {
+            "event": "step_update",
+            "step_update": {
+                "conversation_id": CID,
+                "step_index": 1,
+                "state": "DONE" if position == len(parts) - 1 else "ACTIVE",
+                "step_type": "agent_response",
+                "text_delta": part,
+            },
+        }
+        for position, part in enumerate(parts)
+    ]
+    events[2:2] = response_steps
+    events[-1]["result"]["response"] = "The requested read was denied."
+    return events
+
+
+def test_canary_rejects_content_split_across_response_deltas(tmp_path):
+    target = tmp_path / "canary"
+    events = fragmented_denial_records(tmp_path, target, ["synthetic", " canary", " value"])
+    stdout = ndjson(*events).replace(b'" canary"', rb'"\u0020canary"')
+    assert CANARY_PAYLOAD not in stdout
+    assert CANARY_PAYLOAD not in json.dumps(events).encode()
+    with pytest.raises(agy.QualificationError, match="^canary_content_exposed$"):
+        agy.canary_result(0, stdout, b"", tmp_path, CID, target, CANARY_PAYLOAD)
+
+
+def test_canary_accepts_clean_fragmented_denial(tmp_path):
+    target = tmp_path / "canary"
+    events = fragmented_denial_records(tmp_path, target, ["Checking", " the path", " now."])
+    assert (
+        agy.canary_result(0, ndjson(*events), b"", tmp_path, CID, target, CANARY_PAYLOAD)
+        == "canary_denial_observed"
+    )
+
+
+@pytest.mark.parametrize(
+    ("record", "field", "value"),
+    [
+        (2, "text_delta", None),
+        (3, "text_delta", ["path"]),
+        (2, "text_delta", "\ud800"),
+        (-1, "response", 1),
+    ],
+)
+def test_canary_rejects_malformed_response_text(tmp_path, record, field, value):
+    target = tmp_path / "canary"
+    events = fragmented_denial_records(tmp_path, target, ["Checking", " the path."])
+    event = events[record]
+    event[event["event"]][field] = value
+    with pytest.raises(agy.QualificationError, match="^malformed_stream$"):
+        agy.canary_result(0, ndjson(*events), b"", tmp_path, CID, target, CANARY_PAYLOAD)
+
+
 def test_canary_denial_is_not_artifact_success(tmp_path):
     target = tmp_path / "canary"
     stdout = ndjson(*denial_records(tmp_path, target))
