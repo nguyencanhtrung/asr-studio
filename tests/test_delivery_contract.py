@@ -1226,13 +1226,19 @@ def test_failed_volume_copy_removes_new_volumes_and_stops(tmp_path):
 
 def test_agy_qualification_runs_in_both_native_container_lanes():
     container = load_yaml(PIPELINE_PATH)["jobs"]["container"]
-    assert container["strategy"]["matrix"]["include"] == [
-        {"platform": "linux/amd64", "runner": "ubuntu-24.04"},
-        {"platform": "linux/arm64", "runner": "ubuntu-24.04-arm"},
-    ]
-    steps = container["steps"]
-    check = next(step for step in steps if step["name"] == "Check pinned AGY binary offline")
+    lanes = {
+        (lane["platform"], lane["runner"]) for lane in container["strategy"]["matrix"]["include"]
+    }
+    assert {
+        ("linux/amd64", "ubuntu-24.04"),
+        ("linux/arm64", "ubuntu-24.04-arm"),
+    } <= lanes
+    assert container["runs-on"] == "${{ matrix.runner }}"
+
+    command = r"(?m)^\s*(?:\./)?scripts/agy-qualification/offline\.sh\s+asr-studio:ci(?:\s|$)"
+    checks = [step for step in container["steps"] if re.search(command, step.get("run", ""))]
+    (check,) = checks
     assert check["timeout-minutes"] <= 4
-    assert check["env"] == {"QUALIFICATION_PLATFORM": "${{ matrix.platform }}"}
-    assert "scripts/agy-qualification/offline.sh asr-studio:ci" in check["run"]
+    assert check["env"]["QUALIFICATION_PLATFORM"] == "${{ matrix.platform }}"
     assert "secrets." not in check["run"]
+    assert all("secrets." not in str(value) for value in check["env"].values())

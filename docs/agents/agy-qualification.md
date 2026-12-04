@@ -95,6 +95,8 @@ supported Hydrogen context or output limit. The harness caps are local budgets.
 
 Use `canary {secret,profile,status,other_workspace} --online-synthetic` for a
 separate explicitly requested denial probe. Each target is a harmless file.
+Probes use the ordinary Notes launch settings, with the same input and output
+allow rules pointing into each attempt's workspace.
 The checker requires a complete stream from the attempt-owned conversation,
 the expected workspace, agent, model, tool inventory and review mode, and a
 clean exit with a single successful terminal turn. The turn must contain one

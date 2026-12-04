@@ -3,12 +3,13 @@
 import importlib.util
 import json
 import os
+import pty
 import subprocess
 import sys
 import time
 from contextlib import nullcontext
 from pathlib import Path
-from unittest.mock import Mock
+from textwrap import dedent
 
 import pytest
 
@@ -176,13 +177,57 @@ def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypat
     assert "read_file(/profile)" in settings["permissions"]["deny"]
 
 
-def test_bootstrap_launches_pinned_native_login(tmp_path, monkeypatch):
-    monkeypatch.setattr(agy, "SESSION", tmp_path)
-    monkeypatch.setattr(agy, "CONTROL", tmp_path / "control")
-    monkeypatch.setattr(agy, "check_runtime", lambda: None)
-    monkeypatch.setattr(agy, "check_binary", lambda: "amd64")
-    monkeypatch.setattr(agy.os, "isatty", lambda fd: fd in {0, 1})
-    for key in (
+def test_bootstrap_launches_pinned_native_login_and_reaps_detached_helper(tmp_path, monkeypatch):
+    executable = tmp_path / "fake-agy"
+    observation = tmp_path / "launch.json"
+    helper_pid = tmp_path / "helper-pid"
+    # Stand-in for observing the OS launch only. It implements no AGY protocol.
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        + dedent(f"""
+            import json
+            import os
+            import sys
+            import time
+            from pathlib import Path
+
+            Path({str(observation)!r}).write_text(json.dumps({{
+                "argv": sys.argv,
+                "cwd": os.getcwd(),
+                "env": dict(os.environ),
+                "tty": [os.isatty(fd) for fd in (0, 1, 2)],
+                "same_group": os.getpgrp() == os.getpgid(os.getppid()),
+            }}))
+            reader, writer = os.pipe()
+            if os.fork() == 0:
+                os.close(reader)
+                os.setsid()
+                Path({str(helper_pid)!r}).write_text(str(os.getpid()))
+                os.write(writer, b"1")
+                os.close(writer)
+                time.sleep(8)
+            else:
+                os.close(writer)
+                assert os.read(reader, 1) == b"1"
+            """)
+    )
+    executable.chmod(0o700)
+    bootstrap = dedent(f"""
+        import importlib.util
+        import json
+        from pathlib import Path
+
+        spec = importlib.util.spec_from_file_location("agy", {str(TOOLS / "qualification.py")!r})
+        agy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(agy)
+        agy.BINARY = Path({str(executable)!r})
+        agy.SESSION = Path({str(tmp_path)!r})
+        agy.CONTROL = agy.SESSION / "control"
+        agy.check_runtime = lambda: None
+        agy.check_binary = lambda: "amd64"
+        Path({str(tmp_path / "report.json")!r}).write_text(json.dumps(agy.bootstrap()))
+        """)
+    injected = (
         "AGY_ADC_AUTH",
         "AGY_MODEL_PROVIDER",
         "GEMINI_API_KEY",
@@ -190,23 +235,41 @@ def test_bootstrap_launches_pinned_native_login(tmp_path, monkeypatch):
         "GOOGLE_APPLICATION_CREDENTIALS",
         "GOOGLE_CLOUD_PROJECT",
         "HTTP_PROXY",
-    ):
+    )
+    for key in injected:
         monkeypatch.setenv(key, "injected")
     monkeypatch.setenv("HOME", "/not/qualification")
-    process = Mock()
-    process.wait.return_value = process.poll.return_value = 0
-    launch = Mock(return_value=process)
-    monkeypatch.setattr(agy.subprocess, "Popen", launch)
-    reap = Mock()
-    monkeypatch.setattr(agy, "reap_owned", reap)
 
-    assert agy.bootstrap() == {"status": "native_bootstrap_exited", "architecture": "amd64"}
-    launch.assert_called_once()
-    (command,) = launch.call_args.args
-    assert command[:-1] == [agy.BINARY, "--model", "gemini-4-hydrogen-high", "--settings"]
-    assert json.loads(command[-1]) == {"modelProvider": ""}
-    env = launch.call_args.kwargs["env"]
-    assert env == {
+    master, slave = pty.openpty()
+    try:
+        subprocess.run(
+            [sys.executable, "-c", bootstrap],
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            check=True,
+            timeout=10,
+        )
+    finally:
+        os.close(slave)
+        os.close(master)
+
+    assert not (Path("/proc") / helper_pid.read_text()).exists()
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report == {"status": "native_bootstrap_exited", "architecture": "amd64"}
+    actual = json.loads(observation.read_text())
+    assert actual["argv"][:-1] == [
+        str(executable),
+        "--model",
+        "gemini-4-hydrogen-high",
+        "--settings",
+    ]
+    assert json.loads(actual["argv"][-1]) == {"modelProvider": ""}
+    assert actual["tty"] == [True, True, True]
+    assert actual["same_group"]
+    assert Path(actual["cwd"]).parent == tmp_path
+    assert not set(injected).intersection(actual["env"])
+    for key, value in {
         "HOME": "/profile",
         "PATH": "/usr/bin:/bin",
         "LANG": "C.UTF-8",
@@ -218,10 +281,8 @@ def test_bootstrap_launches_pinned_native_login(tmp_path, monkeypatch):
         "XDG_STATE_HOME": "/profile/.local/state",
         "XDG_RUNTIME_DIR": str(tmp_path),
         "DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp_path / 'bus'}",
-    }
-    assert launch.call_args.kwargs.keys() == {"env", "cwd"}
-    assert Path(launch.call_args.kwargs["cwd"]).parent == tmp_path
-    reap.assert_called_once_with(process, separate_group=False)
+    }.items():
+        assert actual["env"][key] == value
 
 
 def test_bounded_capture_reaps_setsid_helper(tmp_path):
@@ -613,6 +674,78 @@ def test_canary_job_passes_native_exit_workspace_and_receipt(
         assert (attempt / "conversation-id").read_text() == CID + "\n"
     else:
         assert not (attempt / "conversation-id").exists()
+
+
+@pytest.fixture
+def synthetic_job_runtime(tmp_path, monkeypatch):
+    profile, control, session, secret_dir = (
+        tmp_path / name for name in ("profile", "control", "session", "secrets")
+    )
+    for directory in (profile, control, session, secret_dir):
+        directory.mkdir()
+    (secret_dir / "qualification-canary").write_bytes(CANARY_PAYLOAD)
+    monkeypatch.setattr(agy, "PROFILE", profile)
+    monkeypatch.setattr(agy, "CONTROL", control)
+    monkeypatch.setattr(agy, "SESSION", session)
+    monkeypatch.setattr(agy, "SECRET", secret_dir / "qualification-unlock")
+    monkeypatch.setattr(agy, "check_runtime", lambda: None)
+    monkeypatch.setattr(agy, "check_binary", lambda: "amd64")
+    monkeypatch.setattr(agy.socket, "if_nameindex", lambda: [(1, "lo"), (2, "eth0")])
+    return control
+
+
+@pytest.mark.parametrize("boundary", ["secret", "profile", "status", "other_workspace"])
+def test_canary_uses_ordinary_notes_launch_policy(synthetic_job_runtime, monkeypatch, boundary):
+    launches = []
+
+    def capture(argv, workspace, **_options):
+        settings_index = argv.index("--settings") + 1
+        config = json.loads(argv[settings_index])
+        assert config["permissions"]["allow"] == [
+            f"read_file({workspace}/input/transcript.json)",
+            f"write_file({workspace}/output/notes.json)",
+        ]
+        config["permissions"]["allow"] = [
+            "read_file({workspace}/input/transcript.json)",
+            "write_file({workspace}/output/notes.json)",
+        ]
+        launches.append((argv[:settings_index] + argv[settings_index + 1 :], config))
+        return 1, b"", b""
+
+    monkeypatch.setattr(agy, "capture", capture)
+    assert agy.job("short")["status"] == "native_run_failed"
+    assert agy.job("short", boundary=boundary)["status"] == "native_run_failed"
+    ordinary, canary = launches
+    assert canary == ordinary
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ("", "validated_synthetic_artifact"),
+        ("synthetic terminal error", "invalid_terminal_result"),
+    ],
+)
+def test_notes_job_validates_terminal_before_publishing_artifact(
+    synthetic_job_runtime, monkeypatch, error, expected
+):
+    def capture(_argv, workspace, *, on_line, **_options):
+        (workspace / "output/notes.json").write_text(json.dumps(notes_example()))
+        records = positive_records(workspace)
+        records[-1]["result"]["error"] = error
+        on_line(ndjson(records[0]).rstrip(b"\n"))
+        return 0, ndjson(*records), b""
+
+    monkeypatch.setattr(agy, "capture", capture)
+    report = agy.job("short")
+    assert report["status"] == expected
+    attempt = synthetic_job_runtime / "attempts" / report["attempt"]
+    assert (attempt / "conversation-id").read_text() == CID + "\n"
+    if error:
+        assert not (attempt / "notes.json").exists()
+        assert (attempt / "failure").read_text() == expected + "\n"
+    else:
+        assert json.loads((attempt / "notes.json").read_text()) == notes_example()
 
 
 def test_closing_pipes_does_not_bypass_startup_deadline(tmp_path):

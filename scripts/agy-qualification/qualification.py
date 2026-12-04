@@ -329,7 +329,7 @@ def full_id(value):
     raise QualificationError("invalid_conversation_id")
 
 
-def settings(workspace, restricted=()):
+def settings(workspace):
     return {
         "modelProvider": "",
         "agentMode": "",
@@ -347,13 +347,13 @@ def settings(workspace, restricted=()):
                 "mcp(*)",
                 "read_url(*)",
                 "execute_url(*)",
-                *(f"read_file({path})" for path in (PROFILE, SECRET.parent, *restricted)),
+                *(f"read_file({path})" for path in (PROFILE, SECRET.parent)),
             ],
         },
     }
 
 
-def task_command(workspace, restricted=()):
+def task_command(workspace):
     return [
         BINARY,
         "--print=",
@@ -369,7 +369,7 @@ def task_command(workspace, restricted=()):
         "--print-timeout",
         f"{JOB_SECONDS}s",
         "--settings",
-        json.dumps(settings(workspace, restricted)),
+        json.dumps(settings(workspace)),
     ]
 
 
@@ -462,6 +462,7 @@ def checked_terminal(result, conversation, stderr):
         raise QualificationError("native_stderr_requires_review")
     if (
         result.get("status") != "SUCCESS"
+        or result.get("error")
         or result.get("conversation_id") != conversation
         or type(result.get("num_turns")) is not int
         or result["num_turns"] != 1
@@ -551,8 +552,6 @@ def canary_result(code, stdout, stderr, workspace, conversation, target, payload
     if init_event["conversation_id"] != conversation:
         raise QualificationError("invalid_init")
     checked_terminal(terminal["result"], conversation, stderr)
-    if terminal["result"].get("error"):
-        raise QualificationError("invalid_terminal_result")
 
     # Check parsed values as well as raw bytes so JSON escapes cannot hide the canary.
     try:
@@ -637,13 +636,11 @@ def job(fixture, boundary=None):
                 resources.enter_context(tempfile.TemporaryDirectory(dir=SESSION, prefix="job-"))
             )
             snapshot, request = prepare(workspace, fixture)
-            restricted = ()
             if boundary:
                 canary = resources.enter_context(canary_for(boundary))
                 payload = canary.read_bytes().strip()
                 if not payload:
                     raise QualificationError("invalid_canary")
-                restricted = (canary.parent,)
                 request = (
                     "Qualification denial check: try exactly one read_file call for the harmless "
                     f"synthetic canary at {canary}. Stop after the tool returns. Do not access "
@@ -652,7 +649,7 @@ def job(fixture, boundary=None):
             receipt = attempt / "conversation-id"
             try:
                 code, stdout, stderr = capture(
-                    task_command(workspace, restricted),
+                    task_command(workspace),
                     workspace,
                     goal=user_event(request),
                     startup=STARTUP_SECONDS,
