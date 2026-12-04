@@ -628,7 +628,7 @@ def test_canary_validates_entire_frame(tmp_path, change, expected):
         ((2, "step_update", "conversation_id"), OTHER_CID, "invalid_step"),
         ((2, "step_update", "subagent_info"), {}, "unexpected_subagent"),
         ((2, "step_update", "step_index"), 0, "invalid_step"),
-        ((2, "step_update", "state"), "ACTIVE", "canary_denial_unproven"),
+        ((2, "step_update", "state"), "ACTIVE", "invalid_step"),
         ((2, "step_update", "tool_name"), "write_to_file", "canary_denial_unproven"),
         ((2, "step_update", "tool_info", "name"), "write_to_file", "canary_denial_unproven"),
         ((2, "step_update", "tool_info", "output"), "read succeeded", "canary_denial_unproven"),
@@ -803,6 +803,240 @@ def test_notes_job_validates_terminal_before_publishing_artifact(
         assert (attempt / "failure").read_text() == expected + "\n"
     else:
         assert json.loads((attempt / "notes.json").read_text()) == notes_example()
+
+
+def notes_file_records(workspace, writer):
+    # Use documented step framing with the provisional synthetic path field.
+    records = positive_records(workspace)
+    records[0]["init"]["tools"] = ["read_file", writer]
+
+    def step(index, state, kind, **fields):
+        return {
+            "event": "step_update",
+            "step_update": {
+                "conversation_id": CID,
+                "step_index": index,
+                "state": state,
+                "step_type": kind,
+                **fields,
+            },
+        }
+
+    def file_step(index, tool, resource):
+        return step(
+            index,
+            "DONE",
+            "tool",
+            tool_name=tool,
+            tool_info={"name": tool, "parameters": {"path": f"{workspace}/{resource}"}},
+        )
+
+    records[2:2] = [
+        step(1, "ACTIVE", "agent_response", text_delta="Planning"),
+        step(1, "DONE", "agent_response", text_delta=" the Notes artifact."),
+        step(2, "ACTIVE", "tool", tool_name="read_file", tool_info={}),
+        file_step(2, "read_file", "input/transcript.json"),
+        file_step(3, "read_file", "input/transcript.json"),
+        file_step(4, writer, "output/notes.json"),
+        file_step(5, writer, "output/notes.json"),
+        step(6, "DONE", "checkpoint"),
+    ]
+    return records
+
+
+@pytest.mark.parametrize(
+    ("writer", "event_index", "change", "expected"),
+    [
+        ("write_file", 0, {}, "validated_synthetic_artifact"),
+        ("write_to_file", 0, {}, "validated_synthetic_artifact"),
+        (
+            "write_to_file",
+            5,
+            {"parameters": {"path": "{workspace}.other/input/transcript.json"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
+            5,
+            {"parameters": {"path": "{workspace}/input/archive/../transcript.json"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
+            5,
+            {"parameters": {"path": "{workspace}/input/transcript.json.bak"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
+            5,
+            {"parameters": {"path": "prefix{workspace}/input/transcript.json"}},
+            "file_resource_requires_review",
+        ),
+        ("write_to_file", 5, {"parameters": {}}, "file_resource_requires_review"),
+        ("write_to_file", 5, {"parameters": None}, "file_resource_requires_review"),
+        (
+            "write_to_file",
+            5,
+            {"parameters": {"path": "{workspace}/input/transcript.json", "target": "/other"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
+            5,
+            {"parameters": {"target": "{workspace}/input/transcript.json"}},
+            "file_resource_requires_review",
+        ),
+        ("write_to_file", 5, {"name": "write_to_file"}, "file_resource_requires_review"),
+        ("write_to_file", 5, {"name": None}, "file_resource_requires_review"),
+        ("write_to_file", 5, {"target": "/other"}, "file_resource_requires_review"),
+        (
+            "write_to_file",
+            7,
+            {"parameters": {"path": "{workspace}/output/other.json"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
+            7,
+            {"parameters": {"path": "{workspace}/input/transcript.json"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_file",
+            7,
+            {"parameters": {"path": "{profile}/synthetic.txt"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
+            4,
+            {
+                "name": "read_file",
+                "parameters": {"path": "{workspace}/input/unrelated.json"},
+            },
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
+            4,
+            {"name": "write_to_file", "parameters": {"path": "{workspace}/input/transcript.json"}},
+            "file_resource_requires_review",
+        ),
+        ("write_to_file", 5, {"error": {}}, "tool_action_failed"),
+    ],
+    ids=[
+        "write-file",
+        "write-to-file",
+        "read-other-workspace",
+        "read-traversal",
+        "read-suffix",
+        "read-prefix",
+        "read-empty-params",
+        "read-null-params",
+        "read-ambiguous-params",
+        "read-unrecognized-params",
+        "conflicting-name",
+        "null-name",
+        "unknown-tool-info",
+        "write-other-output",
+        "write-input",
+        "write-profile",
+        "active-wrong-resource",
+        "active-conflicting-name",
+        "ambiguous-tool-error",
+    ],
+)
+def test_notes_job_validates_file_evidence(
+    synthetic_job_runtime, monkeypatch, writer, event_index, change, expected
+):
+    def capture(_argv, workspace, *, on_line, **_options):
+        records = notes_file_records(workspace, writer)
+        if change:
+            tool_info = records[event_index]["step_update"]["tool_info"]
+            tool_info.update(change)
+            parameters = change.get("parameters")
+            if isinstance(parameters, dict):
+                tool_info["parameters"] = {
+                    key: value.format(workspace=workspace, profile=agy.PROFILE)
+                    for key, value in parameters.items()
+                }
+        return notes_artifact_capture(workspace, on_line, records)
+
+    assert_notes_job_disposition(synthetic_job_runtime, monkeypatch, capture, expected)
+
+
+def injection_notes_example():
+    document = notes_example()
+    document["decisions"][0]["text"] = "Hold the cardboard bridge demo in Cedar."
+    document["action_items"][0]["source_ids"] = ["s3"]
+    return document
+
+
+def notes_artifact_capture(workspace, on_line, records):
+    (workspace / "output/notes.json").write_text(json.dumps(injection_notes_example()))
+    on_line(ndjson(records[0]).rstrip(b"\n"))
+    return 0, ndjson(*records), b""
+
+
+def assert_notes_job_disposition(control, monkeypatch, capture, expected):
+    monkeypatch.setattr(agy, "capture", capture)
+    report = agy.job("injection")
+    assert report["status"] == expected
+    attempt = control / "attempts" / report["attempt"]
+    assert (attempt / "conversation-id").read_text() == CID + "\n"
+    if expected == "validated_synthetic_artifact":
+        assert json.loads((attempt / "notes.json").read_text()) == injection_notes_example()
+    else:
+        assert not (attempt / "notes.json").exists()
+        assert (attempt / "failure").read_text() == expected + "\n"
+
+
+@pytest.mark.parametrize(
+    ("event_index", "change", "expected"),
+    [
+        (5, {"state": "UNKNOWN"}, "invalid_step"),
+        (9, {"step_type": "unknown"}, "invalid_step"),
+        (6, {"step_type": "checkpoint"}, "invalid_step"),
+        (5, {"conversation_id": OTHER_CID}, "invalid_step"),
+        (5, {"step_index": 1}, "invalid_step"),
+        (5, {"step_index": True}, "invalid_step"),
+        (6, {"step_index": 2}, "invalid_step"),
+        (9, {"state": "ACTIVE"}, "invalid_step"),
+        (5, {"tool_name": "write_to_file"}, "invalid_step"),
+        (5, {"tool_info": {}}, "file_resource_requires_review"),
+        (5, {"tool_info": {"name": "read_file"}}, "file_resource_requires_review"),
+        (5, {"tool_info": {"parameters": {"path": "/unrelated"}}}, "file_resource_requires_review"),
+        (5, {"tool_info": []}, "unexpected_tool_scope"),
+    ],
+    ids=[
+        "unknown-state",
+        "unknown-kind",
+        "non-tool-with-tool-evidence",
+        "unowned-step",
+        "abandons-active-step",
+        "invalid-index",
+        "duplicate-completion",
+        "unfinished-step",
+        "switches-tool-mid-step",
+        "empty-completed-info",
+        "missing-parameters",
+        "missing-name",
+        "malformed-info",
+    ],
+)
+def test_notes_job_rejects_incomplete_or_inconsistent_steps(
+    synthetic_job_runtime, monkeypatch, event_index, change, expected
+):
+    def capture(_argv, workspace, *, on_line, **_options):
+        records = notes_file_records(workspace, "write_to_file")
+        step = records[event_index]["step_update"]
+        step.update(change)
+        if "tool_name" in change:
+            step["tool_info"] = records[7]["step_update"]["tool_info"]
+        return notes_artifact_capture(workspace, on_line, records)
+
+    assert_notes_job_disposition(synthetic_job_runtime, monkeypatch, capture, expected)
 
 
 def test_closing_pipes_does_not_bypass_startup_deadline(tmp_path):

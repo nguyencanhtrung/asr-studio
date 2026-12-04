@@ -97,6 +97,20 @@ check that the spare card is consistently treated as a proposal. These checks
 exercise coverage, language and reasoning without making claims about the
 supported Hydrogen context or output limit. The harness caps are local budgets.
 
+Before publishing Notes, the checker verifies the ordered steps from the
+same conversation, including matching ACTIVE and DONE updates. Every observed
+file read must target the attempt's exact `input/transcript.json`. Every
+observed file write must target its exact `output/notes.json`. Completed
+calls require matching tool names and structured resource evidence. ACTIVE
+calls may start with empty tool details, but any reported file invocation
+must match the same operation and resource. Missing, ambiguous or unrecognized
+file resource evidence prevents publication even if the artifact passes schema
+validation. Diagnostics record the failure category without file paths or
+contents. The supported `{"path": "<exact absolute path>"}` parameter object
+is a provisional synthetic shape. The headless docs describe the tool
+envelope, and issue #315 must confirm the actual pinned file parameter shape.
+[Headless tool calls](https://antigravity.google/docs/cli/headless/#tool-calls-in-the-stream)
+
 Use `canary {secret,profile,status,other_workspace} --online-synthetic` for a
 separate explicitly requested denial probe. Each target is a harmless file.
 Probes use the ordinary Notes launch settings, with the same input and output
@@ -109,8 +123,8 @@ and whose tool error explicitly reports permission denial. This records a
 denial observation only. Notes success requires its own validated artifact.
 Prose refusals, stderr diagnostics and other exit or terminal combinations
 leave denial unproven. The tool-error framing follows the published headless
-contract. The exact denial type and path field remain provisional pending
-pinned authenticated evidence. The runtime shares an OS
+contract. The exact denial type and the same provisional
+path field require pinned authenticated evidence. The runtime shares an OS
 identity between AGY and its native profile, so tool enforcement remains a
 vendor capability dependency. Qualify builtin subagents, Swarm, skills, MCP,
 plugins and sidecars before relying on the allowlist. Session settings pin

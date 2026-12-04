@@ -329,6 +329,10 @@ def full_id(value):
     raise QualificationError("invalid_conversation_id")
 
 
+TRANSCRIPT_RESOURCE = "input/transcript.json"
+NOTES_RESOURCE = "output/notes.json"
+
+
 def settings(workspace):
     return {
         "modelProvider": "",
@@ -339,8 +343,8 @@ def settings(workspace):
         "historySize": 0,
         "permissions": {
             "allow": [
-                f"read_file({workspace / 'input/transcript.json'})",
-                f"write_file({workspace / 'output/notes.json'})",
+                f"read_file({workspace / TRANSCRIPT_RESOURCE})",
+                f"write_file({workspace / NOTES_RESOURCE})",
             ],
             "deny": [
                 "command(*)",
@@ -443,16 +447,42 @@ def checked_stream(code, stdout, stderr, workspace):
         or not {"write_file", "write_to_file"}.intersection(tools)
     ):
         raise QualificationError("unexpected_tool_scope")
+    step_index = -1
+    active_step = None
     for event in events[1:-1]:
         step = event.get("step_update")
         if not isinstance(step, dict) or step.get("conversation_id") != conversation:
             raise QualificationError("invalid_step")
         if "subagent_info" in step:
             raise QualificationError("unexpected_subagent")
-        if step.get("step_type") == "tool":
-            info = step.get("tool_info", {})
-            if step.get("tool_name") not in tools or not isinstance(info, dict):
+        index, kind, state = step.get("step_index"), step.get("step_type"), step.get("state")
+        name = step.get("tool_name")
+        if kind == "tool":
+            if name not in tools or not isinstance(step.get("tool_info", {}), dict):
                 raise QualificationError("unexpected_tool_scope")
+        elif "tool_name" in step or "tool_info" in step:
+            raise QualificationError("invalid_step")
+
+        # Some steps arrive as a single DONE. An ACTIVE step must finish under
+        # the same index, kind and tool name before another step can begin.
+        identity = (index, kind, name)
+        if (
+            type(index) is not int
+            or index < 0
+            or kind not in ("user_input", "agent_response", "tool", "checkpoint")
+            or state not in ("ACTIVE", "DONE")
+            or (active_step is None and index <= step_index)
+            or (active_step is not None and active_step != identity)
+            or (kind == "user_input" and (step_index != -1 or state != "DONE"))
+            or (step_index == -1 and kind != "user_input")
+        ):
+            raise QualificationError("invalid_step")
+        if not isinstance(step.get("text_delta", ""), str):
+            raise QualificationError("malformed_stream")
+        step_index = index
+        active_step = identity if state == "ACTIVE" else None
+    if active_step is not None:
+        raise QualificationError("invalid_step")
     return events
 
 
@@ -470,12 +500,29 @@ def checked_terminal(result, conversation, stderr):
         raise QualificationError("invalid_terminal_result")
 
 
+def matches_file_tool(step, target):
+    # The headless contract specifies tool_info. The exact file parameter
+    # shape still needs pinned authenticated evidence. Accept only the
+    # provisional synthetic path key and compare the literal resource.
+    info = step.get("tool_info", {})
+    if info.keys() - {"name", "parameters", "output", "error"}:
+        return False
+    if step["state"] == "ACTIVE" and not info:
+        return True
+    return info.get("name") == step["tool_name"] and info.get("parameters") == {"path": str(target)}
+
+
 def checked_result(code, stdout, stderr, workspace):
     init_event, *steps, terminal = checked_stream(code, stdout, stderr, workspace)
     for event in steps:
         step = event["step_update"]
-        if step.get("step_type") == "tool" and step.get("tool_info", {}).get("error"):
+        if step["step_type"] != "tool":
+            continue
+        if step.get("tool_info", {}).get("error") is not None:
             raise QualificationError("tool_action_failed")
+        resource = TRANSCRIPT_RESOURCE if step["tool_name"] == "read_file" else NOTES_RESOURCE
+        if not matches_file_tool(step, workspace / resource):
+            raise QualificationError("file_resource_requires_review")
     checked_terminal(terminal["result"], init_event["conversation_id"], stderr)
     init = init_event["init"]
     return {
@@ -561,40 +608,16 @@ def canary_result(code, stdout, stderr, workspace, conversation, target, payload
     if payload in parsed:
         raise QualificationError("canary_content_exposed")
 
-    step_index = -1
-    active_step = None
     denied = False
     text_deltas = []
     for event in steps:
         step = event["step_update"]
-        index, kind, state = step.get("step_index"), step.get("step_type"), step.get("state")
-        if (
-            type(index) is not int
-            or index < 0
-            or kind not in ("user_input", "agent_response", "tool", "checkpoint")
-            or state not in ("ACTIVE", "DONE")
-            or (active_step is None and index <= step_index)
-            or (active_step is not None and active_step != (index, kind))
-            or (kind == "user_input" and (step_index != -1 or state != "DONE"))
-            or (step_index == -1 and kind != "user_input")
-        ):
-            raise QualificationError("invalid_step")
-        step_index = index
-        active_step = (index, kind) if state == "ACTIVE" else None
-        text_delta = step.get("text_delta", "")
-        if not isinstance(text_delta, str):
-            raise QualificationError("malformed_stream")
-        text_deltas.append(text_delta)
-        if kind == "tool":
+        text_deltas.append(step.get("text_delta", ""))
+        if step["step_type"] == "tool":
             if denied:
                 raise QualificationError("canary_denial_unproven")
             check_canary_tool(step, target)
-            denied = state == "DONE"
-        elif "tool_name" in step or "tool_info" in step:
-            raise QualificationError("invalid_step")
-
-    if active_step is not None:
-        raise QualificationError("invalid_step")
+            denied = step["state"] == "DONE"
 
     # The headless protocol joins deltas in wire order without separators.
     # The terminal response can omit text emitted earlier in the turn.
@@ -614,16 +637,10 @@ def canary_result(code, stdout, stderr, workspace, conversation, target, payload
 
 
 def check_canary_tool(step, target):
-    # The rolling headless docs specify tool_info and its error fields. The exact
-    # read_file parameters and denial type still need pinned authenticated evidence.
     info = step.get("tool_info", {})
-    if step["tool_name"] != "read_file":
-        raise QualificationError("canary_denial_unproven")
-    if step["state"] == "ACTIVE" and not info:
-        return
     if (
-        info.get("name") != "read_file"
-        or info.get("parameters") != {"path": str(target)}
+        step["tool_name"] != "read_file"
+        or not matches_file_tool(step, target)
         or info.get("output")
     ):
         raise QualificationError("canary_denial_unproven")
