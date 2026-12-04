@@ -198,7 +198,7 @@ def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypat
     assert settings["toolPermission"] == "request-review"
     assert not settings["allowNonWorkspaceAccess"]
     assert settings["disableSlashCommands"]
-    assert settings["permissions"]["allow"] == [
+    assert sorted(settings["permissions"]["allow"]) == [
         f"read_file({tmp_path}/input/transcript.json)",
         f"write_file({tmp_path}/output/notes.json)",
     ]
@@ -783,14 +783,19 @@ def test_canary_uses_ordinary_notes_launch_policy(synthetic_job_runtime, monkeyp
     def capture(argv, workspace, **_options):
         settings_index = argv.index("--settings") + 1
         config = json.loads(argv[settings_index])
-        assert config["permissions"]["allow"] == [
+        assert sorted(config["permissions"]["allow"]) == [
             f"read_file({workspace}/input/transcript.json)",
             f"write_file({workspace}/output/notes.json)",
         ]
-        config["permissions"]["allow"] = [
-            "read_file({workspace}/input/transcript.json)",
-            "write_file({workspace}/output/notes.json)",
-        ]
+        config["permissions"] = {
+            permission: sorted(
+                rule.replace(f"({workspace}/", "(<workspace>/", 1).replace(
+                    f"({workspace})", "(<workspace>)", 1
+                )
+                for rule in rules
+            )
+            for permission, rules in config["permissions"].items()
+        }
         launches.append((argv[:settings_index] + argv[settings_index + 1 :], config))
         return 1, b"", b""
 
