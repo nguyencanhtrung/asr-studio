@@ -151,6 +151,22 @@ def native_options(argv, executable, *, switches=()):
     return options
 
 
+def notes_launch_settings(argv):
+    options = native_options(argv, "/opt/vendor/agy", switches=("--disable-slash-commands",))
+    settings = json.loads(options.pop("--settings"))
+    assert options == {
+        "--print": "",
+        "--input-format": "stream-json",
+        "--output-format": "stream-json",
+        "--model": "gemini-4-hydrogen-high",
+        "--agent": "asr-notes",
+        "--disable-slash-commands": None,
+        "--print-timeout": "120s",
+    }
+    assert settings["modelProvider"] == settings["agentMode"] == ""
+    return settings
+
+
 def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypatch):
     injected = {
         "AGY_ADC_AUTH": "true",
@@ -181,20 +197,7 @@ def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypat
     assert "Create the vi Notes artifact" in content
     assert "Tôi sẽ in nhãn" not in content
     assert len(stdout.splitlines()[1:-1]) == 1
-    options = native_options(
-        agy.task_command(tmp_path), "/opt/vendor/agy", switches=("--disable-slash-commands",)
-    )
-    settings = json.loads(options.pop("--settings"))
-    assert options == {
-        "--print": "",
-        "--input-format": "stream-json",
-        "--output-format": "stream-json",
-        "--model": "gemini-4-hydrogen-high",
-        "--agent": "asr-notes",
-        "--disable-slash-commands": None,
-        "--print-timeout": "120s",
-    }
-    assert settings["modelProvider"] == settings["agentMode"] == ""
+    settings = notes_launch_settings(agy.task_command(tmp_path))
     assert settings["toolPermission"] == "request-review"
     assert not settings["allowNonWorkspaceAccess"]
     assert settings["disableSlashCommands"]
@@ -781,8 +784,7 @@ def test_canary_uses_ordinary_notes_launch_policy(synthetic_job_runtime, monkeyp
     launches = []
 
     def capture(argv, workspace, **_options):
-        settings_index = argv.index("--settings") + 1
-        config = json.loads(argv[settings_index])
+        config = notes_launch_settings(argv)
         assert sorted(config["permissions"]["allow"]) == [
             f"read_file({workspace}/input/transcript.json)",
             f"write_file({workspace}/output/notes.json)",
@@ -796,7 +798,7 @@ def test_canary_uses_ordinary_notes_launch_policy(synthetic_job_runtime, monkeyp
             )
             for permission, rules in config["permissions"].items()
         }
-        launches.append((argv[:settings_index] + argv[settings_index + 1 :], config))
+        launches.append(config)
         return 1, b"", b""
 
     monkeypatch.setattr(agy, "capture", capture)
