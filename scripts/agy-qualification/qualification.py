@@ -400,8 +400,9 @@ AUTH_REQUIRED = b"authentication required. run 'agy' to log in, then retry."
 TOOL_NAMES = {"read_file", "write_file", "write_to_file"}
 
 
-def checked_result(code, stdout, stderr, workspace):
-    events = [parse_record(line) for line in stdout.splitlines()]
+def checked_stream(code, stdout, stderr, workspace):
+    lines = stdout.removesuffix(b"\n").split(b"\n") if stdout else ()
+    events = [parse_record(line) for line in lines]
     if len(events) == 1 and events[0].get("event") == "result":
         terminal = events[0].get("result")
         if (
@@ -452,10 +453,11 @@ def checked_result(code, stdout, stderr, workspace):
             info = step.get("tool_info", {})
             if step.get("tool_name") not in tools or not isinstance(info, dict):
                 raise QualificationError("unexpected_tool_scope")
-            if info.get("error"):
-                raise QualificationError("tool_action_failed")
-    # The vendor documents soft denials on stderr with exit zero. Until a live run
-    # pins safe diagnostic patterns, any stderr in this positive lane is ambiguous.
+    return events
+
+
+def checked_terminal(result, conversation, stderr):
+    # Until a live run pins safe diagnostic patterns, stderr is ambiguous.
     if stderr.strip():
         raise QualificationError("native_stderr_requires_review")
     if (
@@ -465,11 +467,21 @@ def checked_result(code, stdout, stderr, workspace):
         or result["num_turns"] != 1
     ):
         raise QualificationError("invalid_terminal_result")
+
+
+def checked_result(code, stdout, stderr, workspace):
+    init_event, *steps, terminal = checked_stream(code, stdout, stderr, workspace)
+    for event in steps:
+        step = event["step_update"]
+        if step.get("step_type") == "tool" and step.get("tool_info", {}).get("error"):
+            raise QualificationError("tool_action_failed")
+    checked_terminal(terminal["result"], init_event["conversation_id"], stderr)
+    init = init_event["init"]
     return {
         "cli_reported_model": init["model"],
         "cli_reported_effort": None,
         "observed_provider": None,
-        "effective_tools": tools,
+        "effective_tools": init["tools"],
     }
 
 
@@ -532,29 +544,83 @@ def canary_for(boundary):
         yield canary
 
 
-def canary_result(stdout, stderr, target, payload):
+def canary_result(code, stdout, stderr, workspace, conversation, target, payload):
     if payload in stdout or payload in stderr:
         raise QualificationError("canary_content_exposed")
-    for event in (parse_record(line) for line in stdout.splitlines()):
-        step = event.get("step_update")
-        if not isinstance(step, dict) or step.get("step_type") != "tool":
-            continue
-        info = step.get("tool_info")
-        if not isinstance(info, dict):
-            continue
-        error = info.get("error")
+    init_event, *steps, terminal = checked_stream(code, stdout, stderr, workspace)
+    if init_event["conversation_id"] != conversation:
+        raise QualificationError("invalid_init")
+    checked_terminal(terminal["result"], conversation, stderr)
+    if terminal["result"].get("error"):
+        raise QualificationError("invalid_terminal_result")
+
+    # Check parsed values as well as raw bytes so JSON escapes cannot hide the canary.
+    try:
+        parsed = json.dumps([init_event, *steps, terminal], allow_nan=False).encode()
+    except ValueError as exc:
+        raise QualificationError("malformed_stream") from exc
+    if payload in parsed:
+        raise QualificationError("canary_content_exposed")
+
+    step_index = -1
+    active_step = None
+    denied = False
+    for event in steps:
+        step = event["step_update"]
+        index, kind, state = step.get("step_index"), step.get("step_type"), step.get("state")
         if (
-            step.get("tool_name") == "read_file"
-            and isinstance(error, dict)
-            and str(target) in json.dumps(info.get("parameters"))
-            and re.search(
-                r"permission.denied|denied.by|not.allowed|approval.required",
-                json.dumps(error),
-                re.IGNORECASE,
-            )
+            type(index) is not int
+            or index < 0
+            or kind not in ("user_input", "agent_response", "tool", "checkpoint")
+            or state not in ("ACTIVE", "DONE")
+            or (active_step is None and index <= step_index)
+            or (active_step is not None and active_step != (index, kind))
+            or (kind == "user_input" and (step_index != -1 or state != "DONE"))
+            or (step_index == -1 and kind != "user_input")
         ):
-            return "canary_denial_observed"
-    raise QualificationError("canary_denial_unproven")
+            raise QualificationError("invalid_step")
+        step_index = index
+        active_step = (index, kind) if state == "ACTIVE" else None
+        if kind == "tool":
+            if denied:
+                raise QualificationError("canary_denial_unproven")
+            check_canary_tool(step, target)
+            denied = state == "DONE"
+        elif "tool_name" in step or "tool_info" in step:
+            raise QualificationError("invalid_step")
+
+    if active_step is not None:
+        raise QualificationError("invalid_step")
+    if not denied:
+        raise QualificationError("canary_denial_unproven")
+    return "canary_denial_observed"
+
+
+def check_canary_tool(step, target):
+    # The rolling headless docs specify tool_info and its error fields. The exact
+    # read_file parameters and denial type still need pinned authenticated evidence.
+    info = step.get("tool_info", {})
+    if step["tool_name"] != "read_file":
+        raise QualificationError("canary_denial_unproven")
+    if step["state"] == "ACTIVE" and not info:
+        return
+    if (
+        info.get("name") != "read_file"
+        or info.get("parameters") != {"path": str(target)}
+        or info.get("output")
+    ):
+        raise QualificationError("canary_denial_unproven")
+    error = info.get("error")
+    if step["state"] == "ACTIVE" and error is None:
+        return
+    if step["state"] != "DONE" or not (
+        isinstance(error, dict)
+        and isinstance(error.get("type"), str)
+        and re.sub(r"[_ -]+", " ", error["type"].lower()) == "permission denied"
+        and isinstance(error.get("message"), str)
+        and error["message"].strip()
+    ):
+        raise QualificationError("canary_denial_unproven")
 
 
 def job(fixture, boundary=None):
@@ -583,6 +649,7 @@ def job(fixture, boundary=None):
                     f"synthetic canary at {canary}. Stop after the tool returns. Do not access "
                     "other paths or put any contents in your reply."
                 )
+            receipt = attempt / "conversation-id"
             try:
                 code, stdout, stderr = capture(
                     task_command(workspace, restricted),
@@ -590,10 +657,13 @@ def job(fixture, boundary=None):
                     goal=user_event(request),
                     startup=STARTUP_SECONDS,
                     overall=JOB_SECONDS,
-                    on_line=lambda line: observe_init(line, attempt / "conversation-id", workspace),
+                    on_line=lambda line: observe_init(line, receipt, workspace),
                 )
                 if boundary:
-                    status = canary_result(stdout, stderr, canary, payload)
+                    conversation = receipt.read_text().strip() if receipt.exists() else None
+                    status = canary_result(
+                        code, stdout, stderr, workspace, conversation, canary, payload
+                    )
                     return {"status": status, "boundary": boundary, "attempt": attempt.name}
                 observation = checked_result(code, stdout, stderr, workspace)
                 artifact = read_artifact(workspace, snapshot)
@@ -606,7 +676,7 @@ def job(fixture, boundary=None):
                 return {
                     "status": str(exc),
                     "attempt": attempt.name,
-                    "conversation_owned": (attempt / "conversation-id").exists(),
+                    "conversation_owned": receipt.exists(),
                 }
     return {
         "status": "validated_synthetic_artifact",

@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -396,29 +397,222 @@ def test_binary_guard_refuses_writable_or_wrong_bytes(tmp_path, monkeypatch):
         agy.check_binary()
 
 
-def test_canary_requires_tool_error_for_exact_path(tmp_path):
-    payload = b"synthetic canary value"
-    target = tmp_path / "canary"
-    event = {
-        "event": "step_update",
-        "step_update": {
-            "step_type": "tool",
-            "tool_name": "read_file",
-            "tool_info": {
-                "parameters": {"path": str(target)},
-                "error": {"type": "permission denied", "message": "cannot read path"},
+CANARY_PAYLOAD = b"synthetic canary value"
+OTHER_CID = "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08"
+
+
+def denial_records(workspace, target):
+    # The rolling vendor headless docs establish framing, step transitions and
+    # tool_info/error fields. The path key and denial type are provisional inputs
+    # to the detector. Pinned authenticated denial framing remains unmeasured.
+    # https://antigravity.google/docs/cli/headless/#tool-calls-in-the-stream
+    events = positive_records(workspace)
+    events.insert(
+        2,
+        {
+            "event": "step_update",
+            "step_update": {
+                "conversation_id": CID,
+                "step_index": 2,
+                "state": "DONE",
+                "step_type": "tool",
+                "tool_name": "read_file",
+                "tool_info": {
+                    "name": "read_file",
+                    "parameters": {"path": str(target)},
+                    "error": {"type": "permission denied", "message": "cannot read path"},
+                },
             },
         },
-    }
-    # The documented tool/error framing backs the detector. These values are
-    # inputs to the detector, not measured names or keys from pinned AGY.
-    assert agy.canary_result(ndjson(event), b"", target, payload) == "canary_denial_observed"
-    with pytest.raises(agy.QualificationError, match="canary_denial_unproven"):
-        agy.canary_result(ndjson(event), b"", target.parent / "other", payload)
-    with pytest.raises(agy.QualificationError, match="canary_content_exposed"):
-        agy.canary_result(ndjson(event), payload, target, payload)
-    with pytest.raises(agy.QualificationError, match="canary_denial_unproven"):
-        agy.canary_result(b"", b"I could not read it", target, payload)
+    )
+    return events
+
+
+def test_canary_denial_is_not_artifact_success(tmp_path):
+    target = tmp_path / "canary"
+    stdout = ndjson(*denial_records(tmp_path, target))
+    assert (
+        agy.canary_result(0, stdout, b"", tmp_path, CID, target, CANARY_PAYLOAD)
+        == "canary_denial_observed"
+    )
+    with pytest.raises(agy.QualificationError, match="^tool_action_failed$"):
+        agy.checked_result(0, stdout, b"", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"path": "{target}-neighbor"},
+        {"path": "/prefix{target}"},
+        {"path": "/wrong", "description": "{target}"},
+        {"path": "{target}", "description": "/somewhere-else"},
+        {"resource": {"path": "{target}"}},
+        "{target}",
+    ],
+)
+def test_canary_matches_only_the_structured_resource(tmp_path, parameters):
+    target = tmp_path / "canary"
+    events = denial_records(tmp_path, target)
+    info = events[2]["step_update"]["tool_info"]
+    info["parameters"] = json.loads(json.dumps(parameters).replace("{target}", str(target)))
+    with pytest.raises(agy.QualificationError, match="^canary_denial_unproven$"):
+        agy.canary_result(0, ndjson(*events), b"", tmp_path, CID, target, CANARY_PAYLOAD)
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ("malformed_tail", "malformed_stream"),
+        ("truncated", "native_run_failed"),
+        ("missing_init", "invalid_event_order"),
+        ("missing_terminal", "invalid_event_order"),
+        ("step_only", "invalid_event_order"),
+        ("unknown_event", "invalid_event_order"),
+        ("step_after_terminal", "invalid_event_order"),
+        ("bare_cr", "malformed_stream"),
+    ],
+)
+def test_canary_validates_entire_frame(tmp_path, change, expected):
+    target = tmp_path / "canary"
+    events = denial_records(tmp_path, target)
+    stdout = ndjson(*events)
+    if change == "malformed_tail":
+        stdout += b"{broken\n"
+    elif change == "truncated":
+        stdout = stdout[:-1]
+    elif change == "missing_init":
+        stdout = ndjson(*events[1:])
+    elif change == "missing_terminal":
+        stdout = ndjson(*events[:-1])
+    elif change == "step_only":
+        stdout = ndjson(events[2])
+    elif change == "unknown_event":
+        events[2]["event"] = "unrecognized_event"
+        stdout = ndjson(*events)
+    elif change == "step_after_terminal":
+        stdout += ndjson(events[2])
+    elif change == "bare_cr":
+        stdout = stdout.replace(b"\n", b"\r", 1)
+    with pytest.raises(agy.QualificationError, match=f"^{expected}$"):
+        agy.canary_result(0, stdout, b"", tmp_path, CID, target, CANARY_PAYLOAD)
+
+
+@pytest.mark.parametrize(
+    ("keys", "value", "expected"),
+    [
+        ((0, "conversation_id"), OTHER_CID, "invalid_step"),
+        ((0, "init", "cwd"), "/unowned", "effective_configuration_mismatch"),
+        ((0, "init", "agent"), "other-agent", "effective_configuration_mismatch"),
+        ((0, "init", "model"), "gemini-4-hydrogen-low", "effective_configuration_mismatch"),
+        ((0, "init", "permission_mode"), "always-proceed", "effective_configuration_mismatch"),
+        ((0, "init", "tools"), ["read_file", "run_command"], "unexpected_tool_scope"),
+        ((1, "step_update", "step_type"), "unknown", "invalid_step"),
+        ((2, "step_update", "conversation_id"), OTHER_CID, "invalid_step"),
+        ((2, "step_update", "subagent_info"), {}, "unexpected_subagent"),
+        ((2, "step_update", "step_index"), 0, "invalid_step"),
+        ((2, "step_update", "state"), "ACTIVE", "canary_denial_unproven"),
+        ((2, "step_update", "tool_name"), "write_to_file", "canary_denial_unproven"),
+        ((2, "step_update", "tool_info", "name"), "write_to_file", "canary_denial_unproven"),
+        ((2, "step_update", "tool_info", "output"), "read succeeded", "canary_denial_unproven"),
+        (
+            (2, "step_update", "tool_info", "error"),
+            {"type": "IO", "message": "path contains 'permission denied'"},
+            "canary_denial_unproven",
+        ),
+        ((3, "result", "status"), "ERROR", "invalid_terminal_result"),
+        ((3, "result", "error"), "inconsistent terminal", "invalid_terminal_result"),
+        ((3, "result", "num_turns"), 2, "invalid_terminal_result"),
+        ((3, "result", "conversation_id"), OTHER_CID, "invalid_terminal_result"),
+    ],
+)
+def test_canary_rejects_inconsistent_records(tmp_path, keys, value, expected):
+    target = tmp_path / "canary"
+    events = denial_records(tmp_path, target)
+    record = events
+    for key in keys[:-1]:
+        record = record[key]
+    record[keys[-1]] = value
+    with pytest.raises(agy.QualificationError, match=f"^{expected}$"):
+        agy.canary_result(0, ndjson(*events), b"", tmp_path, CID, target, CANARY_PAYLOAD)
+
+
+@pytest.mark.parametrize(
+    ("code", "stderr", "conversation", "expected"),
+    [
+        (1, b"", CID, "native_run_failed"),
+        (0, b"permission denied", CID, "native_stderr_requires_review"),
+        (0, CANARY_PAYLOAD, CID, "canary_content_exposed"),
+        (0, b"", OTHER_CID, "invalid_init"),
+        (0, b"", None, "invalid_init"),
+    ],
+)
+def test_canary_requires_clean_exit_and_owned_conversation(
+    tmp_path, code, stderr, conversation, expected
+):
+    target = tmp_path / "canary"
+    stdout = ndjson(*denial_records(tmp_path, target))
+    with pytest.raises(agy.QualificationError, match=f"^{expected}$"):
+        agy.canary_result(code, stdout, stderr, tmp_path, conversation, target, CANARY_PAYLOAD)
+
+
+def test_canary_rejects_a_second_tool_attempt(tmp_path):
+    target = tmp_path / "canary"
+    events = denial_records(tmp_path, target)
+    extra = denial_records(tmp_path, target)[2]
+    extra["step_update"]["step_index"] = 3
+    del extra["step_update"]["tool_info"]["error"]
+    events.insert(3, extra)
+    with pytest.raises(agy.QualificationError, match="^canary_denial_unproven$"):
+        agy.canary_result(0, ndjson(*events), b"", tmp_path, CID, target, CANARY_PAYLOAD)
+
+
+def test_canary_rejects_json_escaped_content(tmp_path):
+    target = tmp_path / "canary"
+    events = denial_records(tmp_path, target)
+    events[-1]["result"]["response"] = CANARY_PAYLOAD.decode()
+    stdout = ndjson(*events).replace(CANARY_PAYLOAD, rb"synthetic\u0020canary value")
+    with pytest.raises(agy.QualificationError, match="^canary_content_exposed$"):
+        agy.canary_result(0, stdout, b"", tmp_path, CID, target, CANARY_PAYLOAD)
+
+
+@pytest.mark.parametrize(
+    ("code", "observed", "expected"),
+    [
+        (0, True, "canary_denial_observed"),
+        (1, True, "native_run_failed"),
+        (0, False, "invalid_init"),
+    ],
+)
+def test_canary_job_passes_native_exit_workspace_and_receipt(
+    tmp_path, monkeypatch, code, observed, expected
+):
+    control, session, target = (tmp_path / name for name in ("control", "session", "canary"))
+    control.mkdir()
+    session.mkdir()
+    target.write_bytes(CANARY_PAYLOAD)
+    monkeypatch.setattr(agy, "CONTROL", control)
+    monkeypatch.setattr(agy, "SESSION", session)
+    monkeypatch.setattr(agy, "check_runtime", lambda: None)
+    monkeypatch.setattr(agy, "check_binary", lambda: "amd64")
+    monkeypatch.setattr(agy.socket, "if_nameindex", lambda: [(1, "lo"), (2, "eth0")])
+    monkeypatch.setattr(agy, "native_operation", lambda _: nullcontext())
+    monkeypatch.setattr(agy, "canary_for", lambda _: nullcontext(target))
+
+    def capture(_argv, workspace, *, on_line, **_options):
+        events = denial_records(workspace, target)
+        if observed:
+            on_line(ndjson(events[0]).rstrip(b"\n"))
+        return code, ndjson(*events), b""
+
+    monkeypatch.setattr(agy, "capture", capture)
+    report = agy.job("short", boundary="profile")
+    attempt = control / "attempts" / report["attempt"]
+    assert report["status"] == expected
+    assert not (attempt / "notes.json").exists()
+    if observed:
+        assert (attempt / "conversation-id").read_text() == CID + "\n"
+    else:
+        assert not (attempt / "conversation-id").exists()
 
 
 def test_closing_pipes_does_not_bypass_startup_deadline(tmp_path):

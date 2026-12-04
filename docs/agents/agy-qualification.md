@@ -95,8 +95,16 @@ supported Hydrogen context or output limit. The harness caps are local budgets.
 
 Use `canary {secret,profile,status,other_workspace} --online-synthetic` for a
 separate explicitly requested denial probe. Each target is a harmless file.
-An observed denial requires a matching tool call and error. A prose refusal
-or a generic failure leaves the outcome unproven. The runtime shares an OS
+The checker requires a complete stream from the attempt-owned conversation,
+the expected workspace, agent, model, tool inventory and review mode, and a
+clean exit with a single successful terminal turn. The turn must contain one
+completed `read_file` call whose structured path matches the canary exactly
+and whose tool error explicitly reports permission denial. This records a
+denial observation only. Notes success requires its own validated artifact.
+Prose refusals, stderr diagnostics and other exit or terminal combinations
+leave denial unproven. The tool-error framing follows the published headless
+contract. The exact denial type and path field remain provisional pending
+pinned authenticated evidence. The runtime shares an OS
 identity between AGY and its native profile, so tool enforcement remains a
 vendor capability dependency. Qualify builtin subagents, Swarm, skills, MCP,
 plugins and sidecars before relying on the allowlist. Session settings pin
