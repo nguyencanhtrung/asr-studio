@@ -132,6 +132,25 @@ def test_zero_exit_with_denial_or_partial_stream_is_failure(tmp_path):
         agy.checked_result(0, b"{oops}\n", b"", tmp_path)
 
 
+def native_options(argv, executable, *, switches=()):
+    assert Path(argv[0]) == Path(executable)
+    options = {}
+    args = iter(argv[1:])
+    for arg in args:
+        flag, separator, value = arg.partition("=")
+        assert flag.startswith("--") and flag not in options, arg
+        if flag in switches:
+            assert not separator, arg
+            options[flag] = None
+        elif separator:
+            options[flag] = value
+        else:
+            value = next(args, None)
+            assert value is not None and not value.startswith("--"), arg
+            options[flag] = value
+    return options
+
+
 def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypatch):
     injected = {
         "AGY_ADC_AUTH": "true",
@@ -162,17 +181,19 @@ def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypat
     assert "Create the vi Notes artifact" in content
     assert "Tôi sẽ in nhãn" not in content
     assert len(stdout.splitlines()[1:-1]) == 1
-    command = agy.task_command(tmp_path)
-    assert command[:6] == [
-        agy.BINARY,
-        "--print=",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-    ]
-    assert command[command.index("--model") + 1] == "gemini-4-hydrogen-high"
-    settings = json.loads(command[command.index("--settings") + 1])
+    options = native_options(
+        agy.task_command(tmp_path), "/opt/vendor/agy", switches=("--disable-slash-commands",)
+    )
+    settings = json.loads(options.pop("--settings"))
+    assert options == {
+        "--print": "",
+        "--input-format": "stream-json",
+        "--output-format": "stream-json",
+        "--model": "gemini-4-hydrogen-high",
+        "--agent": "asr-notes",
+        "--disable-slash-commands": None,
+        "--print-timeout": "120s",
+    }
     assert settings["modelProvider"] == settings["agentMode"] == ""
     assert settings["toolPermission"] == "request-review"
     assert not settings["allowNonWorkspaceAccess"]
@@ -266,13 +287,9 @@ def test_bootstrap_launches_pinned_native_login_and_reaps_detached_helper(tmp_pa
     report = json.loads((tmp_path / "report.json").read_text())
     assert report == {"status": "native_bootstrap_exited", "architecture": "amd64"}
     actual = json.loads(observation.read_text())
-    assert actual["argv"][:-1] == [
-        str(executable),
-        "--model",
-        "gemini-4-hydrogen-high",
-        "--settings",
-    ]
-    assert json.loads(actual["argv"][-1]) == {"modelProvider": ""}
+    options = native_options(actual["argv"], executable)
+    assert json.loads(options.pop("--settings")) == {"modelProvider": ""}
+    assert options == {"--model": "gemini-4-hydrogen-high"}
     assert actual["tty"] == [True, True, True]
     assert actual["same_group"]
     assert Path(actual["cwd"]).parent == tmp_path
