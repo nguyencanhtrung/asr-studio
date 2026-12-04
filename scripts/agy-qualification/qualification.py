@@ -514,6 +514,7 @@ def matches_file_tool(step, target):
 
 def checked_result(code, stdout, stderr, workspace):
     init_event, *steps, terminal = checked_stream(code, stdout, stderr, workspace)
+    completed_resources = set()
     for event in steps:
         step = event["step_update"]
         if step["step_type"] != "tool":
@@ -523,7 +524,11 @@ def checked_result(code, stdout, stderr, workspace):
         resource = TRANSCRIPT_RESOURCE if step["tool_name"] == "read_file" else NOTES_RESOURCE
         if not matches_file_tool(step, workspace / resource):
             raise QualificationError("file_resource_requires_review")
+        if step["state"] == "DONE":
+            completed_resources.add(resource)
     checked_terminal(terminal["result"], init_event["conversation_id"], stderr)
+    if completed_resources != {TRANSCRIPT_RESOURCE, NOTES_RESOURCE}:
+        raise QualificationError("missing_notes_io")
     init = init_event["init"]
     return {
         "cli_reported_model": init["model"],

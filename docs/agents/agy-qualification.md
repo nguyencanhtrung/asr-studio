@@ -101,7 +101,9 @@ Before publishing Notes, the checker verifies the ordered steps from the
 same conversation, including matching ACTIVE and DONE updates. Every observed
 file read must target the attempt's exact `input/transcript.json`. Every
 observed file write must target its exact `output/notes.json`. Completed
-calls require matching tool names and structured resource evidence. ACTIVE
+calls require matching tool names and structured resource evidence. Publication
+requires at least one completed transcript read and one completed Notes write,
+each with a matching resource and no tool error. ACTIVE
 calls may start with empty tool details, but any reported file invocation
 must match the same operation and resource. Missing, ambiguous or unrecognized
 file resource evidence prevents publication even if the artifact passes schema

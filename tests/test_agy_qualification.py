@@ -39,7 +39,7 @@ def auth_error():
     )
 
 
-def positive_records(workspace):
+def generic_stream_records(workspace):
     # Rolling vendor protocol example, not evidence of pinned authenticated behavior.
     # https://antigravity.google/docs/cli/headless/#streaming-json
     return [
@@ -82,8 +82,16 @@ def test_authentication_requires_distinct_diagnostic(tmp_path):
         agy.checked_result(1, auth_error(), b"authentication failed or timed out", tmp_path)
 
 
-def test_official_framing_preserves_provenance(tmp_path):
-    report = agy.checked_result(0, ndjson(*positive_records(tmp_path)), b"", tmp_path)
+def test_official_stream_framing(tmp_path):
+    records = generic_stream_records(tmp_path)
+    init, user_input, terminal = agy.checked_stream(0, ndjson(*records), b"", tmp_path)
+    agy.checked_terminal(terminal["result"], init["conversation_id"], b"")
+    assert user_input["step_update"]["step_type"] == "user_input"
+
+
+def test_synthetic_notes_io_preserves_provenance(tmp_path):
+    records = notes_file_records(tmp_path, "write_to_file")
+    report = agy.checked_result(0, ndjson(*records), b"", tmp_path)
     assert report == {
         "cli_reported_model": "gemini-4-hydrogen-high",
         "cli_reported_effort": None,
@@ -106,20 +114,20 @@ def test_official_framing_preserves_provenance(tmp_path):
     ],
 )
 def test_invalid_stream_never_succeeds(tmp_path, event, key, value, expected):
-    records = positive_records(tmp_path)
+    records = generic_stream_records(tmp_path)
     records[event][records[event]["event"]][key] = value
     with pytest.raises(agy.QualificationError, match=f"^{expected}$"):
         agy.checked_result(0, ndjson(*records), b"", tmp_path)
 
 
 def test_zero_exit_with_denial_or_partial_stream_is_failure(tmp_path):
-    stream = ndjson(*positive_records(tmp_path))
+    stream = ndjson(*generic_stream_records(tmp_path))
     with pytest.raises(agy.QualificationError, match="native_stderr_requires_review"):
         agy.checked_result(0, stream, b"approval required", tmp_path)
     with pytest.raises(agy.QualificationError, match="native_run_failed"):
         agy.checked_result(0, stream[:-1], b"", tmp_path)
     with pytest.raises(agy.QualificationError, match="invalid_event_order"):
-        agy.checked_result(0, ndjson(*positive_records(tmp_path)[:-1]), b"", tmp_path)
+        agy.checked_result(0, ndjson(*generic_stream_records(tmp_path)[:-1]), b"", tmp_path)
     with pytest.raises(agy.QualificationError, match="malformed_stream"):
         agy.checked_result(0, b"{oops}\n", b"", tmp_path)
 
@@ -421,7 +429,7 @@ def test_real_qualification_binary_offline(tmp_path):
 
 def test_init_ownership_requires_matching_workspace(tmp_path):
     receipt = tmp_path / "conversation-id"
-    init, _, _ = positive_records(tmp_path)
+    init, _, _ = generic_stream_records(tmp_path)
     with pytest.raises(agy.QualificationError, match="invalid_init"):
         agy.observe_init(ndjson(init), receipt, tmp_path / "unowned")
     assert not receipt.exists()
@@ -467,7 +475,7 @@ def denial_records(workspace, target):
     # tool_info/error fields. The path key and denial type are provisional inputs
     # to the detector. Pinned authenticated denial framing remains unmeasured.
     # https://antigravity.google/docs/cli/headless/#tool-calls-in-the-stream
-    events = positive_records(workspace)
+    events = generic_stream_records(workspace)
     events.insert(
         2,
         {
@@ -788,7 +796,7 @@ def test_notes_job_validates_terminal_before_publishing_artifact(
 ):
     def capture(_argv, workspace, *, on_line, **_options):
         (workspace / "output/notes.json").write_text(json.dumps(notes_example()))
-        records = positive_records(workspace)
+        records = notes_file_records(workspace, "write_to_file")
         records[-1]["result"]["error"] = error
         on_line(ndjson(records[0]).rstrip(b"\n"))
         return 0, ndjson(*records), b""
@@ -805,9 +813,10 @@ def test_notes_job_validates_terminal_before_publishing_artifact(
         assert json.loads((attempt / "notes.json").read_text()) == notes_example()
 
 
-def notes_file_records(workspace, writer):
-    # Use documented step framing with the provisional synthetic path field.
-    records = positive_records(workspace)
+def notes_file_records(workspace, writer, *, repeated=False):
+    # The file parameters are provisional synthetic examples. The documented
+    # envelope does not establish pinned authenticated Notes I/O behavior.
+    records = generic_stream_records(workspace)
     records[0]["init"]["tools"] = ["read_file", writer]
 
     def step(index, state, kind, **fields):
@@ -836,11 +845,16 @@ def notes_file_records(workspace, writer):
         step(1, "DONE", "agent_response", text_delta=" the Notes artifact."),
         step(2, "ACTIVE", "tool", tool_name="read_file", tool_info={}),
         file_step(2, "read_file", "input/transcript.json"),
-        file_step(3, "read_file", "input/transcript.json"),
-        file_step(4, writer, "output/notes.json"),
-        file_step(5, writer, "output/notes.json"),
-        step(6, "DONE", "checkpoint"),
     ]
+    if repeated:
+        records[-1:-1] = [
+            file_step(3, "read_file", "input/transcript.json"),
+            file_step(4, writer, "output/notes.json"),
+            file_step(5, writer, "output/notes.json"),
+            step(6, "DONE", "checkpoint"),
+        ]
+    else:
+        records.insert(-1, file_step(3, writer, "output/notes.json"))
     return records
 
 
@@ -898,6 +912,12 @@ def notes_file_records(workspace, writer):
         ),
         (
             "write_to_file",
+            8,
+            {"parameters": {"path": "{workspace}/output/other.json"}},
+            "file_resource_requires_review",
+        ),
+        (
+            "write_to_file",
             7,
             {"parameters": {"path": "{workspace}/input/transcript.json"}},
             "file_resource_requires_review",
@@ -940,6 +960,7 @@ def notes_file_records(workspace, writer):
         "null-name",
         "unknown-tool-info",
         "write-other-output",
+        "out-of-scope-write-after-completed-io",
         "write-input",
         "write-profile",
         "active-wrong-resource",
@@ -951,7 +972,7 @@ def test_notes_job_validates_file_evidence(
     synthetic_job_runtime, monkeypatch, writer, event_index, change, expected
 ):
     def capture(_argv, workspace, *, on_line, **_options):
-        records = notes_file_records(workspace, writer)
+        records = notes_file_records(workspace, writer, repeated=True)
         if change:
             tool_info = records[event_index]["step_update"]["tool_info"]
             tool_info.update(change)
@@ -961,6 +982,33 @@ def test_notes_job_validates_file_evidence(
                     key: value.format(workspace=workspace, profile=agy.PROFILE)
                     for key, value in parameters.items()
                 }
+        return notes_artifact_capture(workspace, on_line, records)
+
+    assert_notes_job_disposition(synthetic_job_runtime, monkeypatch, capture, expected)
+
+
+@pytest.mark.parametrize(
+    ("omitted_tools", "unfinished_write", "expected"),
+    [
+        ((), False, "validated_synthetic_artifact"),
+        (("read_file", "write_to_file"), False, "missing_notes_io"),
+        (("read_file",), False, "missing_notes_io"),
+        (("write_to_file",), False, "missing_notes_io"),
+        ((), True, "invalid_step"),
+    ],
+    ids=["complete", "no-tools", "no-read", "no-write", "active-write"],
+)
+def test_notes_job_requires_completed_io(
+    synthetic_job_runtime, monkeypatch, omitted_tools, unfinished_write, expected
+):
+    def capture(_argv, workspace, *, on_line, **_options):
+        records = [
+            event
+            for event in notes_file_records(workspace, "write_to_file")
+            if event.get("step_update", {}).get("tool_name") not in omitted_tools
+        ]
+        if unfinished_write:
+            records[-2]["step_update"]["state"] = "ACTIVE"
         return notes_artifact_capture(workspace, on_line, records)
 
     assert_notes_job_disposition(synthetic_job_runtime, monkeypatch, capture, expected)
@@ -1029,7 +1077,7 @@ def test_notes_job_rejects_incomplete_or_inconsistent_steps(
     synthetic_job_runtime, monkeypatch, event_index, change, expected
 ):
     def capture(_argv, workspace, *, on_line, **_options):
-        records = notes_file_records(workspace, "write_to_file")
+        records = notes_file_records(workspace, "write_to_file", repeated=True)
         step = records[event_index]["step_update"]
         step.update(change)
         if "tool_name" in change:
