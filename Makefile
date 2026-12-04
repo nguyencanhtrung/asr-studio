@@ -10,7 +10,7 @@ XVFB := xvfb-run -a -s '-screen 0 1280x1024x24'
 ARGS ?=
 
 .PHONY: help venv browsers env start update key fast check lint format test test-browser test-ci \
-	test-web test-extension workflows wait-ci finish-pr
+	test-web test-extension workflows agy-offline wait-ci finish-pr
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-15s %s\n", $$1, $$2}'
@@ -63,6 +63,9 @@ test-extension: ## Native Chrome extension tests under Xvfb
 	ASR_RUN_EXTENSION_TESTS=1 ASR_EXTENSION_DISPOSABLE_XVFB=1 $(XVFB) \
 		$(UV_RUN) pytest -q tests/test_browser_extension_capture.py \
 		tests/test_browser_extension_pairing_refresh.py $(ARGS)
+
+agy-offline: ## Run the pinned, network-disabled AGY qualification contract
+	./scripts/agy-qualification/offline.sh $(ARGS)
 
 workflows: ## Lint GitHub workflows (actionlint + shellcheck)
 	./scripts/check-workflows.sh

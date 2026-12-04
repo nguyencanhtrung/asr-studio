@@ -4,8 +4,10 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from textwrap import dedent
@@ -1222,3 +1224,101 @@ def test_failed_volume_copy_removes_new_volumes_and_stops(tmp_path):
         for line in result.docker_log.splitlines()
     )
     assert " up " not in result.docker_log
+
+
+def _resolve_matrix(value: str, lane: dict[str, str]) -> str:
+    return re.sub(r"\${{\s*matrix\.([\w-]+)\s*}}", lambda match: lane[match[1]], value)
+
+
+def test_agy_qualification_runs_in_both_native_container_lanes(tmp_path):
+    container = load_yaml(PIPELINE_PATH)["jobs"]["container"]
+    checks = [
+        step for step in container["steps"] if "agy-qualification/offline.sh" in step.get("run", "")
+    ]
+    (check,) = checks
+    assert 0 < check["timeout-minutes"] <= 4
+    step_env = check.get("env", {})
+    assert "secrets." not in check["run"]
+    assert all("secrets." not in value for value in step_env.values())
+
+    expected = {
+        "linux/amd64": ("ubuntu-24.04", "amd64", "agy_cli_linux_x64.tar.gz"),
+        "linux/arm64": ("ubuntu-24.04-arm", "arm64", "agy_cli_linux_arm64.tar.gz"),
+    }
+    (build,) = (
+        step
+        for step in container["steps"]
+        if step.get("uses", "").startswith("docker/build-push-action@")
+    )
+    lanes = container["strategy"]["matrix"]["include"]
+    covered = set()
+    for index, lane in enumerate(lanes):
+        platform = _resolve_matrix(build["with"]["platforms"], lane)
+        if platform not in expected:
+            continue
+        runner, architecture, asset = expected[platform]
+        assert _resolve_matrix(container["runs-on"], lane) == runner
+        sandbox = tmp_path / str(index)
+        bin_dir = sandbox / "bin"
+        bin_dir.mkdir(parents=True)
+        # The shell sees only harmless commands and stubs in a disposable checkout.
+        for command in ("mktemp", "sh"):
+            (bin_dir / command).symlink_to(shutil.which(command))
+        _write_executable(
+            bin_dir / "curl",
+            f"#!{sys.executable}\n"
+            + dedent("""
+                import argparse
+                import json
+                import sys
+                from pathlib import Path
+
+                parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+                parser.add_argument("-o", "--output", required=True)
+                options, _ = parser.parse_known_args()
+                with Path("download.json").open("x") as record:
+                    json.dump({"args": sys.argv[1:], "output": options.output}, record)
+                Path(options.output).touch(exist_ok=False)
+                """),
+        )
+        offline = sandbox / "scripts/agy-qualification/offline.sh"
+        offline.parent.mkdir(parents=True)
+        _write_executable(
+            offline,
+            f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$0.py" "$@"\n',
+        )
+        offline.with_suffix(".sh.py").write_text(
+            dedent("""
+                import json
+                import sys
+                from pathlib import Path
+
+                args = sys.argv[1:]
+                assert Path(args[2]).is_file()
+                with Path("offline.json").open("x") as record:
+                    json.dump(args, record)
+                """),
+        )
+        env = {key: _resolve_matrix(value, lane) for key, value in step_env.items()}
+        env.update(PATH=str(bin_dir), RUNNER_TEMP=str(sandbox))
+        bash = shutil.which("bash")
+        result = subprocess.run(
+            [bash, "--noprofile", "--norc", "-e", "-c", _resolve_matrix(check["run"], lane)],
+            cwd=sandbox,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=5,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        download = json.loads((sandbox / "download.json").read_text())
+        urls = [arg for arg in download["args"] if "://" in arg]
+        assert urls == [
+            f"https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.21/{asset}"
+        ]
+        image, actual_arch, archive_path, _ = json.loads((sandbox / "offline.json").read_text())
+        assert (image, actual_arch) == ("asr-studio:ci", architecture)
+        assert archive_path == download["output"]
+        assert Path(archive_path).name == asset
+        covered.add(platform)
+    assert covered == expected.keys()
