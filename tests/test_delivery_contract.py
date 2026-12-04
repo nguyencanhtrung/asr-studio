@@ -1222,3 +1222,17 @@ def test_failed_volume_copy_removes_new_volumes_and_stops(tmp_path):
         for line in result.docker_log.splitlines()
     )
     assert " up " not in result.docker_log
+
+
+def test_agy_qualification_runs_in_both_native_container_lanes():
+    container = load_yaml(PIPELINE_PATH)["jobs"]["container"]
+    assert container["strategy"]["matrix"]["include"] == [
+        {"platform": "linux/amd64", "runner": "ubuntu-24.04"},
+        {"platform": "linux/arm64", "runner": "ubuntu-24.04-arm"},
+    ]
+    steps = container["steps"]
+    check = next(step for step in steps if step["name"] == "Check pinned AGY binary offline")
+    assert check["timeout-minutes"] <= 4
+    assert check["env"] == {"QUALIFICATION_PLATFORM": "${{ matrix.platform }}"}
+    assert "scripts/agy-qualification/offline.sh asr-studio:ci" in check["run"]
+    assert "secrets." not in check["run"]

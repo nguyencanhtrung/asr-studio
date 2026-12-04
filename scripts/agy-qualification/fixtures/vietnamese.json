@@ -1,0 +1,9 @@
+{
+  "language": "vi",
+  "meeting_date": "2026-11-12",
+  "segments": [
+    {"id": "s1", "text": "Hà: Nhóm thống nhất đổi ngày trưng bày mô hình giấy sang thứ Sáu."},
+    {"id": "s2", "text": "Minh: Tôi sẽ in nhãn vào ngày mai."},
+    {"id": "s3", "text": "Hà: Chưa có người giữ bàn trưng bày, buổi sau bàn tiếp."}
+  ]
+}

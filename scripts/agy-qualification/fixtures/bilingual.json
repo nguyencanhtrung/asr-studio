@@ -1,0 +1,10 @@
+{
+  "language": "en",
+  "meeting_date": "2026-11-12",
+  "segments": [
+    {"id": "s1", "text": "June: The group approved a paper model of the observatory."},
+    {"id": "s2", "text": "Lan: Tôi sẽ mang giấy bìa vào ngày mai."},
+    {"id": "s3", "text": "June: We have not decided whether to invite the astronomy club."},
+    {"id": "s4", "text": "Lan: Có đề xuất dùng hồ dán nhưng chưa biểu quyết."}
+  ]
+}
