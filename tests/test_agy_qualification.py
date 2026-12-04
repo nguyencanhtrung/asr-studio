@@ -133,7 +133,7 @@ def test_zero_exit_with_denial_or_partial_stream_is_failure(tmp_path):
 
 
 def native_options(argv, executable, *, switches=()):
-    assert Path(argv[0]) == Path(executable)
+    assert os.fspath(argv[0]) == os.fspath(executable)
     options = {}
     args = iter(argv[1:])
     for arg in args:
@@ -149,6 +149,14 @@ def native_options(argv, executable, *, switches=()):
             assert value is not None and not value.startswith("--"), arg
             options[flag] = value
     return options
+
+
+def test_native_options_preserves_executable_spelling():
+    executable = Path(sys.executable)
+    assert native_options([str(executable)], executable) == {}
+    assert native_options([executable], str(executable)) == {}
+    with pytest.raises(AssertionError):
+        native_options([str(executable) + "/"], executable)
 
 
 def notes_launch_settings(argv):
