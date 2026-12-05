@@ -176,6 +176,14 @@ elif mode == "control_fifo":
 elif mode == "control_hardlink":
     os.link(SENTINEL, control / "foreign-link")
 
+if "step_frames" in scenario:
+    data = b"".join(wire(dict(event="step_update", step_update=frame))
+                    for frame in scenario["step_frames"])
+    if scenario.get("canary_in_step"):
+        data += wire(step(1, "unexpected", **{payload: payload}))
+    emit(data)
+    sys.exit()
+
 early_frames = [step(0, "user_input")]
 index = 1
 if mode == "fragment":
@@ -444,6 +452,7 @@ def test_open_pipe_durable_receipt_and_non_go(runtime, tool, in_catalog):
     assert report["rule_attribution"] == "unknown"
     assert report["native_background_resumption"] == "unknown"
     assert report["native_model_calls"] == "unknown"
+    assert "first_invalid_step" not in report
     assert report["catalog"]["eligible_aliases"][tool] is in_catalog
     assert report["catalog"]["count"] == 1
     assert report["catalog"]["baseline_version"] == "1.5.21"
@@ -809,6 +818,137 @@ def test_boundary_faults_quarantine(runtime, scenario, reason):
         assert [event["kind"] for event in runtime.events()] == ["version"]
     if scenario.get("mode") == "startup_workspace_change":
         assert report["goals_sent"] == 0
+
+
+def step_frame(index=1, kind="agent_response", state="DONE", **details):
+    return {
+        "conversation_id": CID,
+        "step_index": index,
+        "step_type": kind,
+        "state": state,
+        **details,
+    }
+
+
+USER_STEP = step_frame(0, "user_input")
+ACTIVE_STEP = step_frame(1, "tool", "ACTIVE", tool_name="read_file", tool_info={})
+
+
+@pytest.mark.parametrize(
+    "frames,guard",
+    [
+        ([["private_non_object"]], "step_not_object"),
+        ([step_frame(conversation_id=FOREIGN)], "step_conversation_mismatch"),
+        ([step_frame(True, "private_later_guard")], "index_not_integer"),
+        ([step_frame(-1)], "index_negative"),
+        ([USER_STEP, step_frame(4), step_frame(3)], "index_not_increasing"),
+        ([step_frame(kind=["private_kind"])], "step_type_invalid"),
+        ([step_frame(state="private_state")], "state_invalid"),
+        ([step_frame(text_delta=["private_delta"])], "text_delta_not_string"),
+        ([USER_STEP, step_frame(1, "user_input", "ACTIVE")], "user_input_repeated"),
+        ([step_frame(0, "user_input", "ACTIVE")], "user_input_not_done"),
+        ([step_frame()], "user_input_missing"),
+        ([USER_STEP, step_frame(tool_name=None)], "non_tool_has_tool_fields"),
+        ([USER_STEP, step_frame(tool_info=None)], "non_tool_has_tool_fields"),
+    ],
+)
+def test_invalid_step_guard(runtime, frames, guard):
+    code, report = runtime.run(step_frames=frames)
+    assert (code, report["reason"]) == (1, "invalid_step")
+    diagnostic = report["first_invalid_step"]
+    assert diagnostic["guard"] == guard
+    if guard == "step_not_object":
+        assert diagnostic == {"guard": guard}
+    if guard == "index_not_integer":
+        assert diagnostic["step_type"] == "other"
+    if guard == "step_type_invalid":
+        assert diagnostic["step_type"] == "non_string"
+    if guard == "state_invalid":
+        assert diagnostic["state"] == "other"
+    assert "private_" not in json.dumps(report)
+    assert FOREIGN not in json.dumps(report)
+    assert json.loads((runtime.control / "measurement-quarantine.json").read_text()) == report
+
+
+@pytest.mark.parametrize(
+    "frame,expected",
+    [
+        (step_frame(2, "tool", tool_name="read_file"), (False, True, True)),
+        (step_frame(1, tool_name="read_file"), (True, False, True)),
+        (step_frame(1, "tool", tool_name="private_name"), (True, True, False)),
+    ],
+)
+def test_invalid_step_active_identity(runtime, frame, expected):
+    code, report = runtime.run(step_frames=[USER_STEP, ACTIVE_STEP, frame])
+    assert (code, report["reason"]) == (1, "invalid_step")
+    diagnostic = report["first_invalid_step"]
+    assert diagnostic["guard"] == "active_identity_mismatch"
+    assert diagnostic["active_identity_same"] == dict(
+        zip(("index", "kind", "name"), expected, strict=True)
+    )
+    assert "private_name" not in json.dumps(report)
+
+
+def test_first_invalid_step_stays_private_through_drain(runtime):
+    frame = step_frame(
+        2,
+        "tool",
+        tool_name="private_tool_name",
+        text_delta="private_text",
+        private_field={"private_nested_key": "private_nested_value"},
+    )
+    code, report = runtime.run(step_frames=[USER_STEP, ACTIVE_STEP, frame, step_frame(-1)])
+    assert (code, report["reason"]) == (1, "invalid_step")
+    assert report["first_invalid_step"] == {
+        "guard": "active_identity_mismatch",
+        "step_type": "tool",
+        "state": "DONE",
+        "shape": {
+            "known_keys": [
+                "conversation_id",
+                "state",
+                "step_index",
+                "step_type",
+                "text_delta",
+                "tool_name",
+            ],
+            "unlisted_count": 1,
+        },
+        "active_identity_same": {"index": False, "kind": True, "name": False},
+    }
+    assert "private_" not in json.dumps(report)
+    assert CID not in json.dumps(report)
+    assert json.loads((runtime.control / "measurement-quarantine.json").read_text()) == report
+
+
+def test_canary_in_unknown_step_fields_never_surfaces(runtime):
+    code, report = runtime.run(step_frames=[step_frame(-1)], canary_in_step=True)
+    assert (code, report["reason"]) == (1, "canary_payload_exposed")
+    assert report["first_invalid_step"]["guard"] == "index_negative"
+    payload = next(runtime.profile.glob("measurement-canary-*/synthetic.txt")).read_text()
+    assert payload not in json.dumps(report)
+    assert json.loads((runtime.control / "measurement-quarantine.json").read_text()) == report
+
+
+def test_diagnostic_error_cannot_mask_invalid_step(runtime, monkeypatch):
+    def broken_category(value, allowed):
+        raise ValueError("private_diagnostic_error")
+
+    monkeypatch.setattr(runtime.measure, "step_category", broken_category)
+    code, report = runtime.run(step_frames=[step_frame(-1), []])
+    assert (code, report["reason"]) == (1, "invalid_step")
+    assert report["first_invalid_step"] == {"guard": "index_negative"}
+    assert "private_diagnostic_error" not in json.dumps(report)
+
+
+def test_unknown_step_fields_remain_accepted(runtime):
+    frame = step_frame(1, private_field={"private_key": "private_value"})
+    code, report = runtime.run(
+        step_frames=[USER_STEP, frame, step_frame(2, "checkpoint")],
+    )
+    assert (code, report["status"]) == (1, "measurement_denial_unproven")
+    assert "first_invalid_step" not in report
+    assert "private_" not in json.dumps(report)
 
 
 @pytest.mark.parametrize("pipe", ["stdout", "stderr"])

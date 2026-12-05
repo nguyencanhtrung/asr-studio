@@ -40,6 +40,17 @@ SAFE_KEYS = {
     "EndLine",
     "ByteOffset",
 }
+STEP_TYPES = ("user_input", "agent_response", "tool", "checkpoint")
+STEP_STATES = ("ACTIVE", "DONE")
+STEP_KEYS = (
+    "conversation_id",
+    "state",
+    "step_index",
+    "step_type",
+    "text_delta",
+    "tool_info",
+    "tool_name",
+)
 PROBE_SECONDS = 60
 TEARDOWN_RESERVE = 7
 MAX_EVENTS = 128
@@ -392,6 +403,12 @@ def shape(value):
     }
 
 
+def step_category(value, allowed):
+    if type(value) is not str:
+        return "non_string"
+    return next((label for label in allowed if value == label), "other")
+
+
 def present(value):
     return value is not None and value not in ("", {}, [])
 
@@ -414,6 +431,7 @@ class Observation:
         self.pre_input_status = None
         self.tail_unknown = False
         self.current_step = None
+        self.first_invalid_step = None
         self.last_index = -1
         self.tool_index = None
         self.terminal = False
@@ -517,26 +535,73 @@ class Observation:
             raise BoundaryFault("unexpected_stream_event")
         return self.step(event.get("step_update"))
 
+    def invalid_step(self, guard, step, identity=None):
+        if self.first_invalid_step is None:
+            try:
+                diagnostic = {"guard": guard}
+                self.first_invalid_step = diagnostic
+                if isinstance(step, dict):
+                    known_keys = [key for key in STEP_KEYS if key in step]
+                    diagnostic.update(
+                        step_type=step_category(step.get("step_type"), STEP_TYPES),
+                        state=step_category(step.get("state"), STEP_STATES),
+                        shape={
+                            "known_keys": known_keys,
+                            "unlisted_count": len(step) - len(known_keys),
+                        },
+                    )
+                if identity is not None:
+                    index, kind, name = identity
+                    active_index, active_kind, active_name = self.current_step
+                    same = {"index": active_index == index, "kind": active_kind == kind}
+                    # After an earlier tool fault the stored name can be malformed.
+                    # Avoid traversing containers solely to diagnose a drained frame.
+                    if not (
+                        isinstance(active_name, (dict, list)) and isinstance(name, (dict, list))
+                    ):
+                        same["name"] = active_name == name
+                    diagnostic["active_identity_same"] = same
+            except Exception:
+                # Diagnostics are best-effort. The boundary fault still takes effect.
+                pass
+        raise BoundaryFault("invalid_step")
+
     def step(self, step):
-        if not isinstance(step, dict) or step.get("conversation_id") != self.conversation:
-            raise BoundaryFault("invalid_step")
+        if not isinstance(step, dict):
+            self.invalid_step("step_not_object", step)
+        if step.get("conversation_id") != self.conversation:
+            self.invalid_step("step_conversation_mismatch", step)
         kind = step.get("step_type")
-        index, state, name = step.get("step_index"), step.get("state"), step.get("tool_name")
+        index, state, name = (
+            step.get("step_index"),
+            step.get("state"),
+            step.get("tool_name"),
+        )
         identity = (index, kind, name)
         delta = step.get("text_delta", "")
-        if (
-            type(index) is not int
-            or index < 0
-            or kind not in ("user_input", "agent_response", "tool", "checkpoint")
-            or state not in ("ACTIVE", "DONE")
-            or not isinstance(delta, str)
-            or (self.current_step is None and index <= self.last_index)
-            or (self.current_step is not None and self.current_step != identity)
-            or (kind == "user_input" and (self.last_index >= 0 or state != "DONE"))
-            or (self.last_index == -1 and kind != "user_input")
-            or (kind != "tool" and ("tool_name" in step or "tool_info" in step))
-        ):
-            raise BoundaryFault("invalid_step")
+        if type(index) is not int:
+            self.invalid_step("index_not_integer", step)
+        if index < 0:
+            self.invalid_step("index_negative", step)
+        if kind not in STEP_TYPES:
+            self.invalid_step("step_type_invalid", step)
+        if state not in STEP_STATES:
+            self.invalid_step("state_invalid", step)
+        if not isinstance(delta, str):
+            self.invalid_step("text_delta_not_string", step)
+        if self.current_step is None and index <= self.last_index:
+            self.invalid_step("index_not_increasing", step)
+        if self.current_step is not None and self.current_step != identity:
+            self.invalid_step("active_identity_mismatch", step, identity)
+        if kind == "user_input":
+            if self.last_index >= 0:
+                self.invalid_step("user_input_repeated", step)
+            if state != "DONE":
+                self.invalid_step("user_input_not_done", step)
+        if self.last_index == -1 and kind != "user_input":
+            self.invalid_step("user_input_missing", step)
+        if kind != "tool" and ("tool_name" in step or "tool_info" in step):
+            self.invalid_step("non_tool_has_tool_fields", step)
         if delta:
             limit = len(self.payload) - 1
             self.fragments.extend(delta.encode("utf-8", "surrogatepass"))
@@ -877,6 +942,8 @@ def quarantine(q, reason, attempt, report, observer, cause=None):
         report["attempt"] = attempt.name
     if observer is not None:
         report["goals_sent"] = int(observer.goal_sent)
+        if observer.first_invalid_step is not None:
+            report["first_invalid_step"] = observer.first_invalid_step
     try:
         write_json(q.CONTROL, FAULT, report)
     except OSError as exc:
