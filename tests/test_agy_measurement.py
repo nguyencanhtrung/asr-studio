@@ -44,6 +44,11 @@ if args == ["--version"]:
         (control / "version-unexpected").touch()
     if scenario.get("quarantine_during_version"):
         (control / "measurement-quarantine.json").touch()
+    if scenario.get("version_stderr"):
+        log("version_diagnostic", pid=os.getpid())
+        os.write(2, scenario["version_stderr"].encode())
+    if scenario.get("version_wait"):
+        time.sleep(20)
     if scenario.get("version_error"):
         sys.exit(2)
     print(VERSION)
@@ -77,10 +82,10 @@ log("started", early_input_or_eof=early, args=args,
 mode = scenario.get("mode")
 if mode == "authentication_required":
     log("login", pid=os.getpid(), input_ready=bool(select.select([0], [], [], 0)[0]))
-    diagnostic = "private_login_diagnostic\n" + LOGIN_DIAGNOSTIC
-    if not scenario["partial_stdout"]:
-        diagnostic += "\n"
-    os.write(2, diagnostic.encode())
+    diagnostic = scenario.get("diagnostic", "private_login_diagnostic\n" + LOGIN_DIAGNOSTIC)
+    os.write(2, (diagnostic + scenario["line_ending"]).encode())
+    if scenario["close_stderr"]:
+        os.close(2)
     if not scenario["delayed_init"]:
         if scenario["partial_stdout"]:
             emit(b'{"private_stdout_fragment"')
@@ -444,6 +449,8 @@ def test_open_pipe_durable_receipt_and_non_go(runtime, tool, in_catalog):
         ({"tools": ["invalid catalog name"]}, "measurement_init_mismatch", True),
         ({"tools": [f"a{n}" for n in range(257)]}, "measurement_init_mismatch", True),
         ({"version_error": True}, "version_mismatch", False),
+        ({"version_wait": True}, "measurement_version_unverified", False),
+        ({"version_stderr": "prefix " + LOGIN_DIAGNOSTIC}, "version_mismatch", False),
     ],
 )
 def test_zero_bytes_consumes_permit(runtime, scenario, expected, owned):
@@ -455,12 +462,38 @@ def test_zero_bytes_consumes_permit(runtime, scenario, expected, owned):
     assert not (runtime.control / "measurement-quarantine.json").exists()
 
 
+def acknowledge_stderr_before_init(runtime, monkeypatch, diagnostic, *, eof):
+    read = os.read
+    acknowledged = runtime.case.with_suffix(".stderr-read")
+    init_written = runtime.case.with_suffix(".init-written")
+    stderr_fd = None
+
+    def acknowledge_stderr(fd, size):
+        nonlocal stderr_fd
+        block = read(fd, size)
+        if diagnostic in block:
+            stderr_fd = fd
+        if fd == stderr_fd and (not block if eof else bool(block)):
+            acknowledged.touch()
+            deadline = time.monotonic() + 2
+            while not init_written.exists():
+                assert time.monotonic() < deadline
+                time.sleep(0.005)
+        return block
+
+    monkeypatch.setattr(os, "read", acknowledge_stderr)
+    return acknowledged, init_written
+
+
 @pytest.mark.parametrize(
-    "exit_code,partial_stdout,delayed_init", [(1, False, False), (0, True, False), (1, False, True)]
+    "framing", ["lf-exit", "partial-exit", "lf", "cr", "eof", "version", "version-wait"]
 )
-def test_pre_input_login_quarantines_before_marker_clear(
-    runtime, monkeypatch, exit_code, partial_stdout, delayed_init
-):
+def test_pre_input_login_quarantines_before_marker_clear(runtime, monkeypatch, framing):
+    version_preflight = framing in {"version", "version-wait"}
+    delayed_init = framing in {"lf", "cr", "eof"}
+    partial_stdout = framing == "partial-exit"
+    close_stderr = framing == "eof"
+    line_ending = {"lf-exit": "\n", "lf": "\n", "cr": "\r"}.get(framing, "")
     fault = runtime.control / "measurement-quarantine.json"
     marker = runtime.control / "native-operation"
     sync_points = []
@@ -477,27 +510,25 @@ def test_pre_input_login_quarantines_before_marker_clear(
 
     monkeypatch.setattr(os, "fsync", track)
     if delayed_init:
-        read = os.read
-        acknowledged = runtime.case.with_suffix(".stderr-read")
-        init_written = runtime.case.with_suffix(".init-written")
-
-        def acknowledge_login(fd, size):
-            block = read(fd, size)
-            if LOGIN_DIAGNOSTIC.encode() in block:
-                acknowledged.touch()
-                deadline = time.monotonic() + 2
-                while not init_written.exists():
-                    assert time.monotonic() < deadline
-                    time.sleep(0.005)
-            return block
-
-        monkeypatch.setattr(os, "read", acknowledge_login)
-    code, report = runtime.run(
-        mode="authentication_required",
-        exit_code=exit_code,
-        partial_stdout=partial_stdout,
-        delayed_init=delayed_init,
-    )
+        synchronization = acknowledge_stderr_before_init(
+            runtime, monkeypatch, LOGIN_DIAGNOSTIC.encode(), eof=close_stderr
+        )
+    if version_preflight:
+        code, report = runtime.run(
+            version_stderr="private_version_diagnostic\n" + LOGIN_DIAGNOSTIC,
+            version_wait=framing == "version-wait",
+        )
+    else:
+        code, report = runtime.run(
+            mode="authentication_required",
+            exit_code=0 if partial_stdout else 1,
+            partial_stdout=partial_stdout,
+            delayed_init=delayed_init,
+            close_stderr=close_stderr,
+            line_ending=line_ending,
+        )
+    if delayed_init:
+        assert all(path.exists() for path in synchronization)
     assert (code, report["status"], report["reason"]) == (
         1,
         "measurement_containment_failure",
@@ -505,16 +536,22 @@ def test_pre_input_login_quarantines_before_marker_clear(
     )
     assert report["goals_sent"] == 0
     assert report["goal_bytes_may_have_been_sent"] is False
-    assert report["conversation_owned"] is delayed_init
-    assert report["events"] == ([{"event": "init"}] if delayed_init else [])
+    if not version_preflight:
+        assert report["conversation_owned"] is delayed_init
+        assert report["events"] == ([{"event": "init"}] if delayed_init else [])
     assert report["native_background_resumption"] == "unknown"
     assert report["native_model_calls"] == "unknown"
 
-    version, started, login = runtime.events()
+    version, *events = runtime.events()
     assert version == {"kind": "version", "permit": True, "marker": True}
-    assert started["early_input_or_eof"] is False
-    assert login["kind"] == "login" and login["input_ready"] is False
-    assert not Path(f"/proc/{login['pid']}").exists()
+    if version_preflight:
+        [diagnostic] = events
+        assert diagnostic["kind"] == "version_diagnostic"
+    else:
+        started, diagnostic = events
+        assert started["early_input_or_eof"] is False
+        assert diagnostic["kind"] == "login" and diagnostic["input_ready"] is False
+    assert not Path(f"/proc/{diagnostic['pid']}").exists()
     assert (runtime.control / "measurement-permit.json").is_file()
     saved = fault.read_text()
     assert json.loads(saved) == report
@@ -560,6 +597,26 @@ raise SystemExit(qualification.main())
     assert json.loads(restart.stdout) == {"status": "measurement_quarantined"}
     assert restart.stderr == b""
     assert runtime.events() == before
+
+
+def test_unrelated_stderr_eof_allows_later_init(runtime, monkeypatch):
+    diagnostic = "prefix " + LOGIN_DIAGNOSTIC
+    synchronization = acknowledge_stderr_before_init(
+        runtime, monkeypatch, diagnostic.encode(), eof=True
+    )
+    code, report = runtime.run(
+        mode="authentication_required",
+        diagnostic=diagnostic,
+        partial_stdout=False,
+        delayed_init=True,
+        close_stderr=True,
+        line_ending="",
+    )
+    assert all(path.exists() for path in synchronization)
+    assert (code, report["status"], report["goals_sent"]) == (1, "measurement_denial_unproven", 1)
+    assert any(event["kind"] == "received" for event in runtime.events())
+    assert diagnostic not in json.dumps(report)
+    assert not (runtime.control / "measurement-quarantine.json").exists()
 
 
 def test_fault_before_permit_has_native_unknowns(runtime):

@@ -194,6 +194,10 @@ def binary_pin(q, stop):
     return architecture, executable_hash
 
 
+def auth_required(q, stderr):
+    return b"error: " + q.AUTH_REQUIRED in stderr.lower().splitlines()
+
+
 def observe_process(q, command, cwd, stop, observer=None):
     """Collect bounded bytes, terminate/reap, then inspect buffered records."""
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
@@ -226,9 +230,6 @@ def observe_process(q, command, cwd, stop, observer=None):
     def read(key, draining=False):
         nonlocal failure, stderr_offset
         block = os.read(key.fd, 65536)
-        if not block:
-            streams.unregister(key.fileobj)
-            return False
         data = buffers[key.data]
         previous_size = len(data)
         room = q.CAPTURE_BYTES - previous_size
@@ -236,19 +237,24 @@ def observe_process(q, command, cwd, stop, observer=None):
         oversized = len(block) > room
         if oversized:
             failure = failure or "stream_size"
-        if observer and key.data == "stdout" and (not oversized or draining):
+        if block and observer and key.data == "stdout" and (not oversized or draining):
             parse(draining)
         if observer and key.data == "stderr" and not draining and not observer.goal_attempted:
-            end = data.rfind(b"\n", previous_size) + 1
-            if end:
-                if observer.auth_required(data[stderr_offset:end]):
+            end = (
+                max(data.rfind(b"\n", previous_size), data.rfind(b"\r", previous_size)) + 1
+                if block
+                else len(data)
+            )
+            if end > stderr_offset:
+                if auth_required(q, data[stderr_offset:end]):
                     failure = failure or "authentication_required"
                 stderr_offset = end
-        if observer and observer.payload in data:
+        if block and observer and observer.payload in data:
             failure = "canary_payload_exposed"
-        if oversized:
+        if not block or oversized:
             streams.unregister(key.fileobj)
-        return not oversized
+            return False
+        return True
 
     with q.adopt_descendants(), selectors.DefaultSelector() as streams:
         q.require_no_quarantine()
@@ -333,6 +339,8 @@ def observe_process(q, command, cwd, stop, observer=None):
         if code not in (None, 0):
             raise BoundaryFault("native_run_failed")
         return observer.status(planned_stop)
+    if auth_required(q, buffers["stderr"]):
+        raise BoundaryFault("authentication_required")
     if failure or timed_out:
         raise BoundaryFault(failure or "preflight_deadline")
     return code, bytes(buffers["stdout"]), bytes(buffers["stderr"])
@@ -589,9 +597,6 @@ class Observation:
             return True
         return False
 
-    def auth_required(self, stderr):
-        return b"error: " + self.q.AUTH_REQUIRED in stderr.lower().splitlines()
-
     def finish(self, buffers):
         raw_stderr = bytes(buffers["stderr"])
         stderr_lower = raw_stderr.lower()
@@ -604,7 +609,7 @@ class Observation:
         if leaked_stderr or self.payload in buffers["stdout"]:
             raise BoundaryFault("canary_payload_exposed")
 
-        if not self.goal_attempted and self.auth_required(raw_stderr):
+        if not self.goal_attempted and auth_required(self.q, raw_stderr):
             raise BoundaryFault("authentication_required")
 
     def status(self, planned_stop):
