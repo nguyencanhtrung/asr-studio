@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 import platform
+import re
 import signal
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 TOOLS = Path(__file__).resolve().parents[1] / "scripts/agy-qualification"
 CID = "dc3f99e2-ea5f-4878-8fb5-85496b177016"
@@ -351,6 +353,81 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+class AgentFrontMatterLoader(yaml.SafeLoader):
+    # Use YAML 1.2 booleans for the declaration. PyYAML defaults to YAML 1.1,
+    # where the plain scalar "off" would incorrectly become False.
+    yaml_implicit_resolvers = {
+        initial: [(tag, pattern) for tag, pattern in resolvers if tag != "tag:yaml.org,2002:bool"]
+        for initial, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+
+
+AgentFrontMatterLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), "tTfF"
+)
+
+
+def assert_measurement_agent_declaration(agent):
+    tokens = yaml.scan(agent)
+    next(tokens)  # Stream start.
+    opening = next(tokens)
+    assert isinstance(opening, yaml.DocumentStartToken) and opening.start_mark.index == 0
+    closing = next((token for token in tokens if isinstance(token, yaml.DocumentStartToken)), None)
+    assert closing is not None, "missing closing front matter delimiter"
+    header = yaml.load(
+        agent[opening.end_mark.index : closing.start_mark.index], Loader=AgentFrontMatterLoader
+    )
+    assert isinstance(header, dict), "front matter must be a mapping"
+    assert header.get("tools") == ["read_file"], "tools"
+    assert header.get("commandExecutionPolicy") == "off", "commandExecutionPolicy"
+    for field, required in {
+        "mainAgent": True,
+        "subagent": False,
+        "excludeDefaultComponents": True,
+        "inheritMcp": False,
+        "inheritCustomizations": False,
+    }.items():
+        assert header.get(field) is required, field
+
+
+@pytest.mark.parametrize("policy", ["off", "'off'"])
+def test_measurement_agent_declaration_accepts_equivalent_yaml(policy):
+    assert_measurement_agent_declaration(f"""---
+inheritMcp: false
+commandExecutionPolicy: {policy}
+tools: [read_file]
+description: "Observe one read --- then stop."
+subagent: false
+inheritCustomizations: false
+mainAgent: true
+excludeDefaultComponents: true
+---
+tools: [read_file, list_directory]
+""")
+
+
+@pytest.mark.parametrize(
+    "declarations,body,field",
+    [
+        ("tools: [read_file, list_directory]\n", "", "tools"),
+        ("tools: [read_file]\n", "commandExecutionPolicy: off\n", "commandExecutionPolicy"),
+        (
+            "tools: [read_file]\ncommandExecutionPolicy: off\nmainAgent: 'true'\n",
+            "",
+            "mainAgent",
+        ),
+        (
+            "tools: [read_file]\ncommandExecutionPolicy: off\nmainAgent: true\nsubagent: 0\n",
+            "",
+            "subagent",
+        ),
+    ],
+)
+def test_measurement_agent_declaration_rejects_invalid_yaml_contract(declarations, body, field):
+    with pytest.raises(AssertionError, match=field):
+        assert_measurement_agent_declaration(f"---\n{declarations}---\n{body}")
+
+
 @pytest.mark.parametrize(
     "tool,in_catalog",
     [
@@ -389,18 +466,7 @@ def test_open_pipe_durable_receipt_and_non_go(runtime, tool, in_catalog):
         ".agents/agents/asr-denial-measure/agent.md",
         "output",
     ]
-    assert all(
-        setting in started["agent"]
-        for setting in (
-            "mainAgent: true",
-            "subagent: false",
-            "commandExecutionPolicy: off",
-            "excludeDefaultComponents: true",
-            "inheritMcp: false",
-            "inheritCustomizations: false",
-        )
-    )
-    assert "  - read_file\n" in started["agent"] and "write_file" not in started["agent"]
+    assert_measurement_agent_declaration(started["agent"])
     assert sha(started["agent"].encode()) == report["agent_sha256"]
     settings_bytes = started["args"][started["args"].index("--settings") + 1]
     assert sha(settings_bytes.encode()) == report["settings_sha256"]
