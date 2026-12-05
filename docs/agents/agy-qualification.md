@@ -134,6 +134,36 @@ default mode, native provider, and intended permissions. They do not prove
 effective vendor behavior. [Permission rules](https://antigravity.google/docs/permissions?tab=cli)
 [Custom agents](https://antigravity.google/docs/subagents?tab=cli)
 
+## Single profile denial measurement (#315)
+
+After independent tests pass and a fresh code reviewer approves the frozen source,
+the owner may run `measure-profile-denial --online-synthetic` once in the
+dedicated online runtime. The old `canary profile` command cannot be used for
+this experiment. The measurement pins a separate read-only agent and uses a
+synthetic file under the explicit profile deny. It sends one record after
+validated init and a durable full-ID receipt, then closes stdin. The permit at
+`/profile/qualification/measurement-permit.json` is consumed before the first
+native invocation, including when startup fails or sends no goal.
+
+Every outcome exits nonzero. A matching denial reports one observed event with
+unknown rule attribution. The startup catalog does not establish model-visible
+tool scope. The observer terminates after events arrive, so earlier or parallel
+effects can escape detection. AGY and the harness share a UID, and the filesystem
+audits check observed states. Transient changes can escape detection. Only
+allowlisted metadata is reported. No Notes artifact is produced.
+
+A fault at `/profile/qualification/measurement-quarantine.json` or a retained
+operation marker requires operator review. Preserve the permit, receipt, pinned
+evidence and native auth. Do not start any native command during quarantine,
+including version checks, cleanup, or the offline lane with its different
+profile. Outside quarantine, preview and apply accept only an exact owned full
+ID and a sole matching conversation with no children. Unrecognized preview
+output leaves the evidence intact.
+
+Bring the sanitized outcome to a fresh architecture review before another goal
+or changes to normal policy or parsers. Any zero-goal permit reissue is an owner
+decision with affected-change review. Production integration remains blocked.
+
 ## Retention and handoff
 
 A trusted init ID is written under the private attempt directory. Preview
