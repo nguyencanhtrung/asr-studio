@@ -149,8 +149,9 @@ synthetic file under the explicit profile deny. It sends one record after
 validated init and a durable full-ID receipt, then closes stdin. The permit at
 `/profile/qualification/measurement-permit.json` is consumed before the first
 native invocation, including when startup fails or sends no goal. A login request
-before init is an unexpected pre-input event. It sends zero wrapper user records,
-consumes the permit and durably quarantines the profile. Bootstrap stays blocked
+before init consumes the permit and durably quarantines the profile with zero
+wrapper user records. The known stderr login diagnostic triggers quarantine
+even if the companion stdout record is missing. Bootstrap stays blocked
 pending fresh architecture review, explicit owner authorization to reissue the
 permit, and reviewed manual recovery before bootstrap.
 
@@ -205,9 +206,10 @@ review.
 Google's 1.5.24 release notes say restart auto-resume is confined to headless
 server modes. Whether `--print= --input-format stream-json` falls outside that
 behavior remains unproven. Historical 1.5.21 zero-input controls establish only
-that the wrapper sent zero user bytes. The one-record input gate cannot
-establish the number of native model calls. P10 and capability confinement
-remain open.
+that the wrapper sent zero user bytes. Observation and quarantine records
+carry `native_background_resumption: unknown` and `native_model_calls: unknown`.
+The `goals_sent` counter counts wrapper user records. P10 and capability
+confinement remain open.
 
 Every outcome exits nonzero. A matching denial reports one observed event with
 unknown rule attribution. The startup catalog digest comparison uses the

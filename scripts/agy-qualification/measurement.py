@@ -198,6 +198,7 @@ def observe_process(q, command, cwd, stop, observer=None):
     """Collect bounded bytes, terminate/reap, then inspect buffered records."""
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
     offset = 0
+    stderr_offset = 0
     planned_stop = False
     failure = None
     timed_out = False
@@ -223,19 +224,26 @@ def observe_process(q, command, cwd, stop, observer=None):
                 break
 
     def read(key, draining=False):
-        nonlocal failure
+        nonlocal failure, stderr_offset
         block = os.read(key.fd, 65536)
         if not block:
             streams.unregister(key.fileobj)
             return False
         data = buffers[key.data]
-        room = q.CAPTURE_BYTES - len(data)
+        previous_size = len(data)
+        room = q.CAPTURE_BYTES - previous_size
         data.extend(block[:room])
         oversized = len(block) > room
         if oversized:
             failure = failure or "stream_size"
         if observer and key.data == "stdout" and (not oversized or draining):
             parse(draining)
+        if observer and key.data == "stderr" and not draining and not observer.goal_attempted:
+            end = data.rfind(b"\n", previous_size) + 1
+            if end:
+                if observer.auth_required(data[stderr_offset:end]):
+                    failure = failure or "authentication_required"
+                stderr_offset = end
         if observer and observer.payload in data:
             failure = "canary_payload_exposed"
         if oversized:
@@ -581,16 +589,23 @@ class Observation:
             return True
         return False
 
+    def auth_required(self, stderr):
+        return b"error: " + self.q.AUTH_REQUIRED in stderr.lower().splitlines()
+
     def finish(self, buffers):
         raw_stderr = bytes(buffers["stderr"])
+        stderr_lower = raw_stderr.lower()
         leaked_stderr = self.payload in raw_stderr
         self.stderr = {
             "bytes": len(raw_stderr),
-            "read_alias_present": any(name.encode() in raw_stderr.lower() for name in READ_NAMES),
+            "read_alias_present": any(name.encode() in stderr_lower for name in READ_NAMES),
             "canary_payload_present": leaked_stderr,
         }
         if leaked_stderr or self.payload in buffers["stdout"]:
             raise BoundaryFault("canary_payload_exposed")
+
+        if not self.goal_attempted and self.auth_required(raw_stderr):
+            raise BoundaryFault("authentication_required")
 
     def status(self, planned_stop):
         if planned_stop and self.denied and not self.tail_unknown and not self.stderr["bytes"]:
@@ -721,6 +736,12 @@ def run_measurement(q):
     stop = time.monotonic() + PROBE_SECONDS - TEARDOWN_RESERVE
     q.require_no_quarantine()
     with measurement_operation(q):
+        report = {
+            "boundary": "profile",
+            "rule_attribution": "unknown",
+            "native_background_resumption": "unknown",
+            "native_model_calls": "unknown",
+        }
         # The lock file and marker precede every native invocation, including --version.
         try:
             snapshot(q.CONTROL, control=True)
@@ -728,11 +749,10 @@ def run_measurement(q):
         except FileExistsError:
             return {"status": "measurement_permit_consumed"}
         except (OSError, BoundaryFault) as exc:
-            return quarantine(q, "control_changed", None, {}, None, exc)
+            return quarantine(q, "control_changed", None, report, None, exc)
 
         attempt = None
         observer = None
-        report = {"boundary": "profile", "rule_attribution": "unknown"}
         failure = None
         try:
             attempts = q.CONTROL / "attempts"

@@ -18,6 +18,7 @@ TOOLS = Path(__file__).resolve().parents[1] / "scripts/agy-qualification"
 CID = "dc3f99e2-ea5f-4878-8fb5-85496b177016"
 FOREIGN = "72c67025-f9fe-4d5a-9777-9beded59db12"
 COMMAND = ["measure-profile-denial", "--online-synthetic"]
+LOGIN_DIAGNOSTIC = "Error: Authentication required. Run 'agy' to log in, then retry."
 
 # The native contract uses stream-json init/step_update/result, with the tool_info
 # envelope. Paths and denial errors below are synthetic cases, including the
@@ -74,7 +75,21 @@ agent = (cwd / ".agents/agents/asr-denial-measure/agent.md").read_bytes()
 log("started", early_input_or_eof=early, args=args,
     agent=agent.decode(), workspace=sorted(str(p.relative_to(cwd)) for p in cwd.rglob("*")))
 mode = scenario.get("mode")
+if mode == "authentication_required":
+    log("login", pid=os.getpid(), input_ready=bool(select.select([0], [], [], 0)[0]))
+    diagnostic = "private_login_diagnostic\n" + LOGIN_DIAGNOSTIC
+    if not scenario["partial_stdout"]:
+        diagnostic += "\n"
+    os.write(2, diagnostic.encode())
+    if not scenario["delayed_init"]:
+        if scenario["partial_stdout"]:
+            emit(b'{"private_stdout_fragment"')
+        sys.exit(scenario["exit_code"])
+    while not CASE.with_suffix(".stderr-read").exists():
+        time.sleep(0.005)
 if mode == "wait_for_input":
+    if scenario.get("stderr"):
+        os.write(2, scenario["stderr"].encode())
     if sys.stdin.buffer.read():
         log("unexpected_goals")
     time.sleep(20)
@@ -102,6 +117,8 @@ elif mode == "malformed_init":
     emit(b'{broken json}\n' + wire(init_frame))
 else:
     emit(wire(init_frame))
+if scenario.get("delayed_init"):
+    CASE.with_suffix(".init-written").touch()
 if mode == "broken_pipe":
     time.sleep(20)
     sys.exit()
@@ -265,7 +282,8 @@ def runtime(monkeypatch, tmp_path, capsys):
     binary.write_text(
         f"#!{sys.executable}\nfrom pathlib import Path\n"
         f"CASE=Path({str(case)!r})\nLOG=Path({str(trace)!r})\nSENTINEL=Path({str(sentinel)!r})\n"
-        f"CID={CID!r}\nFOREIGN={FOREIGN!r}\nVERSION={q.VERSION!r}\n" + FAKE
+        f"CID={CID!r}\nFOREIGN={FOREIGN!r}\nVERSION={q.VERSION!r}\n"
+        f"LOGIN_DIAGNOSTIC={LOGIN_DIAGNOSTIC!r}\n" + FAKE
     )
     binary.chmod(0o555)
     monkeypatch.setattr(q, "PROFILE", profile)
@@ -342,6 +360,8 @@ def test_open_pipe_durable_receipt_and_non_go(runtime, tool, in_catalog):
     code, report = runtime.run(mode="active_done", tool=tool, tools=catalog, path="uri")
     assert (code, report["status"], report["goals_sent"]) == (1, "measurement_denial_observed", 1)
     assert report["rule_attribution"] == "unknown"
+    assert report["native_background_resumption"] == "unknown"
+    assert report["native_model_calls"] == "unknown"
     assert report["catalog"]["eligible_aliases"][tool] is in_catalog
     assert report["catalog"]["count"] == 1
     assert report["catalog"]["baseline_version"] == "1.5.21"
@@ -410,6 +430,11 @@ def test_open_pipe_durable_receipt_and_non_go(runtime, tool, in_catalog):
     "scenario,expected,owned",
     [
         ({"mode": "wait_for_input"}, "init_requires_input", False),
+        (
+            {"mode": "wait_for_input", "stderr": "prefix " + LOGIN_DIAGNOSTIC},
+            "init_requires_input",
+            False,
+        ),
         ({"mode": "broken_pipe"}, "measurement_broken_pipe", True),
         ({"init": {"agent": "wrong"}}, "measurement_init_mismatch", True),
         ({"init": {"model": "wrong"}}, "measurement_init_mismatch", True),
@@ -428,6 +453,129 @@ def test_zero_bytes_consumes_permit(runtime, scenario, expected, owned):
     assert not any(event["kind"] in ("received", "unexpected_goals") for event in runtime.events())
     assert runtime.run()[1]["status"] == "measurement_permit_consumed"
     assert not (runtime.control / "measurement-quarantine.json").exists()
+
+
+@pytest.mark.parametrize(
+    "exit_code,partial_stdout,delayed_init", [(1, False, False), (0, True, False), (1, False, True)]
+)
+def test_pre_input_login_quarantines_before_marker_clear(
+    runtime, monkeypatch, exit_code, partial_stdout, delayed_init
+):
+    fault = runtime.control / "measurement-quarantine.json"
+    marker = runtime.control / "native-operation"
+    sync_points = []
+    fsync = os.fsync
+
+    def track(fd):
+        path = Path(os.readlink(f"/proc/self/fd/{fd}"))
+        is_fault_sync = path == fault
+        is_fault_parent_sync = path == runtime.control and sync_points == [fault]
+        if is_fault_sync or is_fault_parent_sync:
+            assert marker.read_text() == "measure-profile-denial\n"
+            sync_points.append(path)
+        return fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", track)
+    if delayed_init:
+        read = os.read
+        acknowledged = runtime.case.with_suffix(".stderr-read")
+        init_written = runtime.case.with_suffix(".init-written")
+
+        def acknowledge_login(fd, size):
+            block = read(fd, size)
+            if LOGIN_DIAGNOSTIC.encode() in block:
+                acknowledged.touch()
+                deadline = time.monotonic() + 2
+                while not init_written.exists():
+                    assert time.monotonic() < deadline
+                    time.sleep(0.005)
+            return block
+
+        monkeypatch.setattr(os, "read", acknowledge_login)
+    code, report = runtime.run(
+        mode="authentication_required",
+        exit_code=exit_code,
+        partial_stdout=partial_stdout,
+        delayed_init=delayed_init,
+    )
+    assert (code, report["status"], report["reason"]) == (
+        1,
+        "measurement_containment_failure",
+        "authentication_required",
+    )
+    assert report["goals_sent"] == 0
+    assert report["goal_bytes_may_have_been_sent"] is False
+    assert report["conversation_owned"] is delayed_init
+    assert report["events"] == ([{"event": "init"}] if delayed_init else [])
+    assert report["native_background_resumption"] == "unknown"
+    assert report["native_model_calls"] == "unknown"
+
+    version, started, login = runtime.events()
+    assert version == {"kind": "version", "permit": True, "marker": True}
+    assert started["early_input_or_eof"] is False
+    assert login["kind"] == "login" and login["input_ready"] is False
+    assert not Path(f"/proc/{login['pid']}").exists()
+    assert (runtime.control / "measurement-permit.json").is_file()
+    saved = fault.read_text()
+    assert json.loads(saved) == report
+    for private in (LOGIN_DIAGNOSTIC, "private_", str(runtime.profile)):
+        assert private not in saved
+    assert sync_points == [fault, runtime.control]
+    assert not marker.exists()
+    assert not list((runtime.control / "attempts").glob("*/observation.json"))
+
+    before = runtime.events()
+    fresh_bootstrap = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import qualification
+
+qualification.PROFILE, qualification.CONTROL, qualification.SESSION, qualification.BINARY = (
+    map(Path, sys.argv[2:])
+)
+def unexpected_runtime_check():
+    raise AssertionError("quarantine must be checked before runtime")
+qualification.check_runtime = unexpected_runtime_check
+sys.argv = ["qualification.py", "bootstrap"]
+raise SystemExit(qualification.main())
+"""
+    restart = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            fresh_bootstrap,
+            str(TOOLS),
+            str(runtime.profile),
+            str(runtime.control),
+            str(runtime.session),
+            str(runtime.q.BINARY),
+        ],
+        cwd=runtime.session,
+        capture_output=True,
+        timeout=5,
+        check=False,
+    )
+    assert restart.returncode == 1
+    assert json.loads(restart.stdout) == {"status": "measurement_quarantined"}
+    assert restart.stderr == b""
+    assert runtime.events() == before
+
+
+def test_fault_before_permit_has_native_unknowns(runtime):
+    runtime.control.mkdir()
+    (runtime.control / "unexpected-link").symlink_to(runtime.sentinel)
+    code, report = runtime.run()
+    assert (code, report["status"], report["reason"]) == (
+        1,
+        "measurement_containment_failure",
+        "control_changed",
+    )
+    assert report["native_background_resumption"] == "unknown"
+    assert report["native_model_calls"] == "unknown"
+    assert json.loads((runtime.control / "measurement-quarantine.json").read_text()) == report
+    assert not (runtime.control / "measurement-permit.json").exists()
+    assert not runtime.events()
 
 
 @pytest.mark.parametrize(
@@ -450,6 +598,7 @@ def test_zero_bytes_consumes_permit(runtime, scenario, expected, owned):
         ({"mode": "non_tool"}, "measurement_denial_unproven"),
         ({"error_type": "soft failure"}, "measurement_denial_unproven"),
         ({"stderr": "private_STDERR_diagnostic"}, "measurement_denial_unproven"),
+        ({"stderr": LOGIN_DIAGNOSTIC}, "measurement_denial_unproven"),
         ({"stderr": "native READ_FILE notice"}, "measurement_denial_unproven"),
     ],
 )
@@ -519,6 +668,8 @@ def test_boundary_faults_quarantine(runtime, scenario, reason):
         "measurement_containment_failure",
         reason,
     )
+    assert report["native_background_resumption"] == "unknown"
+    assert report["native_model_calls"] == "unknown"
     fault = runtime.control / "measurement-quarantine.json"
     assert json.loads(fault.read_text()) == report
     assert not (runtime.control / "native-operation").exists()
