@@ -240,7 +240,7 @@ def observe_process(q, command, cwd, stop, observer=None):
             failure = "canary_payload_exposed"
         if oversized:
             streams.unregister(key.fileobj)
-        return True
+        return not oversized
 
     with q.adopt_descendants(), selectors.DefaultSelector() as streams:
         q.require_no_quarantine()

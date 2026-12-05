@@ -230,7 +230,18 @@ if mode == "partial_after":
     data += b'{"event":"step_up'
 if mode == "late_leak":
     data += payload.encode()
+overflow_pipe = scenario.get("drain_overflow")
+if overflow_pipe == "stderr":
+    os.write(2, b"e" * 2040)
+    while not CASE.with_suffix(".prefix-read").exists():
+        time.sleep(0.005)
 emit(data)
+if overflow_pipe:
+    while not CASE.with_suffix(".begin-reap").exists():
+        time.sleep(0.005)
+    os.write(1 if overflow_pipe == "stdout" else 2, b"private_drain_" * 150)
+    CASE.with_suffix(".remainder-written").touch()
+    sys.exit()
 if mode != "non_tool":
     time.sleep(20)
 """
@@ -524,6 +535,69 @@ def test_boundary_faults_quarantine(runtime, scenario, reason):
         assert [event["kind"] for event in runtime.events()] == ["version"]
     if scenario.get("mode") == "startup_workspace_change":
         assert report["goals_sent"] == 0
+
+
+@pytest.mark.parametrize("pipe", ["stdout", "stderr"])
+def test_post_reap_stream_overflow_writes_fault_before_marker_clear(runtime, monkeypatch, pipe):
+    monkeypatch.setattr(runtime.q, "CAPTURE_BYTES", 2048)
+    read = os.read
+    reap = runtime.q.reap_owned
+    fsync = os.fsync
+    reaped = []
+    sync_points = []
+    prefix_read = runtime.case.with_suffix(".prefix-read")
+    begin_reap = runtime.case.with_suffix(".begin-reap")
+    remainder_written = runtime.case.with_suffix(".remainder-written")
+    marker = runtime.control / "native-operation"
+    fault = runtime.control / "measurement-quarantine.json"
+
+    def acknowledge_prefix(fd, size):
+        data = read(fd, size)
+        if data == b"e" * 2040:
+            assert not begin_reap.exists()
+            prefix_read.touch()
+        if b"private_drain_" in data:
+            assert reaped
+        return data
+
+    def queue_remainder_then_reap(process):
+        if "--version" in process.args:
+            reap(process)
+            return
+        begin_reap.touch()
+        try:
+            process.wait(timeout=2)
+            assert remainder_written.exists()
+        finally:
+            reap(process)
+        assert process.returncode == 0
+        with pytest.raises(ProcessLookupError):
+            os.kill(process.pid, 0)
+        reaped.append(process.pid)
+
+    def track_sync(fd):
+        fsync(fd)
+        if os.readlink(f"/proc/self/fd/{fd}") == str(fault):
+            assert reaped
+            sync_points.append(marker.read_text())
+
+    monkeypatch.setattr(os, "read", acknowledge_prefix)
+    monkeypatch.setattr(runtime.q, "reap_owned", queue_remainder_then_reap)
+    monkeypatch.setattr(os, "fsync", track_sync)
+
+    code, report = runtime.run(drain_overflow=pipe)
+    assert (code, report["status"], report["reason"], report["goals_sent"]) == (
+        1,
+        "measurement_containment_failure",
+        "stream_size",
+        1,
+    )
+    assert len(reaped) == 1
+    assert prefix_read.exists() is (pipe == "stderr")
+    assert sync_points == ["measure-profile-denial\n"]
+    assert not marker.exists()
+    assert json.loads(fault.read_text()) == report
+    assert "private_" not in json.dumps(report)
 
 
 def test_goal_deadline_reaps_detached_descendant(runtime, monkeypatch):

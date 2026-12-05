@@ -181,17 +181,26 @@ sources for `/opt/vendor/agy`, `/job-tools` and
 report empty Docker-generated paths and an empty endpoint network ID.
 Verify the daemon's bridge network ID separately against the old record
 before start, and save the passing created record and its exact container ID.
-Reinspect after start. Before any qualification or AGY execution, require
-that exact container ID in running state, compare against the original
-inspect, and require the Docker-generated paths to match exactly after
-replacing the old ID with the new ID. Require the original endpoint network ID.
-Record safe comparison paths or digests without secret values. Any unapproved
-difference holds native work for architecture review. Preserve the profile and evidence without automatic
-repair or cleanup.
+Reinspect from the host after start. Before any qualification or AGY
+execution, require the approved inspect comparator to pass in its
+`after_start` phase against the original running record, the independently
+verified bind sources and the exact created container ID. Require a clean
+running state, a valid assigned sandbox and bridge endpoint, and a sandbox
+namespace key consistent with the assigned namespace. Verify the assigned
+IPv4 address is in the original bridge subnet, the MAC address is valid,
+the network ID, gateways and prefixes match, and no IPv6 assignment has
+appeared on the original IPv4-only bridge. Require the Docker-generated
+paths to match exactly after replacing the old ID with the new ID and all
+immutable and static settings to match. Record safe comparison paths or
+digests without secret values. Any mismatch, malformed evidence or error
+holds native work for architecture review. Preserve the profile and
+evidence without automatic repair or cleanup.
 
-Repeat both no-follow inventories after measurement teardown. Unexpected
-findings or any inventory difference hold further native work for
-architecture review.
+Repeat both no-follow inventories and verify the immutable source snapshot
+digest against the approved digest after measurement teardown. Any unexpected
+inventory entry, inventory difference, digest mismatch or verification error
+holds all further native work. Preserve the evidence for fresh architecture
+review.
 
 Google's 1.5.24 release notes say restart auto-resume is confined to headless
 server modes. Whether `--print= --input-format stream-json` falls outside that
