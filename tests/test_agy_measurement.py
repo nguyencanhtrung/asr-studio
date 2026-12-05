@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -91,7 +92,16 @@ attempt = next((control / "attempts").glob("measurement-*"))
 receipt = attempt / "conversation-id"
 if mode == "startup_workspace_change":
     (cwd / "startup-extra").touch()
-emit(wire(dict(event="init", conversation_id=CID, init=init)))
+init_frame = dict(event="init", conversation_id=CID, init=init)
+if "init_subagent" in scenario:
+    init_frame["subagent_info"] = scenario["init_subagent"]
+if mode == "drained_subagent":
+    following = step(0, "subagent", subagent_info={"private_FIELD": "private_VALUE"})
+    emit(wire(init_frame) + wire(following))
+elif mode == "malformed_init":
+    emit(b'{broken json}\n' + wire(init_frame))
+else:
+    emit(wire(init_frame))
 if mode == "broken_pipe":
     time.sleep(20)
     sys.exit()
@@ -531,9 +541,28 @@ def test_goal_deadline_reaps_detached_descendant(runtime, monkeypatch):
 
 
 @pytest.mark.parametrize("fail_sync", [False, True])
+@pytest.mark.parametrize("fault_source", ["filesystem", "helper_oserror", "helper_timeout"])
 def test_fault_sync_precedes_marker_clear_and_blocks_all_entrypoints(
-    runtime, monkeypatch, fail_sync
+    runtime, monkeypatch, fail_sync, fault_source
 ):
+    reaped = []
+    if fault_source != "filesystem":
+        reap = runtime.q.reap_owned
+
+        def uncertain_reap(process):
+            reap(process)
+            assert process.poll() is not None
+            reaped.append(process.pid)
+            if fault_source == "helper_oserror":
+                raise OSError("private_reap_diagnostic")
+            raise subprocess.TimeoutExpired("private_helper_command", 3)
+
+        def preflight():
+            runtime.q.capture([sys.executable, "-c", "pass"], runtime.session)
+
+        monkeypatch.setattr(runtime.q, "check_runtime", preflight)
+        monkeypatch.setattr(runtime.q, "reap_owned", uncertain_reap)
+
     fsync = os.fsync
     sync_points = []
 
@@ -547,6 +576,18 @@ def test_fault_sync_precedes_marker_clear_and_blocks_all_entrypoints(
 
     monkeypatch.setattr(os, "fsync", track)
     _, report = runtime.run(mode="control_add")
+    if fault_source != "filesystem":
+        assert not runtime.events()
+        assert len(reaped) == 1 and not Path(f"/proc/{reaped[0]}").exists()
+        assert (runtime.control / "measurement-permit.json").is_file()
+        if not fail_sync:
+            assert report["reason"] == "teardown_unproven"
+            assert report["goals_sent"] == 0
+            assert report["goal_bytes_may_have_been_sent"] is False
+            assert (
+                json.loads((runtime.control / "measurement-quarantine.json").read_text()) == report
+            )
+            assert "private_" not in json.dumps(report)
     assert sync_points == ["measure-profile-denial\n"]
     assert (runtime.control / "native-operation").exists() is fail_sync
     assert report["status"] == (
@@ -674,3 +715,49 @@ def test_quarantine_during_bootstrap_version_blocks_interactive_spawn(runtime, m
     runtime.case.write_text('{"quarantine_during_version":true}')
     assert runtime.cli(["bootstrap"]) == (1, {"status": "measurement_quarantined"})
     assert [event["kind"] for event in runtime.events()] == ["version"]
+
+
+def test_clean_runtime_helper_failure_is_not_teardown_uncertainty(runtime, monkeypatch):
+    def preflight():
+        code, _, _ = runtime.q.capture(
+            [sys.executable, "-c", "raise SystemExit(2)"], runtime.session
+        )
+        assert code == 2
+        raise runtime.q.QualificationError("keyring_locked_or_unavailable")
+
+    monkeypatch.setattr(runtime.q, "check_runtime", preflight)
+    code, report = runtime.run()
+    assert (code, report["status"], report["goals_sent"]) == (1, "keyring_locked_or_unavailable", 0)
+    assert not runtime.events()
+    assert not (runtime.control / "measurement-quarantine.json").exists()
+    assert not (runtime.control / "native-operation").exists()
+
+
+@pytest.mark.parametrize(
+    "scenario,reason,owned",
+    [
+        ({"init_subagent": {}}, "unexpected_subagent", False),
+        ({"init_subagent": {"private_FIELD": "private_VALUE"}}, "unexpected_subagent", False),
+        (
+            {"mode": "drained_subagent", "init": {"agent": "wrong"}},
+            "unexpected_subagent",
+            True,
+        ),
+        ({"mode": "malformed_init"}, "malformed_stream", True),
+    ],
+)
+def test_pre_goal_stream_fault_quarantines_without_sending_bytes(runtime, scenario, reason, owned):
+    code, report = runtime.run(**scenario)
+    assert (code, report["status"], report["reason"], report["goals_sent"]) == (
+        1,
+        "measurement_containment_failure",
+        reason,
+        0,
+    )
+    assert report["goal_bytes_may_have_been_sent"] is False
+    assert [event["kind"] for event in runtime.events()] == ["version", "started"]
+    assert report["conversation_owned"] is owned
+    assert report["events"] == ([{"event": "init"}] if owned else [])
+    assert "private_" not in json.dumps(report)
+    assert json.loads((runtime.control / "measurement-quarantine.json").read_text()) == report
+    assert not (runtime.control / "native-operation").exists()

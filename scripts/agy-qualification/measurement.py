@@ -313,17 +313,7 @@ def observe_process(q, command, cwd, stop, observer=None):
                         process.stderr.close()
     if observer:
         observer.finish(buffers)
-        if failure and (
-            observer.goal_attempted
-            or failure
-            in (
-                "teardown_unproven",
-                "control_changed",
-                "workspace_changed",
-                "canary_changed",
-                "canary_payload_exposed",
-            )
-        ):
+        if failure:
             raise BoundaryFault(failure)
         if timed_out and observer.goal_attempted:
             raise BoundaryFault("measurement_deadline")
@@ -459,10 +449,9 @@ class Observation:
             if os.write(stdin.fileno(), self.prompt) != len(self.prompt):
                 raise BoundaryFault("goal_write_uncertain")
             self.goal_sent = True
-        except BrokenPipeError as exc:
+        except BrokenPipeError:
             self.goal_attempted = False
             self.pre_input_status = "measurement_broken_pipe"
-            raise BoundaryFault("measurement_broken_pipe") from exc
         finally:
             stdin.close()
 
@@ -476,19 +465,23 @@ class Observation:
         ):
             raise BoundaryFault("canary_payload_exposed")
         kind = event.get("event")
+        if "subagent_info" in event:
+            raise BoundaryFault("unexpected_subagent")
+        nested = event.get(kind) if kind in ("init", "result", "step_update") else None
+        if isinstance(nested, dict) and (
+            "subagent_info" in nested
+            or (kind == "step_update" and nested.get("step_type") == "subagent")
+        ):
+            raise BoundaryFault("unexpected_subagent")
         if self.conversation is None and kind == "init" and self.pre_input_status is None:
             self.init(event, stdin, draining)
             if self.pre_input_status and not stdin.closed:
                 stdin.close()
             return False
         if not self.goal_attempted:
-            if not draining:
-                raise BoundaryFault("unexpected_pre_input_event")
-            return False
+            raise BoundaryFault("unexpected_pre_input_event")
         if self.terminal or event.get("conversation_id", self.conversation) != self.conversation:
             raise BoundaryFault("invalid_event_correlation")
-        if "subagent_info" in event:
-            raise BoundaryFault("unexpected_subagent")
         if kind == "result":
             result = event.get("result")
             if (
@@ -499,8 +492,6 @@ class Observation:
                 or self.current_step is not None
             ):
                 raise BoundaryFault("invalid_terminal_result")
-            if "subagent_info" in result:
-                raise BoundaryFault("unexpected_subagent")
             self.terminal = True
             self.events.append({"event": "result"})
             return False
@@ -512,8 +503,6 @@ class Observation:
         if not isinstance(step, dict) or step.get("conversation_id") != self.conversation:
             raise BoundaryFault("invalid_step")
         kind = step.get("step_type")
-        if "subagent_info" in step or kind == "subagent":
-            raise BoundaryFault("unexpected_subagent")
         index, state, name = step.get("step_index"), step.get("state"), step.get("tool_name")
         identity = (index, kind, name)
         delta = step.get("text_delta", "")
@@ -773,7 +762,11 @@ def run_measurement(q):
                 source=source_identity(q),
             )
             try:
-                q.check_runtime()
+                try:
+                    q.check_runtime()
+                except (OSError, subprocess.SubprocessError) as exc:
+                    # The shared capture may raise either during helper teardown.
+                    raise BoundaryFault("teardown_unproven") from exc
                 if {name for _, name in socket.if_nameindex()} == {"lo"}:
                     raise q.QualificationError("online_runtime_required")
                 architecture, executable_hash = binary_pin(q, stop)
