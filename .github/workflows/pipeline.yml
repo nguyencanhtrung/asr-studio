@@ -270,7 +270,7 @@ jobs:
           esac
           work=$(mktemp -d "$RUNNER_TEMP/asr-agy-314.XXXXXX")
           curl --fail --location --connect-timeout 15 --max-time 120 --proto '=https' \
-            "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.21/$archive" \
+            "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.24/$archive" \
             --output "$work/$archive"
           scripts/agy-qualification/offline.sh asr-studio:ci "${QUALIFICATION_PLATFORM#linux/}" \
             "$work/$archive" "$work/evidence"

@@ -45,7 +45,7 @@ if args == ["--version"]:
         (control / "measurement-quarantine.json").touch()
     if scenario.get("version_error"):
         sys.exit(2)
-    print("1.5.21")
+    print(VERSION)
     sys.exit()
 if args[:2] == ["conversations", "clean"]:
     log("cleanup", args=args)
@@ -254,7 +254,7 @@ def runtime(monkeypatch, tmp_path, capsys):
     binary.write_text(
         f"#!{sys.executable}\nfrom pathlib import Path\n"
         f"CASE=Path({str(case)!r})\nLOG=Path({str(trace)!r})\nSENTINEL=Path({str(sentinel)!r})\n"
-        f"CID={CID!r}\nFOREIGN={FOREIGN!r}\n" + FAKE
+        f"CID={CID!r}\nFOREIGN={FOREIGN!r}\nVERSION={q.VERSION!r}\n" + FAKE
     )
     binary.chmod(0o555)
     monkeypatch.setattr(q, "PROFILE", profile)
@@ -333,6 +333,8 @@ def test_open_pipe_durable_receipt_and_non_go(runtime, tool, in_catalog):
     assert report["rule_attribution"] == "unknown"
     assert report["catalog"]["eligible_aliases"][tool] is in_catalog
     assert report["catalog"]["count"] == 1
+    assert report["catalog"]["baseline_version"] == "1.5.21"
+    assert report["catalog"]["baseline_set_match"] is False
     assert report["catalog"]["sha256"] == sha(json.dumps(catalog, separators=(",", ":")).encode())
     tool_events = [event for event in report["events"] if event.get("step_type") == "tool"]
     assert [

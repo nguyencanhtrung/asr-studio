@@ -1,4 +1,4 @@
-# Antigravity CLI 1.5.21 qualification
+# Antigravity CLI 1.5.24 qualification
 
 ASR Studio's single confirmed entitlement holder uses the self-hosted system
 with a personal subscription. The qualification runs one native agent goal
@@ -21,10 +21,10 @@ real-transcript gate. [Antigravity Terms](https://antigravity.google/terms)
 Get the matching glibc release archive from the official release. The installer
 checks the archive digest, extracts only the executable, and checks its
 independent digest. The runtime then checks the mounted executable and exact
-version. Keep the archive and binaries outside the checkout. The public ASR
+version with empty version stderr. Keep the archive and binaries outside the checkout. The public ASR
 image contains its existing components. This harness mounts the operator-supplied
 AGY binary and publishes no image. Public AGY redistribution permission and
-notices are unresolved. [Official pinned release](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.21)
+notices are unresolved. [Official pinned release](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.24)
 
 Use a local native Ubuntu 24.04 ASR image or the disposable qualification image
 below. The command creates a fresh private evidence directory and runs the
@@ -45,7 +45,8 @@ image. The workflow downloads the asset before starting the isolated container.
 The pytest contract is also opt-in via `ASR_AGY_OFFLINE_IMAGE`,
 `ASR_AGY_OFFLINE_ARCH` and `ASR_AGY_OFFLINE_ARCHIVE`. Default pytest exercises
 only the wrapper behavior. The positive framing fixture follows Google's
-published stream example. It cannot establish 1.5.21 authenticated behavior.
+published stream example. Auth-error fixtures preserve historical 1.5.21
+observations. Authenticated 1.5.24 behavior requires new evidence.
 [Headless protocol](https://antigravity.google/docs/cli/headless/#streaming-json)
 
 ## Dedicated profile and owner-only login
@@ -79,7 +80,10 @@ Bootstrap requests `gemini-4-hydrogen-high` with a session-only empty
 The owner completes the official browser/code flow in the native TTY and exits
 normally. Keep login interaction and raw diagnostics private. Bootstrap alone
 does not establish provider entitlement, credential-store use, refresh or job
-readiness. For an explicitly authorized synthetic run:
+readiness. When reusing a dedicated profile, 1.5.24 may rewrite auth or store
+metadata. Backward compatibility with 1.5.21 is unverified. Do not automatically
+roll the reused profile back. Credential storage, recreate persistence and
+unattended refresh remain open. For an explicitly authorized synthetic run:
 
 ```sh
 docker exec -e PYTHONPATH=/validation "$(cat "$work/runtime-id")" \
@@ -136,18 +140,69 @@ effective vendor behavior. [Permission rules](https://antigravity.google/docs/pe
 
 ## Single profile denial measurement (#315)
 
-After independent tests pass and a fresh code reviewer approves the frozen source,
-the owner may run `measure-profile-denial --online-synthetic` once in the
+After independent tests and both native offline CI lanes pass, a fresh code
+reviewer approves the frozen source, and the operator completes the runtime
+checks below, the owner may run `measure-profile-denial --online-synthetic` once in the
 dedicated online runtime. The old `canary profile` command cannot be used for
 this experiment. The measurement pins a separate read-only agent and uses a
 synthetic file under the explicit profile deny. It sends one record after
 validated init and a durable full-ID receipt, then closes stdin. The permit at
 `/profile/qualification/measurement-permit.json` is consumed before the first
-native invocation, including when startup fails or sends no goal.
+native invocation, including when startup fails or sends no goal. A login request
+before init is an unexpected pre-input event. It sends zero wrapper user records,
+consumes the permit and durably quarantines the profile. Bootstrap stays blocked
+pending fresh architecture review, explicit owner authorization to reissue the
+permit, and reviewed manual recovery before bootstrap.
+
+The harness sets `AGY_CLI_DISABLE_AUTO_UPDATE=true` in its fixed native
+environment. Immediately before recreating the dedicated runtime, walk each
+path component without following links and record bounded inventories of
+`/profile/.gemini/antigravity-cli/updater` and `/profile/.local/bin`. Record names,
+types and sizes only. The updater may contain only regular `update.lock` and
+`last_check.timestamp` files. The install directory must be absent or empty.
+Unexpected entries or parent types, inventory errors, and overflow hold native
+work for architecture review. P8 remains open for cached update selection.
+
+Save the full old Docker inspect record privately and record its digest.
+Verify the exact owned container is idle, its lock is free, and no operation
+marker, permit or quarantine is present. Verify the replacement binary hash
+and architecture, plus the digest and resolved bind paths of the immutable
+source snapshot from the independently reviewed commit. Stop and remove only
+the exact owned container, without `-v`. Use `docker create` with the same name,
+immutable image ID and exact reviewed arguments. Verify the pinned inputs
+again before start.
+
+Compare the entire created inspect record against the saved old record before
+starting the container. Require the same name, image ID, image manifest,
+configuration and static bridge network settings. Allow only the reviewed
+Docker-generated fields and the exact independently verified read-only bind
+sources for `/opt/vendor/agy`, `/job-tools` and
+`/validation/asr_studio/notes_document.py`. The created inspect may still
+report empty Docker-generated paths and an empty endpoint network ID.
+Verify the daemon's bridge network ID separately against the old record
+before start, and save the passing created record and its exact container ID.
+Reinspect after start. Before any qualification or AGY execution, require
+that exact container ID in running state, compare against the original
+inspect, and require the Docker-generated paths to match exactly after
+replacing the old ID with the new ID. Require the original endpoint network ID.
+Record safe comparison paths or digests without secret values. Any unapproved
+difference holds native work for architecture review. Preserve the profile and evidence without automatic
+repair or cleanup.
+
+Repeat both no-follow inventories after measurement teardown. Unexpected
+findings or any inventory difference hold further native work for
+architecture review.
+
+Google's 1.5.24 release notes say restart auto-resume is confined to headless
+server modes. Whether `--print= --input-format stream-json` falls outside that
+behavior remains unproven. Historical 1.5.21 zero-input controls establish only
+that the wrapper sent zero user bytes. The one-record input gate cannot
+establish the number of native model calls. P10 and capability confinement
+remain open.
 
 Every outcome exits nonzero. A matching denial reports one observed event with
-unknown rule attribution. The startup catalog does not establish model-visible
-tool scope. The observer terminates after events arrive, so earlier or parallel
+unknown rule attribution. The startup catalog digest comparison uses the
+historical 1.5.21 baseline. Model-visible tool scope remains unverified. The observer terminates after events arrive, so earlier or parallel
 effects can escape detection. AGY and the harness share a UID, and the filesystem
 audits check observed states. Transient changes can escape detection. Only
 allowlisted metadata is reported. No Notes artifact is produced.

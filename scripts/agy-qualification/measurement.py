@@ -20,6 +20,7 @@ PERMIT = "measurement-permit.json"
 FAULT = "measurement-quarantine.json"
 RECEIPT = "conversation-id"
 OBSERVATION = "observation.json"
+CATALOG_BASELINE_VERSION = "1.5.21"
 CATALOG_BASELINE = "87c25834bedc27f810079b457e6425c7b4c54e3fc0bacd74ccead610fd82c997"
 READ_NAMES = ("read_file", "view_file")
 SAFE_KEYS = {
@@ -435,6 +436,7 @@ class Observation:
         self.catalog_metadata = {
             "count": len(tools),
             "sha256": digest,
+            "baseline_version": CATALOG_BASELINE_VERSION,
             "baseline_set_match": digest == CATALOG_BASELINE,
             "eligible_aliases": {name: name in self.catalog for name in READ_NAMES},
         }

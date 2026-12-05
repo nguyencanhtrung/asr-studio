@@ -1314,7 +1314,7 @@ def test_agy_qualification_runs_in_both_native_container_lanes(tmp_path):
         download = json.loads((sandbox / "download.json").read_text())
         urls = [arg for arg in download["args"] if "://" in arg]
         assert urls == [
-            f"https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.21/{asset}"
+            f"https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.24/{asset}"
         ]
         image, actual_arch, archive_path, _ = json.loads((sandbox / "offline.json").read_text())
         assert (image, actual_arch) == ("asr-studio:ci", architecture)

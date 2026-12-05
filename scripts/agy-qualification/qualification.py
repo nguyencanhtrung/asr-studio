@@ -21,7 +21,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from uuid import UUID
 
-VERSION = "1.5.21"
+VERSION = "1.5.24"
 MODEL = "gemini-4-hydrogen-high"
 AGENT = "asr-notes"
 BINARY = Path("/opt/vendor/agy")
@@ -33,13 +33,13 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 ARCHIVES = {
     "amd64": (
         "agy_cli_linux_x64.tar.gz",
-        "45c992ac7a08475fe895a4fc7cbb865f62d8454027f2f5174a5902c4621b426b",
-        "e8f95b916fc56ee3f79a00c246532cd38657735b1b7ae71a84a9933fbbc09813",
+        "65bbc9ed7e880eece4a7ff8a81c16fd7f469010384080708a531cf3f1fe1520e",
+        "4ac9bb6eb4814e0e9ecaa24b0b053214274cf17913e0395b288ed787f7fb29b9",
     ),
     "arm64": (
         "agy_cli_linux_arm64.tar.gz",
-        "e12d1b26e0da0010b0fe1a83f5934e3a335be287cd909128f81d91ecb0473400",
-        "f521df7ee8b1dfb27660bba8a7984b6d5e6ba921a1bf19a8f670f0563cdf9a47",
+        "f52384af98841b81c8ed47748301688a3df011e47da67c5f0592c525a64f2a36",
+        "0c313e59b08766591c8a4d08d5559a138091df92d129950c51e3bdfd55464701",
     ),
 }
 STARTUP_SECONDS = 12
@@ -83,6 +83,7 @@ def install(architecture, archive, destination):
 
 def native_env():
     return {
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
         "HOME": str(PROFILE),
         "PATH": "/usr/bin:/bin",
         "LANG": "C.UTF-8",
@@ -207,8 +208,8 @@ def check_binary():
         or digest(BINARY) != ARCHIVES[architecture][2]
     ):
         raise QualificationError("executable_mismatch")
-    code, stdout, _ = capture([BINARY, "--version"], SESSION)
-    if code != 0 or stdout.strip() != VERSION.encode():
+    code, stdout, stderr = capture([BINARY, "--version"], SESSION)
+    if code != 0 or stdout.strip() != VERSION.encode() or stderr:
         raise QualificationError("version_mismatch")
     return architecture
 
