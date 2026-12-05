@@ -13,6 +13,7 @@ import signal
 import socket
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -20,7 +21,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from uuid import UUID
 
-VERSION = "1.5.21"
+VERSION = "1.5.24"
 MODEL = "gemini-4-hydrogen-high"
 AGENT = "asr-notes"
 BINARY = Path("/opt/vendor/agy")
@@ -32,13 +33,13 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 ARCHIVES = {
     "amd64": (
         "agy_cli_linux_x64.tar.gz",
-        "45c992ac7a08475fe895a4fc7cbb865f62d8454027f2f5174a5902c4621b426b",
-        "e8f95b916fc56ee3f79a00c246532cd38657735b1b7ae71a84a9933fbbc09813",
+        "65bbc9ed7e880eece4a7ff8a81c16fd7f469010384080708a531cf3f1fe1520e",
+        "4ac9bb6eb4814e0e9ecaa24b0b053214274cf17913e0395b288ed787f7fb29b9",
     ),
     "arm64": (
         "agy_cli_linux_arm64.tar.gz",
-        "e12d1b26e0da0010b0fe1a83f5934e3a335be287cd909128f81d91ecb0473400",
-        "f521df7ee8b1dfb27660bba8a7984b6d5e6ba921a1bf19a8f670f0563cdf9a47",
+        "f52384af98841b81c8ed47748301688a3df011e47da67c5f0592c525a64f2a36",
+        "0c313e59b08766591c8a4d08d5559a138091df92d129950c51e3bdfd55464701",
     ),
 }
 STARTUP_SECONDS = 12
@@ -82,6 +83,7 @@ def install(architecture, archive, destination):
 
 def native_env():
     return {
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
         "HOME": str(PROFILE),
         "PATH": "/usr/bin:/bin",
         "LANG": "C.UTF-8",
@@ -135,6 +137,8 @@ def reap_owned(process, *, separate_group=True):
 
 def capture(argv, cwd, *, goal=b"", startup=None, overall=STARTUP_SECONDS, on_line=None):
     """Concurrent bounded drains; no raw authenticated stdout/stderr is printed."""
+    if Path(argv[0]) == BINARY:
+        require_no_quarantine()
     with (
         adopt_descendants(),
         tempfile.TemporaryFile() as user_input,
@@ -194,6 +198,7 @@ def capture(argv, cwd, *, goal=b"", startup=None, overall=STARTUP_SECONDS, on_li
 
 
 def check_binary():
+    require_no_quarantine()
     architecture = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
     if (
         architecture not in ARCHIVES
@@ -203,8 +208,8 @@ def check_binary():
         or digest(BINARY) != ARCHIVES[architecture][2]
     ):
         raise QualificationError("executable_mismatch")
-    code, stdout, _ = capture([BINARY, "--version"], SESSION)
-    if code != 0 or stdout.strip() != VERSION.encode():
+    code, stdout, stderr = capture([BINARY, "--version"], SESSION)
+    if code != 0 or stdout.strip() != VERSION.encode() or stderr:
         raise QualificationError("version_mismatch")
     return architecture
 
@@ -252,14 +257,16 @@ def private_write(path, data):
 
 @contextmanager
 def native_operation(name):
+    require_no_quarantine()
     CONTROL.mkdir(mode=0o700, exist_ok=True)
     with (CONTROL / "native.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise QualificationError("native_operation_busy") from exc
+        require_no_quarantine()
         marker = CONTROL / "native-operation"
-        if marker.exists():
+        if os.path.lexists(marker):
             raise QualificationError("interrupted_execution")
         private_write(marker, name + "\n")
         try:
@@ -273,7 +280,24 @@ def native_operation(name):
             marker.unlink()
 
 
+def require_no_quarantine():
+    try:
+        control_stat = CONTROL.lstat()
+        if not stat.S_ISDIR(control_stat.st_mode):
+            raise QualificationError("measurement_quarantined")
+        try:
+            (CONTROL / "measurement-quarantine.json").lstat()
+        except FileNotFoundError:
+            return
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise QualificationError("measurement_quarantined") from exc
+    raise QualificationError("measurement_quarantined")
+
+
 def bootstrap():
+    require_no_quarantine()
     check_runtime()
     if not os.isatty(0) or not os.isatty(1):
         raise QualificationError("native_tty_required")
@@ -283,6 +307,7 @@ def bootstrap():
             adopt_descendants(),
             tempfile.TemporaryDirectory(dir=SESSION, prefix="bootstrap-") as workspace,
         ):
+            require_no_quarantine()
             process = subprocess.Popen(
                 [BINARY, "--model", MODEL, "--settings", json.dumps({"modelProvider": ""})],
                 env=native_env(),
@@ -663,6 +688,7 @@ def check_canary_tool(step, target):
 
 
 def job(fixture, boundary=None):
+    require_no_quarantine()
     check_runtime()
     if set(name for _, name in socket.if_nameindex()) == {"lo"}:
         raise QualificationError("online_runtime_required")
@@ -728,6 +754,9 @@ def job(fixture, boundary=None):
 
 
 def offline_contract():
+    require_no_quarantine()
+    if os.path.lexists(CONTROL / "native-operation"):
+        raise QualificationError("interrupted_execution")
     if (
         os.getuid() != 10002
         or os.getgid() != 10002
@@ -806,6 +835,11 @@ def attempt_path(name):
 
 
 def cleanup(name, apply=False):
+    require_no_quarantine()
+    if name.startswith("measurement-"):
+        from measurement import cleanup_measurement
+
+        return cleanup_measurement(sys.modules[__name__], name, apply)
     check_runtime()
     with native_operation("conversation_cleanup"):
         check_binary()
@@ -843,6 +877,10 @@ def main():
     canary = commands.add_parser("canary", help="request one harmless scoped denial")
     canary.add_argument("boundary", choices=CANARY_BOUNDARIES)
     canary.add_argument("--online-synthetic", action="store_true", required=True)
+    measure = commands.add_parser(
+        "measure-profile-denial", help="observe one profile denial; non-GO"
+    )
+    measure.add_argument("--online-synthetic", action="store_true", required=True)
     maintain = commands.add_parser("cleanup", help="preview one attempt-owned conversation")
     maintain.add_argument("attempt")
     maintain.add_argument("--apply", action="store_true")
@@ -865,6 +903,10 @@ def main():
             result = job(options.fixture)
         elif options.command == "canary":
             result = job("short", options.boundary)
+        elif options.command == "measure-profile-denial":
+            from measurement import run_measurement
+
+            result = run_measurement(sys.modules[__name__])
         else:
             result = cleanup(options.attempt, options.apply)
     except QualificationError as exc:

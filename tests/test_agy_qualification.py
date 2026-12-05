@@ -26,7 +26,7 @@ def ndjson(*events):
 
 
 def auth_error():
-    # Observed pinned 1.5.21 single-goal response. The error string is ambiguous on its own.
+    # Observed on 1.5.21. The error string is ambiguous on its own.
     return ndjson(
         {
             "event": "result",
@@ -177,6 +177,7 @@ def notes_launch_settings(argv):
 
 def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypatch):
     injected = {
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "false",
         "AGY_ADC_AUTH": "true",
         "GEMINI_API_KEY": "fake",
         "GOOGLE_API_KEY": "fake",
@@ -197,9 +198,20 @@ def test_one_goal_read_only_source_and_environment_injection(tmp_path, monkeypat
     assert not stderr
     environment, event = stdout.splitlines()[:2]
     env = json.loads(environment)
-    assert env["HOME"] == "/profile"
-    assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/session/bus"
-    assert not (set(injected) - {"HOME"}).intersection(env)
+    assert env == {
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+        "HOME": "/profile",
+        "PATH": "/usr/bin:/bin",
+        "LANG": "C.UTF-8",
+        "TERM": "xterm-256color",
+        "TMPDIR": "/tmp",
+        "XDG_CONFIG_HOME": "/profile/.config",
+        "XDG_DATA_HOME": "/profile/.local/share",
+        "XDG_CACHE_HOME": "/profile/.cache",
+        "XDG_STATE_HOME": "/profile/.local/state",
+        "XDG_RUNTIME_DIR": "/session",
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/session/bus",
+    }
     content = json.loads(event)["message"]["content"]
     assert "input/transcript.json" in content and "output/notes.json" in content
     assert "Create the vi Notes artifact" in content
@@ -448,7 +460,7 @@ def test_real_qualification_binary_offline(tmp_path):
     )
     provenance, result = map(json.loads, run.stdout.splitlines())
     assert provenance["architecture"] == result["architecture"] == arch
-    assert result["version"] == "1.5.21"
+    assert result["version"] == "1.5.24"
     assert result["status"] == "offline_contract_pass"
     assert result["cases"]["single_goal"]["status"] == "authentication_required"
     assert result["cases"]["malformed_event"]["status"] == "authentication_required"
@@ -491,6 +503,26 @@ def test_binary_guard_refuses_writable_or_wrong_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr(agy, "digest", lambda _: agy.ARCHIVES["amd64"][2])
     monkeypatch.setattr(agy.os, "statvfs", lambda _: SimpleNamespace(f_flag=0))
     with pytest.raises(agy.QualificationError, match="executable_mismatch"):
+        agy.check_binary()
+
+
+def test_binary_guard_rejects_version_stderr(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    binary = tmp_path / "fake-executable"
+    binary.write_text(
+        f"#!{sys.executable}\nimport sys\nprint('1.5.24')\n"
+        "print('synthetic version diagnostic', file=sys.stderr)\n"
+    )
+    binary.chmod(0o555)
+    monkeypatch.setattr(agy, "BINARY", binary)
+    monkeypatch.setattr(agy, "SESSION", tmp_path)
+    monkeypatch.setattr(agy, "CONTROL", tmp_path)
+    monkeypatch.setattr(agy.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(agy.os, "statvfs", lambda _: SimpleNamespace(f_flag=os.ST_RDONLY))
+    monkeypatch.setitem(agy.ARCHIVES, "amd64", ("unused", "unused", agy.digest(binary)))
+
+    with pytest.raises(agy.QualificationError, match="version_mismatch"):
         agy.check_binary()
 
 
