@@ -1115,7 +1115,7 @@ def test_google_button_opens_dialog_at_antigravity_and_tracks_its_status(browser
     expect(google).to_have_attribute("data-state", "disconnected")
     expect(google).to_have_attribute("aria-label", "Kết nối Google: chưa kết nối")
     expect(openai).to_have_attribute("data-state", "disconnected")
-    expect(page.locator("#antigravity-message")).to_contain_text("vô hiệu hóa credential OMP")
+    expect(page.locator("#antigravity-message")).to_contain_text("đăng nhập AGY CLI vẫn còn")
     expect(page.locator("#antigravity-sign-in")).to_be_focused()
     assert (
         len(
@@ -1309,7 +1309,7 @@ def test_antigravity_login_catalog_verification_and_disconnect(browser_runtime):
     expect(page.locator("#antigravity-disconnect-confirm")).to_be_visible()
     page.locator("#antigravity-disconnect-confirm-button").click()
     expect(page.locator("#antigravity-status")).to_have_text("Chưa kết nối")
-    expect(page.locator("#antigravity-message")).to_contain_text("vô hiệu hóa credential OMP")
+    expect(page.locator("#antigravity-message")).to_contain_text("đăng nhập AGY CLI vẫn còn")
     context.close()
 
 

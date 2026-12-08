@@ -40,6 +40,8 @@ STATE = MODE[:-4] + "signed"
 if mode.startswith("login"):
     if args[:1] == ["models"]:
         if os.path.exists(STATE):
+            if mode == "loginempty":
+                sys.exit(0)
             print("m-low\\tM Low")
             sys.exit(0)
         print("Please sign in to view available models. Launch the CLI to sign in.")
@@ -47,17 +49,29 @@ if mode.startswith("login"):
     if args == ["acp", "--login"]:
         open(MODE + ".pid", "w").write(str(os.getpid()))
         open(MODE + ".pgid", "w").write(str(os.getpgid(0)))
+        if mode == "loginearly":  # profile signed in elsewhere; exits 0 without a code
+            open(STATE, "w").write("1")
+            sys.exit(0)
+        if mode == "loginearlyout":
+            sys.exit(0)
         if mode == "loginexit":
             sys.exit(2)
         if mode == "loginflood":
             while True: sys.stdout.write("x" * 65536); sys.stdout.flush()
         print("Open this link in a browser to log in with Google:")
-        print("  https://accounts.google.com/o/oauth2/auth?access_type=offline&code_challenge_method=S256")
+        url = "https://accounts.google.com/o/oauth2/auth?access_type=offline&code_challenge_method=S256"
+        if mode == "loginsplit":
+            sys.stdout.write("  " + url[:50]); sys.stdout.flush(); time.sleep(0.5)
+            print(url[50:])
+        else:
+            print("  " + url)
         print("Then paste the authorization code, or the full URL of the page you land on,"
               " and press Enter:")
         sys.stdout.flush()
         if mode == "loginhang":
             time.sleep(60)
+        # Verified on real agy 1.5.24: a bogus code exits non-zero. Exit 0 for the right code
+        # is inferred from the help text ("then exit"), not observed.
         line = sys.stdin.readline().strip()
         open(MODE + ".code", "w").write(line)
         if line == "good-code":
@@ -288,7 +302,14 @@ def test_login_exit_zero_without_signin_fails(agy, tmp_path):
     provider, session = _start(agy, tmp_path, "loginnostate")
     provider.submit_login_input(session["id"], "good-code")
     session = _wait(provider, session["id"])
-    assert (session["status"], session["error"]["code"]) == ("failed", "login_rejected")
+    assert (session["status"], session["error"]["code"]) == ("failed", "login_unconfirmed")
+
+
+def test_login_empty_catalog_after_login_is_unconfirmed(agy, tmp_path):
+    provider, session = _start(agy, tmp_path, "loginempty")
+    provider.submit_login_input(session["id"], "good-code")
+    session = _wait(provider, session["id"])
+    assert (session["status"], session["error"]["code"]) == ("failed", "login_unconfirmed")
 
 
 def test_login_child_exits_before_url(agy, tmp_path):
@@ -365,16 +386,34 @@ def test_login_with_preset_answer(agy, tmp_path):
     assert int((tmp_path / "mode.pgid").read_text()) == os.getpgid(0)
 
 
-def test_login_rejects_control_characters_in_code(agy, tmp_path):
+def test_login_rejects_control_characters_before_any_write(agy, tmp_path):
     adapter = agy("login")
     interaction = LoginInteraction(threading.Event(), time.time() + 30, lambda e: None)
-    interaction.answer("good-code\x03")
+    interaction.answer("good-code\x1b")  # the tty would not eat ESC
     with pytest.raises(AntigravityError) as info:
         adapter.login(interaction)
     assert info.value.code == "login_rejected"
-    assert not (tmp_path / "mode.code").exists() or not _alive(
-        int((tmp_path / "mode.pid").read_text())
+    assert not (tmp_path / "mode.code").exists()  # the fake records the line it reads
+    assert not _alive(int((tmp_path / "mode.pid").read_text()))
+
+
+def test_login_publishes_the_full_url_when_output_arrives_in_pieces(agy):
+    events: list[dict] = []
+    interaction = LoginInteraction(threading.Event(), time.time() + 30, events.append)
+    interaction.answer("good-code")
+    agy("loginsplit").login(interaction)
+    assert events[0]["authorization_url"] == (
+        "https://accounts.google.com/o/oauth2/auth?access_type=offline&code_challenge_method=S256"
     )
+
+
+def test_login_child_exit_zero_before_answer_falls_through_to_recheck(agy, tmp_path):
+    interaction = LoginInteraction(threading.Event(), time.time() + 30, lambda e: None)
+    agy("loginearly").login(interaction)  # signed in meanwhile: success, no code needed
+    (tmp_path / "signed").unlink()
+    with pytest.raises(AntigravityError) as info:
+        agy("loginearlyout").login(interaction)
+    assert info.value.code == "login_unconfirmed"
 
 
 def test_agy_session_defaults_without_env(tmp_path):

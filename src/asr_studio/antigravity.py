@@ -901,6 +901,8 @@ _AGY_ENV_ALLOWLIST = (
 )
 MAX_AGY_LOGIN_OUTPUT_BYTES = 64 * 1024
 MAX_AGY_LOGIN_ANSWER_BYTES = 4000  # canonical tty line limit is 4096
+# Assumes plain output (no ANSI inside the URL; verified on agy 1.5.24). The lookahead waits
+# for the end of the URL so a half-flushed chunk is never published.
 _AGY_LOGIN_URL = re.compile(r"https://accounts\.google\.com/[^\s\x1b]+(?=\s)")
 _AGY_SETTINGS = json.dumps(
     {
@@ -1115,6 +1117,8 @@ class AgyCliAdapter:
         master, slave = pty.openpty()
         process: subprocess.Popen[bytes] | None = None
         try:
+            # Defense in depth only (not observable in tests): keep the pasted code out of
+            # the pty output buffer.
             with suppress(OSError, termios.error):
                 attrs = termios.tcgetattr(slave)
                 attrs[3] &= ~termios.ECHO  # lflags: keep the pasted code out of the output
@@ -1136,16 +1140,23 @@ class AgyCliAdapter:
                     ) from exc
                 os.close(slave)
                 slave = -1
-                self._drive_login(process, master, interaction)
+                try:
+                    self._drive_login(process, master, interaction)
+                finally:
+                    # Kill before the temp dir goes away so cleanup cannot mask the real error.
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait()
         finally:
-            if process is not None and process.poll() is None:
-                process.kill()
-                process.wait()
             if slave >= 0:
                 os.close(slave)
             os.close(master)
         if not self._signed_in():
-            raise AntigravityError(409, "login_rejected", "AGY sign-in did not complete.")
+            raise AntigravityError(
+                409,
+                "login_unconfirmed",
+                "AGY sign-in finished but AGY reports no sign-in or no models.",
+            )
 
     @staticmethod
     def _drive_login(
@@ -1218,8 +1229,8 @@ class AgyCliAdapter:
                 returncode = process.poll()
                 if returncode is None:
                     continue
-                if returncode == 0 and answered:
-                    return
+                if returncode == 0:
+                    return  # Done, or the profile got signed in elsewhere: login() re-checks.
                 if published and answered:
                     raise AntigravityError(
                         409, "login_rejected", "Google did not accept the sign-in code."
