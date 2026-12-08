@@ -877,8 +877,8 @@ AGY_VERIFY_TIMEOUT_SECONDS = 150.0
 AGY_MODELS_TIMEOUT_SECONDS = 30.0
 MAX_AGY_OUTPUT_BYTES = 4 * 1024 * 1024
 AGY_LOGIN_HINT = (
-    "Sign in to AGY on the server: docker compose exec -it notes-service agy "
-    "(see Sign in to AGY in the user guide)."
+    "AGY is not signed in. Sign in once with: docker compose exec -it notes-service agy, "
+    "then press Connect again."
 )
 _AGY_SETTINGS = json.dumps(
     {
@@ -987,6 +987,7 @@ class AgyCliAdapter:
         raise AntigravityError(502, "provider_unavailable", "AGY could not complete the request.")
 
     def _prompt(self, model: str, prompt: str, timeout: float) -> str:
+        # Model id carries the effort (-low..-xhigh); thinking_level is ignored, no --effort.
         if not is_antigravity_model_id(model) or model.startswith("-"):
             raise AntigravityError(422, "model_unavailable", "Antigravity model is unavailable.")
         args = [
@@ -1034,10 +1035,19 @@ class AgyCliAdapter:
         return response
 
     def login(self, interaction: LoginInteraction) -> None:
-        raise AntigravityError(409, "login_unsupported", AGY_LOGIN_HINT)
+        """Connect only checks that the CLI is signed in; sign-in itself happens in `agy`."""
+        try:
+            models = self.list_models()
+        except AntigravityError as error:
+            if error.code == "reconnect_required":
+                raise AntigravityError(409, "login_unsupported", AGY_LOGIN_HINT) from error
+            raise
+        if not models:
+            raise AntigravityError(409, "login_unsupported", AGY_LOGIN_HINT)
 
     def logout(self) -> bool:
-        raise AntigravityError(409, "login_unsupported", AGY_LOGIN_HINT)
+        """Nothing to revoke here: the CLI keeps the login. Disconnect clears local state only."""
+        return True
 
     def list_models(self) -> list[dict[str, Any]]:
         returncode, output = self._run(["models"], self.models_timeout)

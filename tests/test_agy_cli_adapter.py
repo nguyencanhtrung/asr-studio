@@ -30,6 +30,8 @@ if args[:1] == ["models"]:
     if mode == "signin":
         print("Please sign in to view available models. Launch the CLI to sign in.")
         sys.exit(1)
+    if mode == "emptymodels":
+        sys.exit(0)
     if mode == "badmodels":
         print("garbage without tabs")
         sys.exit(0)
@@ -159,13 +161,43 @@ def test_list_models_sign_in_and_garbage(agy):
     assert info.value.code == "provider_invalid_response"
 
 
-def test_login_logout_unsupported(agy):
-    adapter = agy("success")
-    for call in (lambda: adapter.login(None), adapter.logout):  # type: ignore[arg-type]
-        with pytest.raises(AntigravityError) as info:
-            call()
-        assert info.value.code == "login_unsupported"
-        assert "docker compose exec -it notes-service agy" in info.value.public_message
+def _connect(provider):
+    session = provider.start_login()
+    for _ in range(100):
+        if session["status"] != "pending":
+            break
+        time.sleep(0.05)
+        session = provider.login_session(session["id"])
+    return session
+
+
+def test_login_connects_when_signed_in(agy, tmp_path):
+    provider = AntigravityProvider(tmp_path / "prov", adapter=agy("models"))
+    session = _connect(provider)
+    assert session["status"] == "connected"
+    assert provider.provider_view()["status"] == "connected"
+    assert provider.disconnect()["status"] == "disconnected"
+    assert provider.provider_view()["status"] == "disconnected"
+
+
+@pytest.mark.parametrize("mode", ["signin", "badmodels"])
+def test_login_not_signed_in_fails_with_hint(agy, tmp_path, mode):
+    provider = AntigravityProvider(tmp_path / "prov", adapter=agy(mode))
+    session = _connect(provider)
+    if mode == "signin":
+        assert session["status"] == "failed"
+        assert session["error"]["code"] == "login_unsupported"
+        assert "docker compose exec -it notes-service agy" in session["error"]["message"]
+        assert provider.provider_view()["status"] != "connected"
+    else:
+        assert session["error"]["code"] == "provider_invalid_response"
+
+
+def test_login_empty_catalog_is_not_connected(agy):
+    adapter = agy("emptymodels")
+    with pytest.raises(AntigravityError) as info:
+        adapter.login(None)  # type: ignore[arg-type]
+    assert info.value.code == "login_unsupported"
 
 
 def test_agy_session_defaults_without_env(tmp_path):
