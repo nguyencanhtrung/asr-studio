@@ -41,7 +41,7 @@ RUN PKG_CONFIG_PATH=/opt/asr-media/lib/pkgconfig LDFLAGS=-Wl,-rpath,/opt/asr-med
     && /app/.venv/bin/python -c "import ctranslate2; assert ctranslate2.get_supported_compute_types('cpu')"
 
 FROM python-base AS omp-bin
-ARG TARGETARCH=amd64
+ARG TARGETARCH
 ARG OMP_VERSION=18.5.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
@@ -68,7 +68,7 @@ RUN apt-get update \
         --output /usr/local/share/licenses/omp/THIRD-PARTY-NOTICES.txt
 
 FROM python-base AS agy-bin
-ARG TARGETARCH=amd64
+ARG TARGETARCH
 ARG AGY_VERSION=1.5.24-5270640559783936
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
