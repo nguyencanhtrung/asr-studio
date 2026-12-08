@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import subprocess
 import threading
 import time
 import uuid
@@ -1057,6 +1058,7 @@ FAKE_AGY = """#!/usr/bin/env python3
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 state = Path(os.path.abspath(__file__)).parent / "state"
@@ -1084,7 +1086,7 @@ def reply(prompt):
 
 
 with (state / "calls.jsonl").open("a") as handle:
-    handle.write(json.dumps({"pid": os.getpid(), "model": model}) + "\\n")
+    handle.write(json.dumps({"pid": os.getpid(), "pgid": os.getpgid(0), "model": model}) + "\\n")
 earlier_calls = len((state / "calls.jsonl").read_text().splitlines()) - 1
 
 
@@ -1094,6 +1096,9 @@ def fail(message):
 
 
 # UNVERIFIED (#320): the quota and network error texts are invented, not captured from agy.
+if mode == "hang":
+    (state / "hang-pid").write_text(str(os.getpid()))
+    time.sleep(120)
 if mode == "quota":
     fail("quota exhausted")
 if mode == "network":
@@ -1165,6 +1170,52 @@ def test_antigravity_run_through_worker_publishes_one_revision_with_a_fresh_omp_
     assert len(calls) == (3 if chunked else 1)
     assert {call["model"] for call in calls} == {PINNED_MODEL}
     assert len({call["pid"] for call in calls}) == len(calls)
+    # agy stays in the runner's process group instead of a session of its own.
+    assert all(call["pgid"] != call["pid"] for call in calls)
+
+
+def test_agy_child_stops_with_the_notes_runner_process_group(tmp_path, fake_omp_binary):
+    settings, _, task = _antigravity_task(tmp_path, "real-kill")
+    (fake_omp_binary / "mode").write_text("hang")
+    process = subprocess.Popen(
+        worker._notes_command(task, "owner-real-kill", settings.data_dir),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        start_new_session=True,
+        env={
+            **os.environ,
+            "ASR_DATA_DIR": str(settings.data_dir),
+            "ASR_PROVIDER_DIR": str(settings.provider_dir),
+        },
+    )
+    agy_pid = None
+    try:
+        marker = fake_omp_binary / "hang-pid"
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and not marker.exists():
+            assert process.poll() is None, "The notes runner exited before agy started."
+            time.sleep(0.05)
+        assert marker.exists(), "agy did not start an inference call."
+        agy_pid = int(marker.read_text())
+        assert os.getpgid(agy_pid) == process.pid
+
+        assert worker.terminate_and_reap_process_group(
+            process, term_grace_seconds=0.5, kill_grace_seconds=2.0
+        )
+
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            try:
+                os.kill(agy_pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.02)
+        with pytest.raises(ProcessLookupError):
+            os.kill(agy_pid, 0)
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
 
 
 @pytest.mark.parametrize(
@@ -1457,7 +1508,7 @@ def test_finish_reason_errors_are_invalid_responses_but_a_dropped_stream_is_unav
     )
 
 
-def test_antigravity_run_pins_and_applies_the_saved_medium_level(tmp_path, fake_omp_binary):
+def test_antigravity_run_saves_the_medium_effort_and_pins_the_model(tmp_path, fake_omp_binary):
     settings = Settings(data_dir=tmp_path / "data", auth_dir=tmp_path / "auth")
     meeting_id, generation_id, _ = seed_completed_transcript(settings.data_dir)
     provider = _antigravity(tmp_path, FakeOmp())

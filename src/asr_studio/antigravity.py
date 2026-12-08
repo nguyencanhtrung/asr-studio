@@ -9,7 +9,6 @@ import queue
 import re
 import secrets
 import selectors
-import signal
 import stat
 import subprocess
 import tempfile
@@ -887,6 +886,13 @@ _AGY_ENV_ALLOWLIST = (
     "XDG_CACHE_HOME",
     "XDG_RUNTIME_DIR",
     "DBUS_SESSION_BUS_ADDRESS",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
     "LANG",
     "LC_ALL",
     "TZ",
@@ -953,7 +959,7 @@ class AgyCliAdapter:
         self._notes_usage_local.value = value if isinstance(value, dict) else {}
 
     def _run(self, args: list[str], timeout: float) -> tuple[int, str]:
-        """Run agy in a fresh empty cwd without a shell; always reap its process group."""
+        """Run agy in a fresh empty cwd without a shell; kill it if still running."""
         env = {key: os.environ[key] for key in _AGY_ENV_ALLOWLIST if key in os.environ}
         with tempfile.TemporaryDirectory(prefix="agy-") as work:
             out_path = Path(work) / ".stdout"
@@ -970,8 +976,7 @@ class AgyCliAdapter:
                         stdin=subprocess.DEVNULL,
                         stdout=out,
                         stderr=subprocess.DEVNULL,
-                        start_new_session=True,
-                    )
+                    )  # Same process group as the caller: killing the runner's group kills agy.
                     deadline = time.monotonic() + timeout
                     try:
                         while True:
@@ -993,8 +998,9 @@ class AgyCliAdapter:
                                 returncode = process.wait()
                                 break
                     finally:
-                        with suppress(ProcessLookupError, PermissionError, OSError):
-                            os.killpg(process.pid, signal.SIGKILL)
+                        if process.poll() is None:
+                            process.kill()
+                            process.wait()
             except OSError as exc:
                 raise AntigravityError(
                     503, "provider_unavailable", "AGY is not available in this installation."

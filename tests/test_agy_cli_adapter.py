@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -52,10 +53,8 @@ elif mode == "respauth":
     print(json.dumps({{"status": "ERROR", "response": "quota unauthorized", "error": "boom"}}))
     sys.exit(1)
 elif mode == "env": ok(json.dumps(sorted(k for k in os.environ if k.startswith("SECRET"))))
-elif mode == "grandchild":
-    import subprocess
-    p = subprocess.Popen(["sleep", "30"])
-    open(MODE + ".pid", "w").write(str(p.pid))
+elif mode == "pgid":
+    open(MODE + ".pgid", "w").write(str(os.getpgid(0)))
     ok("done")
 elif mode == "flood":
     while True: sys.stdout.write("x" * 65536); sys.stdout.flush()
@@ -262,22 +261,9 @@ def test_output_cap_enforced_while_running(agy):
     assert time.monotonic() - started < 30
 
 
-def test_process_group_killed_after_normal_exit(agy, tmp_path):
-    assert agy("grandchild").generate("gemini-4-hydrogen-high", "p") == "done"
-    pid = int((tmp_path / "mode.pid").read_text())
-    for _ in range(50):
-        try:
-            import os
-
-            os.kill(pid, 0)
-            with open(f"/proc/{pid}/stat") as stat_file:
-                if stat_file.read().split()[2] == "Z":
-                    break
-        except (ProcessLookupError, FileNotFoundError):
-            break
-        time.sleep(0.1)
-    else:
-        pytest.fail("grandchild still running")
+def test_agy_stays_in_the_callers_process_group(agy, tmp_path):
+    assert agy("pgid").generate("gemini-4-hydrogen-high", "p") == "done"
+    assert int((tmp_path / "mode.pgid").read_text()) == os.getpgid(0)
 
 
 def test_provider_default_and_notes_runner_use_agy(tmp_path, monkeypatch):
