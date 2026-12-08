@@ -41,7 +41,7 @@ RUN PKG_CONFIG_PATH=/opt/asr-media/lib/pkgconfig LDFLAGS=-Wl,-rpath,/opt/asr-med
     && /app/.venv/bin/python -c "import ctranslate2; assert ctranslate2.get_supported_compute_types('cpu')"
 
 FROM python-base AS omp-bin
-ARG TARGETARCH=amd64
+ARG TARGETARCH
 ARG OMP_VERSION=18.5.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
@@ -66,6 +66,26 @@ RUN apt-get update \
         --connect-timeout 15 --max-time 180 --proto '=https' --tlsv1.2 \
         "https://github.com/can1357/oh-my-pi/releases/download/v${OMP_VERSION}/THIRD-PARTY-NOTICES.txt" \
         --output /usr/local/share/licenses/omp/THIRD-PARTY-NOTICES.txt
+
+FROM python-base AS agy-bin
+ARG TARGETARCH
+ARG AGY_VERSION=1.5.24-5270640559783936
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && case "${TARGETARCH}" in \
+        amd64) agy_asset=linux-x64/cli_linux_x64.tar.gz; agy_sha=00366289579d1e30e65a8b98ffff59ede938f3c2faf0b216701e2c78f0e9b71406026a93fced86aec98746e52f4c509cf7f5a2a96831d0441de1f34da1e20fe4 ;; \
+        arm64) agy_asset=linux-arm/cli_linux_arm64.tar.gz; agy_sha=5349ccec3d7bafc36cbdd06237a190717c24df57288cbcc26636fec4b9d2f366ff7337cc1c64c50e028ad251de2a48e1b83baaa0682fba7921e5e3149936186c ;; \
+        *) echo "Unsupported AGY architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl --fail --location --retry 3 --retry-delay 2 --retry-max-time 180 \
+        --connect-timeout 15 --max-time 180 --proto '=https' --tlsv1.2 \
+        "https://storage.googleapis.com/antigravity-public/antigravity-cli/${AGY_VERSION}/${agy_asset}" \
+        --output /tmp/agy.tar.gz \
+    && echo "${agy_sha}  /tmp/agy.tar.gz" | sha512sum --check --strict \
+    && mkdir /tmp/agy \
+    && tar --extract --gzip --file /tmp/agy.tar.gz --directory /tmp/agy \
+    && install -m 0755 /tmp/agy/antigravity /usr/local/bin/agy
 
 FROM python-base AS runtime
 ARG VCS_REF=unknown
@@ -95,7 +115,13 @@ COPY --from=media-builder /opt/asr-media/share/licenses /usr/local/share/license
 COPY --from=builder /app/openmp-runtime.json /usr/local/share/licenses/asr-studio/openmp-runtime.json
 COPY --from=omp-bin /usr/local/bin/omp /usr/local/bin/omp
 COPY --from=omp-bin /usr/local/share/licenses/omp /usr/local/share/licenses/omp
-RUN groupadd --gid 10001 asr \
+COPY --from=agy-bin /usr/local/bin/agy /usr/local/bin/agy
+COPY scripts/agy-session.sh /usr/local/bin/agy-session
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends dbus gnome-keyring \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod 0755 /usr/local/bin/agy-session \
+    && groupadd --gid 10001 asr \
     && useradd --uid 10001 --gid asr --no-create-home --shell /usr/sbin/nologin asr \
     && mkdir -p /var/lib/asr-studio/data /var/lib/asr-studio/auth /var/lib/asr-studio/provider \
         /var/lib/asr-studio/install \

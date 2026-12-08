@@ -163,6 +163,19 @@ def test_provider_volume_is_created_for_runtime_uid_and_default_server_suppresse
     assert "b8413e6e085a423c7a9b1d7bc025c2af794923b6b6c57330a309639b6176c8a1" in dockerfile
     assert "1244860c58bb68a3a45390d4932e5c7983183ec8c12cb6848c1afd709de38a07" in dockerfile
     assert "COPY --from=omp-bin /usr/local/bin/omp /usr/local/bin/omp" in dockerfile
+    assert "ARG AGY_VERSION=1.5.24-5270640559783936" in dockerfile
+    assert (
+        "00366289579d1e30e65a8b98ffff59ede938f3c2faf0b216701e2c78f0e9b714"
+        "06026a93fced86aec98746e52f4c509cf7f5a2a96831d0441de1f34da1e20fe4"
+    ) in dockerfile
+    assert (
+        "5349ccec3d7bafc36cbdd06237a190717c24df57288cbcc26636fec4b9d2f366"
+        "ff7337cc1c64c50e028ad251de2a48e1b83baaa0682fba7921e5e3149936186c"
+    ) in dockerfile
+    assert "sha512sum --check --strict" in dockerfile
+    assert "COPY --from=agy-bin /usr/local/bin/agy /usr/local/bin/agy" in dockerfile
+    assert "dbus gnome-keyring" in dockerfile
+    assert "!scripts/agy-session.sh" in (ROOT / ".dockerignore").read_text(encoding="utf-8")
 
 
 def test_image_build_context_is_allowlisted_and_excludes_user_owned_files():
@@ -301,3 +314,28 @@ def test_claimed_task_starting_stage_has_a_vietnamese_label():
     labels = script.split("const TASK_STAGES = {", 1)[1].split("};", 1)[0]
 
     assert '  starting: t("Đang bắt đầu"),' in labels
+
+
+def test_agy_session_entrypoint_and_keyring_secret_only_on_app_and_notes_service():
+    compose = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+    services = compose["services"]
+    for name in ("app", "notes-service"):
+        assert services[name]["entrypoint"] == ["/usr/local/bin/agy-session"]
+        assert services[name]["secrets"] == ["agy-keyring-unlock"]
+        assert "provider:/var/lib/asr-studio/provider" in services[name]["volumes"]
+        env = services[name]["environment"]
+        home = "/var/lib/asr-studio/provider/agy"
+        assert env["HOME"] == home
+        assert env["XDG_CONFIG_HOME"] == f"{home}/config"
+        assert env["XDG_DATA_HOME"] == f"{home}/data"
+        assert env["XDG_STATE_HOME"] == f"{home}/state"
+        assert env["XDG_RUNTIME_DIR"] == "/tmp/agy-run"
+        assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/tmp/agy-run/bus"
+    for name in ("worker", "model-installer"):
+        assert "entrypoint" not in services[name] and "secrets" not in services[name]
+    assert compose["secrets"]["agy-keyring-unlock"] == {
+        "file": "${ASR_AGY_KEYRING_FILE:-./.asr-studio/agy-keyring-unlock}"
+    }
+    start = (ROOT / "scripts/start.sh").read_text(encoding="utf-8")
+    assert "ASR_AGY_KEYRING_FILE=${ASR_AGY_KEYRING_FILE:-.asr-studio/agy-keyring-unlock}" in start
+    assert start.index("ASR_AGY_KEYRING_FILE=") < start.index("compose_base config")

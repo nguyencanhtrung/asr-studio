@@ -19,6 +19,9 @@ services:
       - --no-proxy-headers
       - --no-server-header
       - --no-access-log
+    entrypoint: ["/usr/local/bin/agy-session"]
+    secrets:
+      - agy-keyring-unlock
     init: true
     restart: unless-stopped
     read_only: true
@@ -35,6 +38,12 @@ services:
       ASR_DATA_DIR: /var/lib/asr-studio/data
       ASR_AUTH_DIR: /var/lib/asr-studio/auth
       ASR_PROVIDER_DIR: /var/lib/asr-studio/provider
+      HOME: /var/lib/asr-studio/provider/agy
+      XDG_CONFIG_HOME: /var/lib/asr-studio/provider/agy/config
+      XDG_DATA_HOME: /var/lib/asr-studio/provider/agy/data
+      XDG_STATE_HOME: /var/lib/asr-studio/provider/agy/state
+      XDG_RUNTIME_DIR: /tmp/agy-run
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/tmp/agy-run/bus
       ASR_INSTALL_DIR: /var/lib/asr-studio/install
       ASR_PUBLIC_URL: ${ASR_PUBLIC_URL:-http://127.0.0.1:${ASR_PORT:-8765}}
       ASR_WEB_ORIGINS: ${ASR_WEB_ORIGINS:-}
@@ -123,6 +132,9 @@ services:
   notes-service:
     image: ${ASR_IMAGE:-asr-studio:local}
     command: ["python", "-m", "asr_studio.notes_service"]
+    entrypoint: ["/usr/local/bin/agy-session"]
+    secrets:
+      - agy-keyring-unlock
     init: true
     restart: unless-stopped
     read_only: true
@@ -135,6 +147,12 @@ services:
     environment:
       ASR_DATA_DIR: /var/lib/asr-studio/data
       ASR_PROVIDER_DIR: /var/lib/asr-studio/provider
+      HOME: /var/lib/asr-studio/provider/agy
+      XDG_CONFIG_HOME: /var/lib/asr-studio/provider/agy/config
+      XDG_DATA_HOME: /var/lib/asr-studio/provider/agy/data
+      XDG_STATE_HOME: /var/lib/asr-studio/provider/agy/state
+      XDG_RUNTIME_DIR: /tmp/agy-run
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/tmp/agy-run/bus
       DO_NOT_TRACK: "1"
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_PROGRESS_BARS: "1"
@@ -197,6 +215,10 @@ services:
       - model-install:/var/lib/asr-studio/install
       - "${ASR_MODEL_HOST_PATH:-./models}:/models:rw"
     stop_grace_period: 15s
+
+secrets:
+  agy-keyring-unlock:
+    file: ${ASR_AGY_KEYRING_FILE:-./.asr-studio/agy-keyring-unlock}
 
 volumes:
   data:
