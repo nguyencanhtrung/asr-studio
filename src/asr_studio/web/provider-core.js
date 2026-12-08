@@ -273,7 +273,7 @@ export const ANTIGRAVITY = {
   errors: {
     omp_unavailable: t("Bản cài này chưa có OMP 18.5.0. Hãy dựng lại image có runner đã pin."),
     omp_invalid_runtime: t("OMP không đáp ứng cấu hình cô lập bắt buộc."),
-    login_unsupported: t("AGY chưa đăng nhập. Hãy đăng nhập một lần bằng: docker compose exec -it notes-service agy, rồi bấm Kết nối lại."),
+    login_rejected: t("Google không chấp nhận mã đăng nhập. Hãy kết nối lại và dán mã mới."),
     reconnect_required: t("Phiên Google Antigravity không còn hiệu lực. Hãy kết nối lại."),
     provider_disconnected: t("Hãy kết nối Google Antigravity trước."),
     provider_quota: t("Tài khoản hoặc model Antigravity đã chạm giới hạn hiện tại."),

@@ -192,7 +192,7 @@ const { t, UI_LOCALE } = (() => {
       "Audio hoặc video": "Audio or video",
       "Bạn chưa sửa trường nào khác bản đã lưu": "You have not changed any field from the saved version",
       "Bản chụp nguồn không khớp cuộc họp hoặc mã nguồn đã chọn.": "The source snapshot does not match the meeting or the selected source ID.",
-      "AGY chưa đăng nhập. Hãy đăng nhập một lần bằng: docker compose exec -it notes-service agy, rồi bấm Kết nối lại.": "AGY is not signed in. Sign in once with: docker compose exec -it notes-service agy, then press Connect again.",
+      "Google không chấp nhận mã đăng nhập. Hãy kết nối lại và dán mã mới.": "Google did not accept the sign-in code. Connect again and paste a new code.",
       "Bản cài này chưa có OMP 18.5.0. Hãy dựng lại image có runner đã pin.": "This install does not include OMP 18.5.0. Rebuild the image with the pinned runner.",
       "Bản ghi": "Recording",
       "Bản ghi · Đã lưu": "Recording · Saved",
