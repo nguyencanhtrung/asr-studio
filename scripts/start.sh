@@ -71,6 +71,17 @@ ASR_MODEL_UID=${ASR_MODEL_UID:-$(id -u)}
 ASR_MODEL_GID=${ASR_MODEL_GID:-$(id -g)}
 export ASR_MODEL_UID ASR_MODEL_GID
 
+# One random keyring password for AGY, created once. The container user (10001) must read the
+# mounted file, so it is 0644; .asr-studio is the host-side boundary.
+ASR_AGY_KEYRING_FILE=${ASR_AGY_KEYRING_FILE:-.asr-studio/agy-keyring-unlock}
+export ASR_AGY_KEYRING_FILE
+if [ ! -s "$ASR_AGY_KEYRING_FILE" ]; then
+    (umask 077 && od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$ASR_AGY_KEYRING_FILE.tmp") \
+        && chmod 644 "$ASR_AGY_KEYRING_FILE.tmp" \
+        && mv "$ASR_AGY_KEYRING_FILE.tmp" "$ASR_AGY_KEYRING_FILE" \
+        || fail "Cannot create $ASR_AGY_KEYRING_FILE."
+fi
+
 compose_base() {
     docker compose -f compose.yaml "$@"
 }

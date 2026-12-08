@@ -5,6 +5,8 @@ set -eu
 
 image="${1:?usage: container-smoke.sh IMAGE}"
 
+test "$(docker run --rm --entrypoint agy "$image" --version | grep -o '1\.5\.24' | head -n 1)" = 1.5.24
+
 docker run --rm --entrypoint python "$image" -c '
 import tempfile
 import wave

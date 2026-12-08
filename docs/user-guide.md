@@ -919,6 +919,20 @@ does not confirm revocation at Google. To revoke remotely, check
 [Google account permissions](https://myaccount.google.com/permissions). This does not affect
 ChatGPT, the access token, transcripts or notes.
 
+## Sign in to AGY (Antigravity CLI)
+
+The image ships the official `agy` 1.5.24 and an unlocked GNOME keyring. `app` and `notes-service`
+run `agy` headless with the owner's subscription login. No API key, ADC or copied credential.
+
+1. `./scripts/start.sh` creates the random keyring password once in `.asr-studio/agy-keyring-unlock`
+   (override with `ASR_AGY_KEYRING_FILE`). Keep it: losing it locks the saved login.
+2. Sign in once: `docker compose exec -it notes-service agy`.
+3. Check: `docker compose exec notes-service agy models` lists `gemini-4-hydrogen-*`.
+
+The profile (`HOME`, XDG dirs, keyring file) lives in the `provider` volume under `agy/` and
+survives container recreation. Without the secret, services still start; only AGY login is
+unavailable.
+
 ## Notes
 
 ### Create notes

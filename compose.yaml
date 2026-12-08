@@ -19,6 +19,9 @@ services:
       - --no-proxy-headers
       - --no-server-header
       - --no-access-log
+    entrypoint: ["/usr/local/bin/agy-session"]
+    secrets:
+      - agy-keyring-unlock
     init: true
     restart: unless-stopped
     read_only: true
@@ -123,6 +126,9 @@ services:
   notes-service:
     image: ${ASR_IMAGE:-asr-studio:local}
     command: ["python", "-m", "asr_studio.notes_service"]
+    entrypoint: ["/usr/local/bin/agy-session"]
+    secrets:
+      - agy-keyring-unlock
     init: true
     restart: unless-stopped
     read_only: true
@@ -197,6 +203,10 @@ services:
       - model-install:/var/lib/asr-studio/install
       - "${ASR_MODEL_HOST_PATH:-./models}:/models:rw"
     stop_grace_period: 15s
+
+secrets:
+  agy-keyring-unlock:
+    file: ${ASR_AGY_KEYRING_FILE:-./.asr-studio/agy-keyring-unlock}
 
 volumes:
   data:

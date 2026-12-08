@@ -11,5 +11,6 @@
 !third_party/notices/**
 !third_party/platform-coverage.json
 !scripts/
+!scripts/agy-session.sh
 !scripts/use-system-openmp.py
 !scripts/build-lgpl-media.sh
