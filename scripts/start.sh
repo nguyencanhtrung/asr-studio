@@ -79,6 +79,7 @@ if [ ! -s "$ASR_AGY_KEYRING_FILE" ]; then
     (umask 077 && od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$ASR_AGY_KEYRING_FILE.tmp") \
         && chmod 644 "$ASR_AGY_KEYRING_FILE.tmp" \
         && mv "$ASR_AGY_KEYRING_FILE.tmp" "$ASR_AGY_KEYRING_FILE" \
+        && { [ "$ASR_AGY_KEYRING_FILE" != .asr-studio/agy-keyring-unlock ] || chmod 700 .asr-studio; } \
         || fail "Cannot create $ASR_AGY_KEYRING_FILE."
 fi
 

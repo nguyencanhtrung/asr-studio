@@ -323,6 +323,14 @@ def test_agy_session_entrypoint_and_keyring_secret_only_on_app_and_notes_service
         assert services[name]["entrypoint"] == ["/usr/local/bin/agy-session"]
         assert services[name]["secrets"] == ["agy-keyring-unlock"]
         assert "provider:/var/lib/asr-studio/provider" in services[name]["volumes"]
+        env = services[name]["environment"]
+        home = "/var/lib/asr-studio/provider/agy"
+        assert env["HOME"] == home
+        assert env["XDG_CONFIG_HOME"] == f"{home}/config"
+        assert env["XDG_DATA_HOME"] == f"{home}/data"
+        assert env["XDG_STATE_HOME"] == f"{home}/state"
+        assert env["XDG_RUNTIME_DIR"] == "/tmp/agy-run"
+        assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/tmp/agy-run/bus"
     for name in ("worker", "model-installer"):
         assert "entrypoint" not in services[name] and "secrets" not in services[name]
     assert compose["secrets"]["agy-keyring-unlock"] == {

@@ -925,7 +925,7 @@ The image ships the official `agy` 1.5.24 and an unlocked GNOME keyring. `app` a
 run `agy` headless with the owner's subscription login. No API key, ADC or copied credential.
 
 1. `./scripts/start.sh` creates the random keyring password once in `.asr-studio/agy-keyring-unlock`
-   (override with `ASR_AGY_KEYRING_FILE`). Keep it: losing it locks the saved login.
+   (override with the shell variable `ASR_AGY_KEYRING_FILE`, not `.env`: `start.sh` exports its default). Keep it: losing it locks the saved login.
 2. Sign in once: `docker compose exec -it notes-service agy`.
 3. Check: `docker compose exec notes-service agy models` lists `gemini-4-hydrogen-*`.
 
