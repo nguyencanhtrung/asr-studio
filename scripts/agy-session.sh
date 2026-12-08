@@ -5,6 +5,15 @@
 set -u
 umask 077
 
+# Fail open: defaults keep `set -u` from exiting before exec when compose env is missing.
+: "${HOME:=/tmp}"
+: "${XDG_CONFIG_HOME:=$HOME/.config}"
+: "${XDG_DATA_HOME:=$HOME/.local/share}"
+: "${XDG_STATE_HOME:=$HOME/.local/state}"
+: "${XDG_RUNTIME_DIR:=$HOME/run}"
+: "${DBUS_SESSION_BUS_ADDRESS:=unix:path=$XDG_RUNTIME_DIR/bus}"
+export HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+
 secret="${ASR_AGY_KEYRING_SECRET:-/run/secrets/agy-keyring-unlock}"
 # HOME, XDG_* and DBUS_SESSION_BUS_ADDRESS come from compose, so `compose exec` sees them too.
 unlocked() {

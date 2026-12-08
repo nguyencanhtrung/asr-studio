@@ -12,9 +12,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse,
 
 from asr_studio import __version__
 from asr_studio.antigravity import (
+    AgyCliAdapter,
     AntigravityAdapter,
     AntigravityProvider,
-    OmpRpcAdapter,
 )
 from asr_studio.auth import AuthStateError, AuthStore, session_cookie_name, session_is_valid
 from asr_studio.chatgpt import ChatGPTAdapter, ChatGPTHTTPAdapter, ChatGPTProvider
@@ -193,11 +193,7 @@ def create_app(
     )
     antigravity_provider = AntigravityProvider(
         provider_dir,
-        adapter=(
-            antigravity_adapter
-            if antigravity_adapter is not None
-            else OmpRpcAdapter(provider_dir / "omp")
-        ),
+        adapter=(antigravity_adapter if antigravity_adapter is not None else AgyCliAdapter()),
         active_task_guard=lambda: assert_provider_mutation_allowed(
             runtime_settings.data_dir, "antigravity"
         ),
