@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import pty
 import queue
 import re
 import secrets
@@ -12,6 +13,7 @@ import selectors
 import stat
 import subprocess
 import tempfile
+import termios
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -897,10 +899,11 @@ _AGY_ENV_ALLOWLIST = (
     "LC_ALL",
     "TZ",
 )
-AGY_LOGIN_HINT = (
-    "AGY is not signed in. Sign in once with: docker compose exec -it notes-service agy, "
-    "then press Connect again."
-)
+MAX_AGY_LOGIN_OUTPUT_BYTES = 64 * 1024
+MAX_AGY_LOGIN_ANSWER_BYTES = 4000  # canonical tty line limit is 4096
+# Assumes plain output (no ANSI inside the URL; verified on agy 1.5.24). The lookahead waits
+# for the end of the URL so a half-flushed chunk is never published.
+_AGY_LOGIN_URL = re.compile(r"https://accounts\.google\.com/[^\s\x1b]+(?=\s)")
 _AGY_SETTINGS = json.dumps(
     {
         "toolPermission": "request-review",
@@ -1094,16 +1097,149 @@ class AgyCliAdapter:
         self.last_notes_usage = observed
         return response
 
-    def login(self, interaction: LoginInteraction) -> None:
-        """Connect only checks that the CLI is signed in; sign-in itself happens in `agy`."""
+    def _signed_in(self) -> bool:
         try:
-            models = self.list_models()
+            return bool(self.list_models())
         except AntigravityError as error:
             if error.code == "reconnect_required":
-                raise AntigravityError(409, "login_unsupported", AGY_LOGIN_HINT) from error
+                return False
             raise
-        if not models:
-            raise AntigravityError(409, "login_unsupported", AGY_LOGIN_HINT)
+
+    def login(self, interaction: LoginInteraction) -> None:
+        """Signed in: succeed at once. Otherwise run `agy acp --login` under a pty.
+
+        Publishes the Google URL, waits for the pasted code, then confirms with `agy models`.
+        The URL and the code are never logged.
+        """
+        if self._signed_in():
+            return
+        env = {key: os.environ[key] for key in _AGY_ENV_ALLOWLIST if key in os.environ}
+        master, slave = pty.openpty()
+        process: subprocess.Popen[bytes] | None = None
+        try:
+            # Defense in depth only (not observable in tests): keep the pasted code out of
+            # the pty output buffer.
+            with suppress(OSError, termios.error):
+                attrs = termios.tcgetattr(slave)
+                attrs[3] &= ~termios.ECHO  # lflags: keep the pasted code out of the output
+                termios.tcsetattr(slave, termios.TCSANOW, attrs)
+            with tempfile.TemporaryDirectory(prefix="agy-login-") as work:
+                try:
+                    process = subprocess.Popen(
+                        [self.executable, "acp", "--login"],
+                        cwd=work,
+                        env=env,
+                        stdin=slave,
+                        stdout=slave,
+                        stderr=slave,
+                        close_fds=True,
+                    )  # Same process group as the caller; only this child is ever killed.
+                except OSError as exc:
+                    raise AntigravityError(
+                        503, "provider_unavailable", "AGY is not available in this installation."
+                    ) from exc
+                os.close(slave)
+                slave = -1
+                try:
+                    self._drive_login(process, master, interaction)
+                finally:
+                    # Kill before the temp dir goes away so cleanup cannot mask the real error.
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait()
+        finally:
+            if slave >= 0:
+                os.close(slave)
+            os.close(master)
+        if not self._signed_in():
+            raise AntigravityError(
+                409,
+                "login_unconfirmed",
+                "AGY sign-in finished but AGY reports no sign-in or no models.",
+            )
+
+    @staticmethod
+    def _drive_login(
+        process: subprocess.Popen[bytes], master: int, interaction: LoginInteraction
+    ) -> None:
+        selector = selectors.DefaultSelector()
+        selector.register(master, selectors.EVENT_READ)
+        output = bytearray()
+        published = False
+        answered = False
+        deadline = time.monotonic() + max(0.0, interaction.expires_at - time.time())
+        try:
+            while True:
+                if interaction.cancel_event.is_set():
+                    raise AntigravityError(409, "login_cancelled", "Sign-in was cancelled.")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise AntigravityError(408, "provider_timeout", "Antigravity sign-in expired.")
+                if published and not answered:
+                    try:
+                        answer = interaction.answers.get_nowait().strip()
+                    except queue.Empty:
+                        pass
+                    else:
+                        data = answer.encode("utf-8")
+                        if (
+                            not data
+                            or len(data) > MAX_AGY_LOGIN_ANSWER_BYTES
+                            or any(byte < 0x20 or byte == 0x7F for byte in data)
+                        ):
+                            raise AntigravityError(
+                                409, "login_rejected", "The sign-in code was not accepted."
+                            )
+                        try:
+                            os.write(master, data + b"\n")
+                        except OSError as exc:
+                            raise AntigravityError(
+                                503, "provider_unavailable", "AGY could not receive the code."
+                            ) from exc
+                        answered = True
+                if selector.select(min(0.1, remaining)):
+                    try:
+                        chunk = os.read(master, 16 * 1024)
+                    except OSError:  # EIO: the child closed its end
+                        chunk = b""
+                    if chunk:
+                        output.extend(chunk)
+                        if len(output) > MAX_AGY_LOGIN_OUTPUT_BYTES:
+                            raise AntigravityError(
+                                502, "provider_invalid_response", "AGY sign-in output is too large."
+                            )
+                        if not published:
+                            match = _AGY_LOGIN_URL.search(output.decode("utf-8", errors="replace"))
+                            if match is not None:
+                                interaction.publish(
+                                    {
+                                        "authorization_url": match.group(0),
+                                        "instructions": (
+                                            "Open the Google sign-in page. Then copy the "
+                                            "authorization code, or the full URL of the page "
+                                            "you land on, and paste it below."
+                                        ),
+                                        "input_prompt": (
+                                            "Paste the authorization code or full redirect URL."
+                                        ),
+                                    }
+                                )
+                                published = True
+                        continue
+                returncode = process.poll()
+                if returncode is None:
+                    continue
+                if returncode == 0:
+                    return  # Done, or the profile got signed in elsewhere: login() re-checks.
+                if published and answered:
+                    raise AntigravityError(
+                        409, "login_rejected", "Google did not accept the sign-in code."
+                    )
+                raise AntigravityError(
+                    503, "provider_unavailable", "AGY could not start the sign-in."
+                )
+        finally:
+            selector.close()
 
     def logout(self) -> bool:
         """Nothing to revoke here: the CLI keeps the login. Disconnect clears local state only."""

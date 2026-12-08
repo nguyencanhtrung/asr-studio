@@ -1119,7 +1119,7 @@ test("Google: login shows the link and the code input, polls at once and again e
   assert.equal(own(env, ANTIGRAVITY).login, null);
   assert.equal(own(env, ANTIGRAVITY).loginLink, null);
   assert.equal(own(env, ANTIGRAVITY).ui, "clear-input");
-  assert.equal(own(env, ANTIGRAVITY).message.text, "Đã kết nối Google Antigravity qua OMP.");
+  assert.equal(own(env, ANTIGRAVITY).message.text, "Đã kết nối Google Antigravity qua AGY.");
   assert.deepEqual(env.events, ["provider.choice-changed"]);
 });
 

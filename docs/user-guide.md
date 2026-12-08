@@ -926,7 +926,11 @@ run `agy` headless with the owner's subscription login. No API key, ADC or copie
 
 1. `./scripts/start.sh` creates the random keyring password once in `.asr-studio/agy-keyring-unlock`
    (override with the shell variable `ASR_AGY_KEYRING_FILE`, not `.env`: `start.sh` exports its default). Keep it: losing it locks the saved login.
-2. Sign in once: `docker compose exec -it notes-service agy`.
+2. Sign in from the app: choose **Connect** for Google Antigravity, open the link, sign in with
+   Google, then paste the authorization code (or the full URL of the page you land on) and
+   confirm. The app runs `agy acp --login` for you and checks `agy models` afterwards. If `agy`
+   is already signed in, **Connect** succeeds at once. Fallback without the app:
+   `docker compose exec -it notes-service agy`.
 3. Check: `docker compose exec notes-service agy models` lists `gemini-4-hydrogen-*`.
 
 The profile (`HOME`, XDG dirs, keyring file) lives in the `provider` volume under `agy/` and

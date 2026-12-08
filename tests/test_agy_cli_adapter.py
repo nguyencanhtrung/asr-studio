@@ -7,13 +7,19 @@ import os
 import stat
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
 
 from asr_studio import notes_runner
-from asr_studio.antigravity import AgyCliAdapter, AntigravityError, AntigravityProvider
+from asr_studio.antigravity import (
+    AgyCliAdapter,
+    AntigravityError,
+    AntigravityProvider,
+    LoginInteraction,
+)
 
 PROVIDER = "google-antigravity"
 FAKE_AGY = """#!{python}
@@ -30,6 +36,51 @@ def ok(text):
 def err(message, code=1):
     print(json.dumps({{"status": "ERROR", "response": "", "error": message, "usage": {{}}}}))
     sys.exit(code)
+STATE = MODE[:-4] + "signed"
+if mode.startswith("login"):
+    if args[:1] == ["models"]:
+        if os.path.exists(STATE):
+            if mode == "loginempty":
+                sys.exit(0)
+            print("m-low\\tM Low")
+            sys.exit(0)
+        print("Please sign in to view available models. Launch the CLI to sign in.")
+        sys.exit(1)
+    if args == ["acp", "--login"]:
+        open(MODE + ".pid", "w").write(str(os.getpid()))
+        open(MODE + ".pgid", "w").write(str(os.getpgid(0)))
+        if mode == "loginearly":  # profile signed in elsewhere; exits 0 without a code
+            open(STATE, "w").write("1")
+            sys.exit(0)
+        if mode == "loginearlyout":
+            sys.exit(0)
+        if mode == "loginexit":
+            sys.exit(2)
+        if mode == "loginflood":
+            while True: sys.stdout.write("x" * 65536); sys.stdout.flush()
+        print("Open this link in a browser to log in with Google:")
+        url = "https://accounts.google.com/o/oauth2/auth?access_type=offline&code_challenge_method=S256"
+        if mode == "loginsplit":
+            sys.stdout.write("  " + url[:50]); sys.stdout.flush(); time.sleep(0.5)
+            print(url[50:])
+        else:
+            print("  " + url)
+        print("Then paste the authorization code, or the full URL of the page you land on,"
+              " and press Enter:")
+        sys.stdout.flush()
+        if mode == "loginhang":
+            time.sleep(60)
+        # Verified on real agy 1.5.24: a bogus code exits non-zero. Exit 0 for the right code
+        # is inferred from the help text ("then exit"), not observed.
+        line = sys.stdin.readline().strip()
+        open(MODE + ".code", "w").write(line)
+        if line == "good-code":
+            if mode != "loginnostate":
+                open(STATE, "w").write("1")
+            sys.exit(0)
+        print("authorization failed")
+        sys.exit(1)
+    sys.exit(9)
 if args[:1] == ["models"]:
     if mode in ("signin", "authout"):
         print("Please sign in to view available models. Launch the CLI to sign in.")
@@ -194,24 +245,175 @@ def test_login_connects_when_signed_in(agy, tmp_path):
     assert provider.provider_view()["status"] == "disconnected"
 
 
-@pytest.mark.parametrize("mode", ["signin", "badmodels"])
-def test_login_not_signed_in_fails_with_hint(agy, tmp_path, mode):
-    provider = AntigravityProvider(tmp_path / "prov", adapter=agy(mode))
-    session = _connect(provider)
-    if mode == "signin":
-        assert session["status"] == "failed"
-        assert session["error"]["code"] == "login_unsupported"
-        assert "docker compose exec -it notes-service agy" in session["error"]["message"]
-        assert provider.provider_view()["status"] != "connected"
-    else:
-        assert session["error"]["code"] == "provider_invalid_response"
+def test_login_bad_catalog_is_an_error(agy, tmp_path):
+    session = _connect(AntigravityProvider(tmp_path / "prov", adapter=agy("badmodels")))
+    assert session["error"]["code"] == "provider_invalid_response"
 
 
-def test_login_empty_catalog_is_not_connected(agy):
-    adapter = agy("emptymodels")
+def _start(agy, tmp_path, mode):
+    adapter = agy(mode)
+    provider = AntigravityProvider(tmp_path / "prov", adapter=adapter)
+    session = provider.start_login()
+    return provider, session
+
+
+def _wait(provider, session_id, status="pending", tries=200):
+    for _ in range(tries):
+        session = provider.login_session(session_id)
+        if session["status"] != status:
+            return session
+        time.sleep(0.05)
+    return session
+
+
+def test_login_gui_flow_publishes_url_and_connects(agy, tmp_path):
+    provider, session = _start(agy, tmp_path, "login")
+    assert session["status"] == "pending"
+    assert session["authorization_url"].startswith("https://accounts.google.com/o/oauth2/auth?")
+    assert session["authorization_url"].endswith("S256")
+    assert session["input_prompt"]
+    provider.submit_login_input(session["id"], "good-code")
+    assert _wait(provider, session["id"])["status"] == "connected"
+    assert (tmp_path / "mode.code").read_text() == "good-code"
+    assert provider.provider_view()["status"] == "connected"
+    argvs = [call["args"] for call in agy.calls()]
+    assert ["acp", "--login"] in argvs and argvs[-1] == ["models"]
+
+
+def test_login_already_signed_in_skips_acp(agy, tmp_path):
+    (tmp_path / "signed").write_text("1")
+    provider, _ = _start(agy, tmp_path, "login")
+    session = provider.login_session(next(iter(provider._sessions)))
+    session = _wait(provider, session["id"])
+    assert session["status"] == "connected"
+    assert ["acp", "--login"] not in [call["args"] for call in agy.calls()]
+
+
+def test_login_wrong_code_fails(agy, tmp_path):
+    provider, session = _start(agy, tmp_path, "login")
+    provider.submit_login_input(session["id"], "bad-code")
+    session = _wait(provider, session["id"])
+    assert session["status"] == "failed"
+    assert session["error"]["code"] == "login_rejected"
+    assert provider.provider_view()["status"] != "connected"
+
+
+def test_login_exit_zero_without_signin_fails(agy, tmp_path):
+    provider, session = _start(agy, tmp_path, "loginnostate")
+    provider.submit_login_input(session["id"], "good-code")
+    session = _wait(provider, session["id"])
+    assert (session["status"], session["error"]["code"]) == ("failed", "login_unconfirmed")
+
+
+def test_login_empty_catalog_after_login_is_unconfirmed(agy, tmp_path):
+    provider, session = _start(agy, tmp_path, "loginempty")
+    provider.submit_login_input(session["id"], "good-code")
+    session = _wait(provider, session["id"])
+    assert (session["status"], session["error"]["code"]) == ("failed", "login_unconfirmed")
+
+
+def test_login_child_exits_before_url(agy, tmp_path):
+    provider, session = _start(agy, tmp_path, "loginexit")
+    session = _wait(provider, session["id"])
+    assert (session["status"], session["error"]["code"]) == ("failed", "provider_unavailable")
+
+
+def test_login_output_cap(agy, tmp_path):
+    provider, session = _start(agy, tmp_path, "loginflood")
+    session = _wait(provider, session["id"])
+    assert (session["status"], session["error"]["code"]) == ("failed", "provider_invalid_response")
+    time.sleep(0.2)
+    pid = int((tmp_path / "mode.pid").read_text())
+    assert not _alive(pid)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+        with open(f"/proc/{pid}/stat") as handle:
+            return handle.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def test_login_cancel_kills_child(agy, tmp_path):
+    adapter = agy("loginhang")
+    cancel = threading.Event()
+    events: list[dict] = []
+    interaction = LoginInteraction(cancel, time.time() + 60, events.append)
+    errors: list[AntigravityError] = []
+
+    def run():
+        try:
+            adapter.login(interaction)
+        except AntigravityError as error:
+            errors.append(error)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    for _ in range(100):
+        if events:
+            break
+        time.sleep(0.05)
+    assert events and "authorization_url" in events[0]
+    pid = int((tmp_path / "mode.pid").read_text())
+    assert _alive(pid)
+    cancel.set()
+    thread.join(10)
+    assert errors[0].code == "login_cancelled"
+    assert not _alive(pid)
+
+
+def test_login_timeout_kills_child(agy, tmp_path):
+    adapter = agy("login")
+    events: list[dict] = []
+    interaction = LoginInteraction(threading.Event(), time.time() + 1, events.append)
+    started = time.monotonic()
     with pytest.raises(AntigravityError) as info:
-        adapter.login(None)  # type: ignore[arg-type]
-    assert info.value.code == "login_unsupported"
+        adapter.login(interaction)
+    assert info.value.code == "provider_timeout"
+    assert time.monotonic() - started < 10
+    assert events
+    assert not _alive(int((tmp_path / "mode.pid").read_text()))
+
+
+def test_login_with_preset_answer(agy, tmp_path):
+    adapter = agy("login")
+    interaction = LoginInteraction(threading.Event(), time.time() + 30, lambda e: None)
+    interaction.answer("good-code")
+    adapter.login(interaction)
+    assert (tmp_path / "signed").exists()
+    assert int((tmp_path / "mode.pgid").read_text()) == os.getpgid(0)
+
+
+def test_login_rejects_control_characters_before_any_write(agy, tmp_path):
+    adapter = agy("login")
+    interaction = LoginInteraction(threading.Event(), time.time() + 30, lambda e: None)
+    interaction.answer("good-code\x1b")  # the tty would not eat ESC
+    with pytest.raises(AntigravityError) as info:
+        adapter.login(interaction)
+    assert info.value.code == "login_rejected"
+    assert not (tmp_path / "mode.code").exists()  # the fake records the line it reads
+    assert not _alive(int((tmp_path / "mode.pid").read_text()))
+
+
+def test_login_publishes_the_full_url_when_output_arrives_in_pieces(agy):
+    events: list[dict] = []
+    interaction = LoginInteraction(threading.Event(), time.time() + 30, events.append)
+    interaction.answer("good-code")
+    agy("loginsplit").login(interaction)
+    assert events[0]["authorization_url"] == (
+        "https://accounts.google.com/o/oauth2/auth?access_type=offline&code_challenge_method=S256"
+    )
+
+
+def test_login_child_exit_zero_before_answer_falls_through_to_recheck(agy, tmp_path):
+    interaction = LoginInteraction(threading.Event(), time.time() + 30, lambda e: None)
+    agy("loginearly").login(interaction)  # signed in meanwhile: success, no code needed
+    (tmp_path / "signed").unlink()
+    with pytest.raises(AntigravityError) as info:
+        agy("loginearlyout").login(interaction)
+    assert info.value.code == "login_unconfirmed"
 
 
 def test_agy_session_defaults_without_env(tmp_path):
