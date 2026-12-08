@@ -12,7 +12,6 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse,
 
 from asr_studio import __version__
 from asr_studio.antigravity import (
-    AgyCliAdapter,
     AntigravityAdapter,
     AntigravityProvider,
 )
@@ -193,7 +192,7 @@ def create_app(
     )
     antigravity_provider = AntigravityProvider(
         provider_dir,
-        adapter=(antigravity_adapter if antigravity_adapter is not None else AgyCliAdapter()),
+        adapter=antigravity_adapter,
         active_task_guard=lambda: assert_provider_mutation_allowed(
             runtime_settings.data_dir, "antigravity"
         ),

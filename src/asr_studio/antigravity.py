@@ -9,6 +9,7 @@ import queue
 import re
 import secrets
 import selectors
+import signal
 import stat
 import subprocess
 import tempfile
@@ -876,6 +877,20 @@ class OmpRpcAdapter:
 AGY_VERIFY_TIMEOUT_SECONDS = 150.0
 AGY_MODELS_TIMEOUT_SECONDS = 30.0
 MAX_AGY_OUTPUT_BYTES = 4 * 1024 * 1024
+MAX_AGY_PROMPT_BYTES = 120 * 1024
+_AGY_ENV_ALLOWLIST = (
+    "PATH",
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+)
 AGY_LOGIN_HINT = (
     "AGY is not signed in. Sign in once with: docker compose exec -it notes-service agy, "
     "then press Connect again."
@@ -938,35 +953,54 @@ class AgyCliAdapter:
         self._notes_usage_local.value = value if isinstance(value, dict) else {}
 
     def _run(self, args: list[str], timeout: float) -> tuple[int, str]:
-        """Run agy in a fresh empty cwd without a shell; kill its process group on timeout."""
+        """Run agy in a fresh empty cwd without a shell; always reap its process group."""
+        env = {key: os.environ[key] for key in _AGY_ENV_ALLOWLIST if key in os.environ}
         with tempfile.TemporaryDirectory(prefix="agy-") as work:
             out_path = Path(work) / ".stdout"
             cwd = Path(work) / "cwd"
             cwd.mkdir()
+            failure: AntigravityError | None = None
+            returncode = -1
             try:
                 with out_path.open("wb") as out:
                     process = subprocess.Popen(
                         [self.executable, *args],
                         cwd=cwd,
+                        env=env,
                         stdin=subprocess.DEVNULL,
                         stdout=out,
                         stderr=subprocess.DEVNULL,
                         start_new_session=True,
                     )
+                    deadline = time.monotonic() + timeout
                     try:
-                        returncode = process.wait(timeout=timeout)
-                    except subprocess.TimeoutExpired as exc:
-                        with suppress(ProcessLookupError, PermissionError):
-                            os.killpg(process.pid, 9)
-                        process.kill()
-                        process.wait()
-                        raise AntigravityError(
-                            503, "provider_timeout", "AGY did not respond in time."
-                        ) from exc
-            except (FileNotFoundError, PermissionError, OSError) as exc:
+                        while True:
+                            try:
+                                returncode = process.wait(timeout=0.1)
+                                break
+                            except subprocess.TimeoutExpired:
+                                pass
+                            if out_path.stat().st_size > MAX_AGY_OUTPUT_BYTES:
+                                failure = AntigravityError(
+                                    502, "provider_invalid_response", "AGY output is too large."
+                                )
+                            elif time.monotonic() >= deadline:
+                                failure = AntigravityError(
+                                    503, "provider_timeout", "AGY did not respond in time."
+                                )
+                            if failure is not None:
+                                process.kill()
+                                returncode = process.wait()
+                                break
+                    finally:
+                        with suppress(ProcessLookupError, PermissionError, OSError):
+                            os.killpg(process.pid, signal.SIGKILL)
+            except OSError as exc:
                 raise AntigravityError(
                     503, "provider_unavailable", "AGY is not available in this installation."
                 ) from exc
+            if failure is not None:
+                raise failure
             with out_path.open("rb") as handle:
                 data = handle.read(MAX_AGY_OUTPUT_BYTES + 1)
         if len(data) > MAX_AGY_OUTPUT_BYTES:
@@ -986,10 +1020,31 @@ class AgyCliAdapter:
             raise AntigravityError(422, "model_unavailable", "Antigravity model is unavailable.")
         raise AntigravityError(502, "provider_unavailable", "AGY could not complete the request.")
 
+    def _classify_failure(self, details: str) -> None:
+        """Raise the mapped error; re-check auth text, which also marks transient timeouts."""
+        try:
+            self._raise_failure(details)
+        except AntigravityError as error:
+            if error.code != "reconnect_required":
+                raise
+            try:
+                signed_in = bool(self.list_models())
+            except AntigravityError:
+                signed_in = False
+            if signed_in:
+                raise AntigravityError(
+                    503, "provider_unavailable", "AGY could not refresh its login. Try again."
+                ) from error
+            raise
+
     def _prompt(self, model: str, prompt: str, timeout: float) -> str:
         # Model id carries the effort (-low..-xhigh); thinking_level is ignored, no --effort.
         if not is_antigravity_model_id(model) or model.startswith("-"):
             raise AntigravityError(422, "model_unavailable", "Antigravity model is unavailable.")
+        if "\x00" in prompt:
+            raise AntigravityError(400, "invalid_request", "The prompt contains a NUL byte.")
+        if len(prompt.encode("utf-8")) > MAX_AGY_PROMPT_BYTES:
+            raise AntigravityError(413, "provider_request_too_large", "AGY request is too large.")
         args = [
             "-p",
             prompt,
@@ -1010,13 +1065,12 @@ class AgyCliAdapter:
             payload = None
         if not isinstance(payload, dict):
             if returncode != 0:
-                self._raise_failure(output)
+                self._classify_failure(output)
             raise AntigravityError(502, "provider_invalid_response", "AGY returned invalid output.")
         if returncode != 0 or payload.get("status") != "SUCCESS":
-            evidence = " ".join(
-                str(payload.get(key) or "") for key in ("error", "finished_reason", "response")
-            )
-            self._raise_failure(evidence)
+            # Never classify from `response`: it is model text.
+            evidence = " ".join(str(payload.get(key) or "") for key in ("error", "finished_reason"))
+            self._classify_failure(evidence)
         response = payload.get("response")
         if not isinstance(response, str):
             raise AntigravityError(502, "provider_invalid_response", "AGY returned invalid output.")
@@ -1238,7 +1292,7 @@ class AntigravityProvider:
         active_task_guard: Callable[[], None] | None = None,
     ) -> None:
         self.store = AntigravityStore(Path(directory))
-        self.adapter = adapter or OmpRpcAdapter(Path(directory) / "omp")
+        self.adapter = adapter or AgyCliAdapter()
         self._clock = clock
         self._active_task_guard = active_task_guard
         self._sessions: dict[str, _LoginSession] = {}
@@ -1247,8 +1301,6 @@ class AntigravityProvider:
 
     def ensure(self) -> None:
         self.store.ensure()
-        if isinstance(self.adapter, OmpRpcAdapter):
-            self.adapter.prepare()
 
     @staticmethod
     def _iso_timestamp(value: float) -> str:

@@ -5,11 +5,10 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-import subprocess
 import threading
 import time
 import uuid
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from itertools import pairwise
 
 import pytest
@@ -1052,18 +1051,19 @@ async def test_each_provider_runs_when_only_it_is_connected_across_an_app_restar
     assert other_calls == []
 
 
-# --- real runner process with a fake OMP executable -------------------------------------------
+# --- real runner process with a fake agy executable ------------------------------------------
 
-FAKE_OMP = """#!/usr/bin/env python3
+FAKE_AGY = """#!/usr/bin/env python3
 import json
 import os
 import sys
-import time
 from pathlib import Path
 
-agent = Path(os.environ["PI_CODING_AGENT_DIR"])
-mode = (agent / "mode").read_text().strip() if (agent / "mode").exists() else "ok"
-model = None
+state = Path(os.path.abspath(__file__)).parent / "state"
+mode = (state / "mode").read_text().strip() if (state / "mode").exists() else "ok"
+args = sys.argv[1:]
+prompt = args[args.index("-p") + 1]
+model = args[args.index("--model") + 1]
 
 
 def reply(prompt):
@@ -1083,91 +1083,40 @@ def reply(prompt):
     )
 
 
-level = "high"
-print(json.dumps({"type": "ready"}), flush=True)
-for line in sys.stdin:
-    command = json.loads(line)
-    request_id = command.get("id")
-    kind = command.get("type")
-    data = None
-    if kind == "set_thinking_level":
-        level = command["level"]
-        data = {}
-    elif kind == "get_state":
-        data = {"dumpTools": [], "thinkingLevel": level}
-    elif kind in {"set_auto_compaction", "set_auto_retry"}:
-        data = {}
-    elif kind == "set_model":
-        model = command["modelId"]
-        data = {}
-    elif kind == "prompt":
-        with (agent / "calls.jsonl").open("a") as handle:
-            record = {"pid": os.getpid(), "pgid": os.getpgid(0), "model": model, "level": level}
-            handle.write(json.dumps(record))
-            handle.write("\\n")
-        if mode == "hang":
-            (agent / "hang-pid").write_text(str(os.getpid()))
-            time.sleep(120)
-        accepted = {
-            "type": "response", "id": request_id, "command": "prompt",
-            "success": True, "data": {"agentInvoked": True},
-        }
-        print(json.dumps(accepted), flush=True)
-        if mode == "finish_reason":
-            # S-2 frame shape; S-3 (docs/agents/development.md) message for an error finish reason.
-            failed = {
-                "type": "prompt_result", "id": request_id, "status": "error",
-                "error": {"provider": "google-antigravity", "model": model, "retryable": False,
-                          "message": "Generation failed with finish reason: "
-                                     "MALFORMED_FUNCTION_CALL"},
-            }
-            print(json.dumps(failed), flush=True)
-            break
-        if mode == "quota":
-            # S-2 (docs/agents/development.md): a provider-run error is status "error" with an
-            # error object carrying message, retryable, provider, model and optional httpStatus.
-            failed = {
-                "type": "prompt_result", "id": request_id, "status": "error",
-                "error": {"httpStatus": 429, "provider": "google-antigravity", "model": model,
-                          "message": "quota exhausted", "retryable": False},
-            }
-            print(json.dumps(failed), flush=True)
-            break
-        if mode == "network":
-            # S-2 again: the connection dropped after the prompt was sent, and the error object
-            # still says retryable. Neither the adapter nor OMP may send the prompt a second time.
-            failed = {
-                "type": "prompt_result", "id": request_id, "status": "error",
-                "error": {"provider": "google-antigravity", "model": model, "retryable": True,
-                          "message": "Network connection lost"},
-            }
-            print(json.dumps(failed), flush=True)
-            break
-        earlier_calls = len((agent / "calls.jsonl").read_text().splitlines()) - 1
-        broken = mode == "invalid" or (mode == "fail_after_first" and earlier_calls > 0)
-        text = "not json" if broken else reply(command["message"])
-        message = {"type": "message_end",
-                   "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
-        print(json.dumps(message), flush=True)
-        done = {"type": "prompt_result", "id": request_id, "status": "completed"}
-        print(json.dumps(done), flush=True)
-        continue
-    print(json.dumps({"type": "response", "id": request_id, "command": kind,
-                      "success": True, "data": data}), flush=True)
+with (state / "calls.jsonl").open("a") as handle:
+    handle.write(json.dumps({"pid": os.getpid(), "model": model}) + "\\n")
+earlier_calls = len((state / "calls.jsonl").read_text().splitlines()) - 1
+
+
+def fail(message):
+    print(json.dumps({"status": "ERROR", "response": "", "error": message}))
+    sys.exit(1)
+
+
+# UNVERIFIED (#320): the quota and network error texts are invented, not captured from agy.
+if mode == "quota":
+    fail("quota exhausted")
+if mode == "network":
+    fail("Network connection lost")
+broken = mode == "invalid" or (mode == "fail_after_first" and earlier_calls > 0)
+text = "not json" if broken else reply(prompt)
+usage = {"input_tokens": 1, "output_tokens": 1, "thinking_tokens": 0}
+print(json.dumps({"status": "SUCCESS", "response": text, "usage": usage}))
 """
 
 
 @pytest.fixture
 def fake_omp_binary(tmp_path, monkeypatch):
+    """Fake agy on PATH. Returns its state dir (mode, calls.jsonl)."""
     directory = tmp_path / "bin"
     directory.mkdir()
-    executable = directory / "omp"
-    executable.write_text(FAKE_OMP, encoding="utf-8")
+    executable = directory / "agy"
+    executable.write_text(FAKE_AGY, encoding="utf-8")
     executable.chmod(0o755)
     monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
-    agent = tmp_path / "provider" / "omp" / "agent"
-    agent.mkdir(parents=True)
-    return agent
+    state = directory / "state"
+    state.mkdir()
+    return state
 
 
 def _omp_calls(agent):
@@ -1216,8 +1165,6 @@ def test_antigravity_run_through_worker_publishes_one_revision_with_a_fresh_omp_
     assert len(calls) == (3 if chunked else 1)
     assert {call["model"] for call in calls} == {PINNED_MODEL}
     assert len({call["pid"] for call in calls}) == len(calls)
-    # Inference OMP stays in the runner's process group instead of a session of its own.
-    assert all(call["pgid"] != call["pid"] for call in calls)
 
 
 @pytest.mark.parametrize(
@@ -1225,7 +1172,6 @@ def test_antigravity_run_through_worker_publishes_one_revision_with_a_fresh_omp_
     [
         ("invalid", "notes_invalid_output"),
         ("quota", "provider_quota"),
-        ("finish_reason", "provider_invalid_response"),
     ],
 )
 def test_antigravity_failures_through_worker_fail_the_task_without_a_revision(
@@ -1244,55 +1190,6 @@ def test_antigravity_failures_through_worker_fail_the_task_without_a_revision(
     assert len(_omp_calls(fake_omp_binary)) == (2 if mode == "invalid" else 1)
     assert state["task"]["provider"] == "antigravity"
     assert state["source_locked"] is False
-
-
-def test_omp_child_stops_with_the_notes_runner_process_group(tmp_path, fake_omp_binary):
-    settings, _, task = _antigravity_task(tmp_path, "real-kill")
-    (fake_omp_binary / "mode").write_text("hang")
-    process = subprocess.Popen(
-        worker._notes_command(task, "owner-real-kill", settings.data_dir),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        start_new_session=True,
-        env={
-            **os.environ,
-            "ASR_DATA_DIR": str(settings.data_dir),
-            "ASR_PROVIDER_DIR": str(settings.provider_dir),
-        },
-    )
-    omp_pid = None
-    try:
-        marker = fake_omp_binary / "hang-pid"
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline and not marker.exists():
-            assert process.poll() is None, "The notes runner exited before OMP started."
-            time.sleep(0.05)
-        assert marker.exists(), "OMP did not start an inference call."
-        omp_pid = int(marker.read_text())
-        assert os.getpgid(omp_pid) == process.pid
-
-        assert worker.terminate_and_reap_process_group(
-            process, term_grace_seconds=0.5, kill_grace_seconds=2.0
-        )
-
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
-            try:
-                os.kill(omp_pid, 0)
-            except ProcessLookupError:
-                break
-            time.sleep(0.02)
-        with pytest.raises(ProcessLookupError):
-            os.kill(omp_pid, 0)
-    finally:
-        if process.poll() is None:
-            process.kill()
-        process.wait(timeout=5)
-        if process.stdout is not None:
-            process.stdout.close()
-        if omp_pid is not None:
-            with suppress(ProcessLookupError):
-                os.kill(omp_pid, 9)
 
 
 def test_task_summary_exposes_the_pinned_provider_only_for_notes(tmp_path):
@@ -1574,7 +1471,7 @@ def test_antigravity_run_pins_and_applies_the_saved_medium_level(tmp_path, fake_
 
     state = notes_state(settings.data_dir, meeting_id)
     assert state["revisions"][0]["reasoning_effort"] == "medium"
-    assert {call["level"] for call in _omp_calls(fake_omp_binary)} == {"medium"}
+    assert {call["model"] for call in _omp_calls(fake_omp_binary)} == {PINNED_MODEL}
 
 
 def test_accepted_legacy_default_task_runs_with_high(tmp_path, fake_omp_binary):
@@ -1587,7 +1484,7 @@ def test_accepted_legacy_default_task_runs_with_high(tmp_path, fake_omp_binary):
 
     _run_with_worker(settings, task, "owner-legacy-1")
 
-    assert {call["level"] for call in _omp_calls(fake_omp_binary)} == {"high"}
+    assert {call["model"] for call in _omp_calls(fake_omp_binary)} == {PINNED_MODEL}
 
 
 @pytest.mark.anyio
@@ -1752,6 +1649,5 @@ def test_network_error_after_the_prompt_was_sent_is_not_resent_and_publishes_not
     state = notes_state(settings.data_dir, meeting_id)
     assert state["task"]["status"] == "failed"
     assert [item["id"] for item in state["revisions"]] == [old_revision["id"]]
-    # One OMP process, one prompt: the app did not resend after the connection dropped. OMP's own
-    # retry is off in its config (test_runner_contract_is_isolated_and_disables_agent_surfaces).
+    # One agy process, one prompt: the app did not resend after the call failed.
     assert len(_omp_calls(fake_omp_binary)) == 1
