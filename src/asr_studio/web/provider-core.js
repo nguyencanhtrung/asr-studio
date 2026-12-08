@@ -295,7 +295,7 @@ export const ANTIGRAVITY = {
     noVerification: null,
     noAccount: t("Chưa có thông tin"),
     invalidStatus: t("Thiếu trạng thái Antigravity."),
-    pending: t("Hoàn tất đăng nhập Google trong trang vừa mở, rồi dán mã vào ô bên dưới."),
+    pending: t("Mở liên kết bên dưới, đăng nhập Google, rồi dán mã vào ô bên dưới."),
     invalidUrl: t("AGY trả về URL đăng nhập không hợp lệ."),
     unsafeUrl: t("AGY trả về URL đăng nhập không an toàn."),
     serverError: t("Không hoàn tất được thao tác Antigravity. Yêu cầu không được tự động gửi lại."),
