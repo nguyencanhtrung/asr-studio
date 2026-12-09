@@ -909,10 +909,10 @@ server in the `provider` volume. For a full sign-out, remove the AGY profile and
 [Google account permissions](https://myaccount.google.com/permissions):
 
 ```sh
-docker compose exec notes-service sh -c 'rm -rf "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"'
+docker compose exec notes-service sh -c 'rm -rf "$HOME/.gemini" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"'
 ```
 
-`XDG_DATA_HOME` holds the keyring with the login. Disconnect does not affect ChatGPT, the access
+`$HOME/.gemini` holds the AGY login; `XDG_DATA_HOME` holds the keyring. Choose **Connect** to sign in again. Disconnect does not affect ChatGPT, the access
 token, transcripts or notes.
 
 Upgrading from an OMP build: the app deletes the old `provider/omp/` credential store at start.
