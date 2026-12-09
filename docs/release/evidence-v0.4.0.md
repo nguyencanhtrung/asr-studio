@@ -10,7 +10,7 @@ The [GitHub Release](https://github.com/nguyencanhtrung/asr-studio/releases/tag/
 | Source commit | The commit tagged `v0.4.0` |
 | Preparation base | `6e0ef2c` (`main` after [#328](https://github.com/nguyencanhtrung/asr-studio/pull/328)) |
 | Previous release | `v0.3.1` |
-| Changed areas | Notes provider (Antigravity moves from OMP to the `agy` CLI, GUI sign-in), image and native runtime (`agy` CLI, keyring unlock secret, arm64 `TARGETARCH` fix), UI and text (sign-in screen), startup script (`start.sh`) |
+| Changed areas | Notes provider (Antigravity moves from OMP to the `agy` CLI, GUI sign-in), image and native runtime (`agy` CLI, keyring unlock secret, image stages use BuildKit `TARGETARCH`), UI and text (sign-in screen), startup script (`start.sh`) |
 | Storage schema | 26 (unchanged from `v0.3.1`) |
 | Version bump | `pyproject.toml`, `src/asr_studio/__init__.py`, `uv.lock` (`asr-studio` entry), `extensions/chrome/manifest.json`, pinned versions in release tests |
 | Decision date | 2026-12-09 |
@@ -31,11 +31,13 @@ Combined manifest digest: See the tag pipeline
 | --- | --- | --- | --- | --- |
 | CI per merged PR (`Repository and browser tests`, `Native Chrome extension tests`, `Quality and browser tests`, `Build container` amd64 and arm64, `Check linked issue criteria`) | NEW | PASS | PRs [#316](https://github.com/nguyencanhtrung/asr-studio/pull/316), [#322](https://github.com/nguyencanhtrung/asr-studio/pull/322), [#323](https://github.com/nguyencanhtrung/asr-studio/pull/323), [#325](https://github.com/nguyencanhtrung/asr-studio/pull/325), [#327](https://github.com/nguyencanhtrung/asr-studio/pull/327), [#328](https://github.com/nguyencanhtrung/asr-studio/pull/328); latest [run 48283579929](https://github.com/nguyencanhtrung/asr-studio/actions/runs/48283579929) | Publication jobs skipped on pull requests by design. |
 | Notes provider: live Notes on the owner subscription (`gemini-4-hydrogen-high`, agy 1.5.24) | NEW | PASS | [#320](https://github.com/nguyencanhtrung/asr-studio/issues/320) | Notes generated from the UI; deny-rule canary not read (`DENIED`); no helper processes left; prompt starting with `-` accepted. |
-| Notes provider: unattended token refresh | NEW | PASS | [#320](https://github.com/nguyencanhtrung/asr-studio/issues/320) | About 20 h idle on 2026-12-09, then `agy -p` returned `SUCCESS` without re-login. |
+| Notes provider: unattended token refresh | NEW | PASS | [#320](https://github.com/nguyencanhtrung/asr-studio/issues/320) | About 20 h idle (2026-12-08 to 2026-12-09), below the 24 h target in #320, then `agy -p` returned `SUCCESS` without re-login. |
 | Sign-in from the GUI | NEW | PASS | [#324](https://github.com/nguyencanhtrung/asr-studio/issues/324) | Signed-out profile, Connect, Google link, pasted code, Notes generated without restarting notes-service. |
 | Signed-out Connect shows the sign-in link (stderr fix) | NEW | PASS | [#326](https://github.com/nguyencanhtrung/asr-studio/issues/326) | Owner check on `main` `d10ce62`. |
 | Real quota or model-access error text | NOT_RUN | UNKNOWN | [#320](https://github.com/nguyencanhtrung/asr-studio/issues/320) | Not observed. The adapter keeps those mappings UNVERIFIED. |
-| Image and native runtime: arm64 native binaries | NEW | PASS | [PR #322](https://github.com/nguyencanhtrung/asr-studio/pull/322) | `Build container (linux/arm64)` passed in CI. Runtime on arm64 hardware was not run. |
+| Image and native runtime: arm64 | NEW | PASS | [PR #322](https://github.com/nguyencanhtrung/asr-studio/pull/322) | The arm64 lane runs on a native `ubuntu-24.04-arm` runner and `scripts/container-smoke.sh` runs `agy --version` (1.5.24) there. CI log showed `case "amd64"` on that lane before the fix. |
+| Legacy OMP cleanup | NEW | PASS | [#321](https://github.com/nguyencanhtrung/asr-studio/issues/321) | Live on `6e0ef2c`: `provider/omp` gone after startup, `omp` not found, `agy models` still lists models, services healthy. |
+| Upgrade from an OMP-connected v0.3.1 store | NOT_RUN | UNKNOWN | none | Not exercised end to end. |
 | Local gate (`make fast`, `make lint`, `make test-web`, `make test-extension`) | NEW | PASS | none | Run on the release preparation commit: `make fast` 2869 passed, 1049 skipped (browser tests); `make lint` clean; `make test-web` 1093/1093; `make test-extension` 78 passed. |
 | GPU ASR / diarization benchmarks | NOT_RUN | UNKNOWN | none | No ASR or diarization logic changed in `v0.4.0`. |
 | Fresh image installation: `scripts/offline-smoke.py --mode pull` | NOT_RUN | UNKNOWN | none | Runs from the release tag after publication. |
@@ -43,3 +45,7 @@ Combined manifest digest: See the tag pipeline
 ## Benchmark configuration
 
 No new or reused benchmark report. No performance claim is made.
+
+## Known follow-up
+
+- CI step "Check pinned AGY binary offline" still downloads agy 1.5.21 while the image ships 1.5.24.
