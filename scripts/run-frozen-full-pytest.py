@@ -51,7 +51,6 @@ def main() -> int:
         "PYTHONDONTWRITEBYTECODE": "1",
         "ASR_RUN_BROWSER_TESTS": "1",
         "ASR_REQUIRE_MEDIA_TOOLS": "1",
-        "ASR_RUN_OMP_CONTRACT": "0",
         "ASR_RUN_DIARIZATION_SMOKE": "0",
         "ASR_RUN_DOCKER_UPDATE_REGRESSION": "0",
         "ASR_RUN_EXTENSION_TESTS": "0",

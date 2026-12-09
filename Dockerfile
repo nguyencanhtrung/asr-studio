@@ -40,33 +40,6 @@ RUN PKG_CONFIG_PATH=/opt/asr-media/lib/pkgconfig LDFLAGS=-Wl,-rpath,/opt/asr-med
     && /app/.venv/bin/python /tmp/use-system-openmp.py \
     && /app/.venv/bin/python -c "import ctranslate2; assert ctranslate2.get_supported_compute_types('cpu')"
 
-FROM python-base AS omp-bin
-ARG TARGETARCH
-ARG OMP_VERSION=18.5.0
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && case "${TARGETARCH}" in \
-        amd64) omp_asset=omp-linux-x64; omp_sha=b8413e6e085a423c7a9b1d7bc025c2af794923b6b6c57330a309639b6176c8a1 ;; \
-        arm64) omp_asset=omp-linux-arm64; omp_sha=1244860c58bb68a3a45390d4932e5c7983183ec8c12cb6848c1afd709de38a07 ;; \
-        *) echo "Unsupported OMP architecture: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac \
-    && curl --fail --location --retry 3 --retry-delay 2 --retry-max-time 180 \
-        --connect-timeout 15 --max-time 180 --proto '=https' --tlsv1.2 \
-        "https://github.com/can1357/oh-my-pi/releases/download/v${OMP_VERSION}/${omp_asset}?download=1" \
-        --output /usr/local/bin/omp \
-    && echo "${omp_sha}  /usr/local/bin/omp" | sha256sum --check --strict \
-    && chmod 0755 /usr/local/bin/omp \
-    && mkdir -p /usr/local/share/licenses/omp \
-    && curl --fail --location --retry 3 --retry-delay 2 --retry-max-time 180 \
-        --connect-timeout 15 --max-time 180 --proto '=https' --tlsv1.2 \
-        "https://github.com/can1357/oh-my-pi/releases/download/v${OMP_VERSION}/LICENSE" \
-        --output /usr/local/share/licenses/omp/LICENSE \
-    && curl --fail --location --retry 3 --retry-delay 2 --retry-max-time 180 \
-        --connect-timeout 15 --max-time 180 --proto '=https' --tlsv1.2 \
-        "https://github.com/can1357/oh-my-pi/releases/download/v${OMP_VERSION}/THIRD-PARTY-NOTICES.txt" \
-        --output /usr/local/share/licenses/omp/THIRD-PARTY-NOTICES.txt
-
 FROM python-base AS agy-bin
 ARG TARGETARCH
 ARG AGY_VERSION=1.5.24-5270640559783936
@@ -113,8 +86,6 @@ COPY --from=builder /app/.venv /app/.venv
 COPY --from=media-builder /opt/asr-media/lib /opt/asr-media/lib
 COPY --from=media-builder /opt/asr-media/share/licenses /usr/local/share/licenses/asr-studio/media/
 COPY --from=builder /app/openmp-runtime.json /usr/local/share/licenses/asr-studio/openmp-runtime.json
-COPY --from=omp-bin /usr/local/bin/omp /usr/local/bin/omp
-COPY --from=omp-bin /usr/local/share/licenses/omp /usr/local/share/licenses/omp
 COPY --from=agy-bin /usr/local/bin/agy /usr/local/bin/agy
 COPY scripts/agy-session.sh /usr/local/bin/agy-session
 RUN apt-get update \

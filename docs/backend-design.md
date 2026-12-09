@@ -76,7 +76,7 @@ Lý do lựa chọn được ghi tại [ADR 0005](adr/0005-markdown-notes.md).
 | Dữ liệu và chỉnh sửa | Nguồn notes bất biến; kiểm tra phiên bản khi ghi; sửa tên/ngày họp và speaker từng đoạn ở thế hệ hiện tại | Hiện thực schema/API và kiểm tra xung đột, khóa ngày/gán speaker, bảo toàn dữ liệu lịch sử |
 | Bằng chứng trong notes | Cấu trúc trung gian có ID nguồn; một lượt sửa tối đa; snapshot; cho lưu Markdown chỉnh tay với cảnh báo link hỏng | Hoàn thiện schema/renderer, kiểm tra liên kết đúng snapshot và kiểm chứng ý nghĩa trên mẫu |
 | Pipeline model | ASR/diarization local; Qwen3-ASR-1.7B là mặc định GPU, Whisper small là mặc định CPU; notes cloud chia/hợp nhất khi cần | Đo chất lượng, bộ nhớ, thời gian, token budget và tiếp tục đối chiếu cấu hình phát hành |
-| Kết nối tạo notes | Direct SIWC/OMP RPC; lưu phiên; chọn provider/model, nhớ lựa chọn; không tự gửi lại inference lỗi mạng hoặc đổi provider/model | Callback Docker, hủy auth, timeout, quyền tài khoản và khả năng tắt retry của SDK/harness cần kiểm chứng |
+| Kết nối tạo notes | Direct SIWC/AGY CLI; lưu phiên; chọn provider/model, nhớ lựa chọn; không tự gửi lại inference lỗi mạng hoặc đổi provider/model | Callback Docker, hủy auth, timeout, quyền tài khoản và khả năng tắt retry của SDK/harness cần kiểm chứng |
 | Nhập và xóa dữ liệu | Upload không resume; giữ âm thanh; không xóa cuộc họp đang chạy | Định dạng/giới hạn dựa trên mẫu, chuẩn âm thanh lưu, file tạm và dọn dữ liệu sau lỗi |
 | Truy cập | Token/cookie theo ADR 0002; API và ranh giới quyền trong contract | Kiểm chứng bootstrap/cookie, đổi token, CSRF và quyền đọc audio/snapshot/export |
 | Nghiệm thu | Các AC trong spec vẫn áp dụng | Bộ mẫu, kiểm thử failure/restart và báo cáo hiệu năng/chất lượng |
@@ -97,26 +97,26 @@ Người dùng đồng ý các đề xuất Q7–Q11. Với Q7, phạm vi đồn
 
 ## 7. Q12 — hai lựa chọn cloud cho bước tạo notes
 
-**Đã chốt:** hỗ trợ cả **ChatGPT** và **OMP + Google Antigravity**. Trước mỗi lần có tạo notes, UI cho chọn provider và model, dùng phiên đã lưu hoặc kết nối bên được chọn. Q27 chốt nhớ lựa chọn gần nhất, gồm model riêng mỗi provider, nhưng hiển thị rõ để người dùng đổi; không bắt buộc đăng nhập cả hai hoặc cố định Google làm mặc định. Provider/model giữ nguyên trong tác vụ; lựa chọn cũ không còn dùng được phải được báo rõ, không tự chuyển sang model khác.
+**Đã chốt:** hỗ trợ cả **ChatGPT** và **AGY + Google Antigravity**. Trước mỗi lần có tạo notes, UI cho chọn provider và model, dùng phiên đã lưu hoặc kết nối bên được chọn. Q27 chốt nhớ lựa chọn gần nhất, gồm model riêng mỗi provider, nhưng hiển thị rõ để người dùng đổi; không bắt buộc đăng nhập cả hai hoặc cố định Google làm mặc định. Provider/model giữ nguyên trong tác vụ; lựa chọn cũ không còn dùng được phải được báo rõ, không tự chuyển sang model khác.
 
 - Âm thanh, ASR, phân biệt người nói và lưu trữ cuộc họp vẫn local. Bước notes gửi transcript, ID/mốc nguồn, nhãn/tên người nói và ngày họp cần thiết tới provider đã chọn, nhận kết quả về để kiểm tra và lưu local. Không gửi bản ghi âm thanh qua đường tạo notes.
 - Hoãn Qwen local và việc dựng runtime LLM local trong v1 để dành VRAM cho ASR/diarization. Training nhận diện danh tính người nói vẫn thuộc phase sau.
 - Không còn yêu cầu tạo notes mới khi mất Internet. ASR/diarization, nghe lại, đọc/sửa dữ liệu đã lưu và copy/xuất vẫn hoạt động local. Q14 cho bắt đầu chép lời khi chưa có kết nối provider, kết thúc tác vụ sau khi lưu transcript và tạo notes bằng tác vụ riêng sau đó.
 - Đăng nhập provider khác token/cookie truy cập ứng dụng localhost. Không thay yêu cầu token ở ADR 0002, cũng không áp quy tắc token local không hết hạn cho OAuth của provider.
-- Quyết định giữ OMP + Antigravity được đưa ra sau khi đã thông báo ràng buộc của Google: điều khoản hiện hành cấm truy cập bằng phần mềm bên thứ ba và nêu khả năng đình chỉ Antigravity/Gemini CLI. Đây là lựa chọn tích hợp của dự án, không phải xác nhận được Google hỗ trợ. [Điều khoản, mục 6](https://www.antigravity.google/terms)
+- Quyết định giữ AGY + Antigravity (trước đây qua OMP, thay bằng AGY CLI ở #318–#326) được đưa ra sau khi đã thông báo ràng buộc của Google: điều khoản hiện hành cấm truy cập bằng phần mềm bên thứ ba và nêu khả năng đình chỉ Antigravity/Gemini CLI. Đây là lựa chọn tích hợp của dự án, không phải xác nhận được Google hỗ trợ. [Điều khoản, mục 6](https://www.antigravity.google/terms)
 
 Lý do và hệ quả được ghi tại [ADR 0007](adr/0007-cloud-notes-providers.md). [Khảo sát subscription](subscription-notes-options.md) phân biệt quyền dùng gói với API tính phí riêng; [khảo sát harness](harness-notes.md) ghi bằng chứng từ OMP/Pi đã cài. Chưa thực hiện đăng nhập, truyền dữ liệu cuộc họp hoặc chạy thử model.
 
 ### 7.1. Hướng adapter — đã chọn để thử, chưa kiểm chứng
 
-Worker giữ cùng luồng tạo notes và kiểm tra đầu ra, gọi adapter theo lựa chọn của tác vụ. OMP chỉ phụ trách kết nối/provider inference; SQLite, khóa nguồn, bản notes và trạng thái tác vụ vẫn do ứng dụng quản lý.
+Worker giữ cùng luồng tạo notes và kiểm tra đầu ra, gọi adapter theo lựa chọn của tác vụ. AGY chỉ phụ trách kết nối/provider inference; SQLite, khóa nguồn, bản notes và trạng thái tác vụ vẫn do ứng dụng quản lý.
 
 | Lựa chọn trên UI | Hướng triển khai đã chọn | Điều phải xác minh |
 | --- | --- | --- |
 | ChatGPT | Q16 chọn luồng Sign in with ChatGPT trực tiếp cho bản cài cá nhân local; adapter gọi Responses API bằng quyền người dùng cấp | Eligibility, model access, OAuth/callback trong Docker, refresh/revoke, structured output và quota của tài khoản |
-| Google Antigravity | Python worker gọi OMP qua subprocess RPC; nối các event đăng nhập vào UI | OMP 18.5.0 có `get_login_providers`, `login`, `open_url` và phản hồi nhập code. Cần thử callback trong Docker, hủy auth và cấu hình cô lập |
+| Google Antigravity | Python worker gọi `agy` headless qua subprocess; đăng nhập qua `agy acp --login` và nối URL/code vào UI | Đã thay OMP (#318–#326). Cần thử callback trong Docker, hủy auth và cấu hình cô lập |
 
-Nguồn: [Sign in with ChatGPT](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt), [OMP RPC](https://omp.sh/docs/rpc). Pi cài hiện tại không được tài liệu hóa là thay thế nguyên trạng cho adapter Antigravity; không đưa cả hai harness vào v1 chỉ để gọi cùng một provider.
+Nguồn: [Sign in with ChatGPT](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt). Pi cài hiện tại không được tài liệu hóa là thay thế nguyên trạng cho adapter Antigravity; không đưa cả hai harness vào v1 chỉ để gọi cùng một provider.
 
 Đề xuất runner có cấu hình và nơi lưu credential riêng của ứng dụng, tắt tools/extensions/skills/MCP và việc tự nạp ngữ cảnh dự án. Transcript là dữ liệu đầu vào, không phải chỉ dẫn cho agent chạy lệnh. JSON event của harness chưa phải JSON notes đã hợp lệ: backend vẫn kiểm tra schema và ID nguồn theo Q11. Chọn model Gemini cụ thể sau kiểm chứng; catalog trong ảnh không chứng minh quyền gọi hoặc chất lượng từng model.
 
@@ -136,7 +136,7 @@ Người dùng đồng ý toàn bộ Q16–Q22. Các hành vi đã được đư
 
 | Câu hỏi | Tình huống | Quyết định |
 | --- | --- | --- |
-| Q16 — Đường tích hợp ChatGPT | Dùng một harness cho cả hai provider hay adapter ChatGPT riêng? | Thử direct Sign in with ChatGPT chính thức → Responses API cho nhánh ChatGPT; giữ OMP RPC cho Antigravity. Phù hợp phạm vi browser cùng máy/localhost; ứng dụng chịu trách nhiệm OAuth/refresh. Đây là chọn hướng thử, chưa khẳng định entitlement hoặc callback đã hoạt động |
+| Q16 — Đường tích hợp ChatGPT | Dùng một harness cho cả hai provider hay adapter ChatGPT riêng? | Thử direct Sign in with ChatGPT chính thức → Responses API cho nhánh ChatGPT; giữ AGY CLI cho Antigravity. Phù hợp phạm vi browser cùng máy/localhost; ứng dụng chịu trách nhiệm OAuth/refresh. Đây là chọn hướng thử, chưa khẳng định entitlement hoặc callback đã hoạt động |
 | Q17 — Transcript vượt ngân sách một lượt gọi | Cuộc họp dài hơn context dành cho đầu vào hoặc đầu ra, kể cả đã trừ prompt và phần dự phòng | Chia theo các đoạn phát biểu, có phần chồng tại ranh giới; trích thông tin kèm ID nguồn rồi hợp nhất trong cùng provider/model được chọn. Kiểm soát ngân sách ở mọi bước, kể cả hợp nhất; không cắt bỏ phần cuối, không dùng auto-compaction của harness. Đổi lại có nhiều lượt gọi và tốn quota/thời gian hơn |
 | Q18 — Đầu ra không hợp lệ | Model trả sai cấu trúc hoặc ID bằng chứng không tồn tại, dù lượt gọi đã kết thúc | Cho tối đa **một lượt yêu cầu sửa tự động trong cả tác vụ notes**, cùng provider/model, kèm lỗi kiểm tra và nguồn cần thiết. Nếu vẫn không hợp lệ hoặc phát sinh lỗi cần sửa khác sau khi hết ngân sách này, kết thúc lỗi; giữ transcript/notes cũ, không công bố notes dở hoặc sai schema. Giới hạn này dành cho sửa đầu ra, không phải chính sách retry mạng |
 | Q19 — Nguồn của notes cũ sau khi sửa transcript | Notes đã tạo xong; người dùng sửa cùng transcript hoặc đổi tên người nói rồi mở lại bằng chứng của notes cũ | Mỗi bản notes gắn với một bản chụp bất biến của đúng transcript, ID/mốc nguồn, tên người nói và ngày họp đã dùng. Khi đối chiếu notes cũ, mở đúng nguồn đó và cho biết khác nguồn hiện tại; không tạo lịch sử cho từng phím gõ. Vẫn giữ khóa nguồn trong lúc tạo theo Q3 |

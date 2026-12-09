@@ -27,8 +27,8 @@ Cột "Gọi thử" là kết quả một yêu cầu kiểm tra tổng hợp, kh
 | --- | --- | --- | --- |
 | Gemini 3.8 Flash | Mọi gói Antigravity | Được | GA từ 2026-09-02; 1.048.576 token vào, 65.536 token ra; mức suy nghĩ low/medium/high. [Model](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash), [thinking](https://ai.google.dev/gemini-api/docs/thinking) |
 | Claude Sonnet 5.5, Opus 5.5 | Pro trả phí (không gồm bản dùng thử), Ultra, Enterprise | Được | Dùng chung hạn mức với GPT-OSS, tách khỏi hạn mức Gemini. [Models](https://antigravity.google/docs/models/) |
-| Gemini 4 Argon | Pro trả phí (không gồm bản dùng thử), Ultra, Enterprise | 404 | GA từ 2026-10-13, sau ngày phát hành OMP 18.5.0; thử lại khi nâng OMP. [Models](https://antigravity.google/docs/models/) |
-| Gemini 3.1 Pro, 3.7 Flash, 3.6 Flash | Chỉ Enterprise | 404 | Vẫn có trong catalog OMP. [Models](https://antigravity.google/docs/models/) |
+| Gemini 4 Argon | Pro trả phí (không gồm bản dùng thử), Ultra, Enterprise | 404 | GA từ 2026-10-13, trước khi OMP bị thay bằng AGY CLI; kiểm tra lại bằng `agy models`. [Models](https://antigravity.google/docs/models/) |
+| Gemini 3.1 Pro, 3.7 Flash, 3.6 Flash | Chỉ Enterprise | 404 | Có trong catalog OMP cũ (nay là AGY CLI). [Models](https://antigravity.google/docs/models/) |
 | GPT-OSS-120b, Claude 4.6 | Free/Plus, Pro (GPT-OSS cả Ultra) | GPT-OSS được, Claude 4.6 lỗi | Bị gỡ ngày 2026-11-02. [Models](https://antigravity.google/docs/models/) |
 | ChatGPT: `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | Catalog của tài khoản ChatGPT | Được | Effort theo model, đã có lựa chọn trong app. |
 
@@ -71,10 +71,10 @@ Quan sát thêm:
 
 ## Thay đổi trong app (PR #40)
 
-- Antigravity có lựa chọn mức suy nghĩ High (mặc định) hoặc Medium, lưu cùng model. Mỗi tác vụ ghim mức này; mỗi lần gọi OMP gửi `set_thinking_level` rồi xác nhận bằng `get_state` trước khi gửi prompt. [RPC `set_thinking_level`](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/coding-agent/src/modes/rpc/rpc-types.ts#L75)
+- Antigravity có lựa chọn mức suy nghĩ High (mặc định) hoặc Medium, lưu cùng model. Mỗi tác vụ ghim mức này; với AGY, ID model đã mã hóa mức suy nghĩ nên model được chọn quyết định mức dùng (OMP cũ gửi `set_thinking_level`).
 - Lỗi 404 `Requested entity was not found` được báo là model không dùng được với gói hiện tại, thay vì "không kết nối được".
 
-Việc còn lại: thử lại Gemini 4 Argon khi nâng OMP; đo lại Claude 5.5 với ngân sách gộp thích ứng của #11; bỏ GPT-OSS-120b và Claude 4.6 khỏi đề xuất từ 2026-11-02.
+Việc còn lại: thử lại Gemini 4 Argon khi cập nhật AGY; đo lại Claude 5.5 với ngân sách gộp thích ứng của #11; bỏ GPT-OSS-120b và Claude 4.6 khỏi đề xuất từ 2026-11-02.
 
 ## Giới hạn
 

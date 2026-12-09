@@ -52,7 +52,7 @@ on the CPU otherwise.
 - **Editable transcripts.** You can correct the text and speaker of each segment. Running a
   transcription again creates a new version and keeps the previous one.
 - **AI meeting notes.** Notes are generated in English or Vietnamese through ChatGPT or Google
-  Antigravity (via OMP). They include an overview, key topics, decisions, open questions and action
+  Antigravity (via the AGY CLI). They include an overview, key topics, decisions, open questions and action
   items.
 - **Timestamp citations.** Each note item links to its source segments, so you can jump to that
   point in the recording and play it.
@@ -87,7 +87,7 @@ on the CPU otherwise.
 - `git-lfs`, and a Hugging Face account that has accepted the
   [Community-1 conditions](https://huggingface.co/pyannote/speaker-diarization-community-1)
 - Optional: an NVIDIA GPU with the NVIDIA driver and NVIDIA Container Toolkit
-- Optional, for notes: a ChatGPT account, or OMP with Google Antigravity
+- Optional, for notes: a ChatGPT account, or the AGY CLI signed in to Google Antigravity
 
 ### Hardware by ASR model
 

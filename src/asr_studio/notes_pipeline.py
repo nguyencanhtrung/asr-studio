@@ -482,7 +482,7 @@ def generate_notes_document(
                     progress("repairing", recovery_count, None, "recoveries")
                 return validated, provider_call_index
             except (nd.NotesDocumentError, TypeError) as validation_error:
-                # OMP ignores the response cap, so its overflow is a size failure here.
+                # AGY ignores the response cap, so its overflow is a size failure here.
                 if getattr(validation_error, "reason_code", None) == "size":
                     lowered = next(recoveries, None)
                     if lowered is not None:

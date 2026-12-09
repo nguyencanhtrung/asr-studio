@@ -50,45 +50,31 @@ UV_CACHE_DIR=/tmp/asr-uv-cache .venv/bin/python scripts/check-environment.py
 probes before pytest. Probes are isolated from application state and live models;
 they do not change sandbox permissions or application configuration.
 
-## OMP contract
+## AGY adapter contract
 
-Run the opt-in real-binary contract test with:
+`AgyCliAdapter` in `src/asr_studio/antigravity.py` runs the official `agy` CLI headless.
+Run its fake-executable contract tests after changing the adapter, its argv, the settings
+override or the login flow:
 
 ```sh
-ASR_RUN_OMP_CONTRACT=1 .venv/bin/python -m pytest -q tests/test_omp_contract.py
+.venv/bin/python -m pytest -q tests/test_agy_cli_adapter.py tests/test_antigravity_provider.py
 ```
 
-Run it when changing OMP adapter or RPC code in
-`src/asr_studio/antigravity.py`, or when bumping `OMP_VERSION` and the OMP
-checksums in `Dockerfile`. The contract runs offline and sends no prompt or
-inference request.
+They run offline against a fake `agy` and send no prompt to a real account. Keep the fake
+to behavior pinned by a source fact or by the qualification evidence in
+[AGY qualification](agy-qualification.md); do not invent output texts without marking them
+unverified. Bumping `AGY_VERSION` and the checksums in `Dockerfile` needs a new qualification
+run, not only these tests.
 
-For OMP v18.5.0, source facts that the contract cannot test are:
+Source facts the fake cannot test:
 
-- S-1: the auth-broker logout path deletes only local SQLite credentials and
-  does not revoke a remote token. Read the tagged
-  [`auth-broker-cli.ts` source](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/coding-agent/src/cli/auth-broker-cli.ts#L277).
-- S-2: an RPC `prompt_result` error has `status: "error"` and an `error`
-  object with `message` and `retryable`. Provider-run errors also carry
-  `provider`, `model`, and optional `httpStatus`; pre-agent rejections carry
-  only `message` and `retryable`. Read the tagged
-  [`rpc-prompt-results.ts` source](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/coding-agent/src/modes/rpc/rpc-prompt-results.ts#L108-L110)
-  for pre-agent rejections and [provider-run errors](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/coding-agent/src/modes/rpc/rpc-prompt-results.ts#L181-L199).
-- S-3: a Gemini provider error finish reason (`SAFETY`, `MALFORMED_FUNCTION_CALL`, ...)
-  sets the assistant error message `Generation failed with finish reason: <REASON>`. A
-  stream that ends without any finish reason says `stream ended without a finish reason`.
-  Read the tagged
-  [error finish reasons](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/ai/src/providers/google-gemini-cli.ts#L866-L879)
-  and [missing finish reason](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/ai/src/providers/google-gemini-cli.ts#L1054-L1057).
-
-- S-4: the RPC command `{type: "set_thinking_level", level}` answers
-  `{type: "response", command: "set_thinking_level", success: true}`, and `get_state` returns
-  `thinkingLevel`. OMP uses level `high` when none is set. Read the tagged
-  [RPC command types](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/coding-agent/src/modes/rpc/rpc-types.ts#L75),
-  [response types](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/coding-agent/src/modes/rpc/rpc-types.ts#L404)
-  and [default level](https://github.com/can1357/oh-my-pi/blob/v18.5.0/packages/coding-agent/src/main.ts#L1013-L1020).
-
-Read the tagged source, not `strings` on the binary.
+- `agy -p <prompt> --output-format json` prints one JSON object with `status`, `response`,
+  `usage` and, on failure, `error`/`finished_reason`. Classify failures only from the
+  error fields, never from `response` (model text).
+- Model IDs encode the thinking effort (`-low`..`-xhigh`), so the adapter passes no
+  `--effort` and `thinking_level` does not reach `agy`.
+- `agy logout` is not used. Disconnect removes only local state and never claims remote
+  revocation.
 
 The CI-equivalent full suite is
 `ASR_RUN_BROWSER_TESTS=1 ASR_REQUIRE_MEDIA_TOOLS=1 .venv/bin/python -m pytest -q`;

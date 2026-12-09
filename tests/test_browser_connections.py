@@ -1351,7 +1351,7 @@ def test_antigravity_input_is_trimmed_transient_and_not_retried(browser_runtime)
     open_connection_dialog(page, "#launcher-antigravity", online=False)
     page.get_by_role("button", name="Kết nối Google Antigravity").click()
     expect(page.locator("#antigravity-input")).to_be_focused()
-    redirect = "https://127.0.0.1/omp/callback?code=omp-secret"
+    redirect = "https://127.0.0.1/provider/callback?code=provider-secret"
     page.locator("#antigravity-input").fill(f"  {redirect}  ")
     page.locator("#antigravity-input-form button[type=submit]").click()
     expect(page.locator("#antigravity-error")).to_be_visible()
