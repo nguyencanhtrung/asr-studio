@@ -469,3 +469,47 @@ def test_discover_prefers_running_container_version_over_checkout(tmp_path, monk
 
     responses[(*host.COMPOSE, "ps", "-q", "app")] = ""
     assert host.discover() is None
+
+
+def _layout_config(secret_file="/srv/asr/.asr-studio/agy-keyring-unlock"):
+    # Shape of `docker compose config --format json` (file secret, short and long syntax).
+    return {
+        "name": "asr-studio",
+        "volumes": {"data": {"name": "asr-studio_data"}},
+        "secrets": {
+            "agy-keyring-unlock": {"name": "asr-studio_agy-keyring-unlock", "file": secret_file}
+        },
+        "services": {
+            "app": {
+                "volumes": [{"type": "volume", "source": "data", "target": "/data"}],
+                "secrets": [
+                    {"source": "agy-keyring-unlock", "target": "/run/secrets/agy-keyring-unlock"}
+                ],
+            }
+        },
+    }
+
+
+def _check_layout(monkeypatch, config, extra_mounts=None):
+    # Mounts as `docker inspect` reports them: file secrets are binds at /run/secrets/<name>.
+    mounts = {
+        "/data": "asr-studio_data",
+        "/run/secrets/agy-keyring-unlock": "/srv/asr/.asr-studio/agy-keyring-unlock",
+        **(extra_mounts or {}),
+    }
+    monkeypatch.setattr(host, "output", lambda *args: json.dumps(config))
+    host.check_layout(("asr-studio", mounts))
+
+
+def test_check_layout_accepts_file_secret_mount(monkeypatch):
+    _check_layout(monkeypatch, _layout_config())
+
+
+def test_check_layout_rejects_changed_secret_file(monkeypatch):
+    with pytest.raises(ValueError, match="Review manually"):
+        _check_layout(monkeypatch, _layout_config("/srv/asr/other-file"))
+
+
+def test_check_layout_rejects_unknown_bind(monkeypatch):
+    with pytest.raises(ValueError, match="Review manually"):
+        _check_layout(monkeypatch, _layout_config(), {"/etc/extra": "/srv/extra"})

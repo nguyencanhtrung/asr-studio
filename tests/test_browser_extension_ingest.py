@@ -22,8 +22,11 @@ def test_recording_failure_and_success_preserve_keyboard_focus(
         seed_meeting(live.settings.data_dir, "Retry recording", "2026-10-14"): "retry",
         seed_meeting(live.settings.data_dir, "Refresh recording", "2026-10-13"): "refresh",
     }
-    reads = dict.fromkeys(meetings, 0)
     posts = dict.fromkeys(meetings, 0)
+    # The refresh failure is armed by the test's own key press, so background status
+    # reads by the page cannot consume it (a read counter was flaky in CI).
+    armed = dict.fromkeys(meetings, False)
+    failed_once = dict.fromkeys(meetings, False)
 
     def route_meeting(route):
         match = re.search(
@@ -45,8 +48,9 @@ def test_recording_failure_and_success_preserve_keyboard_focus(
                     },
                 )
             return
-        reads[meeting_id] += 1
-        if meetings[meeting_id] == "refresh" and reads[meeting_id] == 2:
+        if armed[meeting_id]:
+            armed[meeting_id] = False
+            failed_once[meeting_id] = True
             route.fulfill(status=503, json={"detail": "refresh unavailable"})
             return
         response = route.fetch()
@@ -54,7 +58,7 @@ def test_recording_failure_and_success_preserve_keyboard_focus(
         if "recording" not in payload:
             route.fulfill(response=response)
             return
-        ready = posts[meeting_id] == 2 or reads[meeting_id] == 3
+        ready = posts[meeting_id] == 2 or failed_once[meeting_id]
         state = "ready" if ready else "failed" if meetings[meeting_id] == "retry" else "receiving"
         payload["recording"].update(
             source="extension",
@@ -82,6 +86,7 @@ def test_recording_failure_and_success_preserve_keyboard_focus(
         )
         assert page.evaluate("document.documentElement.dataset.theme") == theme
         button.focus()
+        armed[meeting_id] = action == "refresh"
         page.keyboard.press("Enter")
         error = (
             (

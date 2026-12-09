@@ -188,6 +188,9 @@ def check_layout(layout):
         if mount["type"] == "volume":
             source = config["volumes"][source]["name"]
         planned[mount["target"]] = source
+    for secret in config["services"]["app"].get("secrets", []):
+        target = Path("/run/secrets", secret.get("target") or secret["source"])
+        planned[str(target)] = config["secrets"][secret["source"]]["file"]
     if config["name"] != project or any(planned.get(k) != v for k, v in mounts.items()):
         raise ValueError("Compose project, volume or host mount changed. Review manually.")
 
