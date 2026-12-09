@@ -184,6 +184,7 @@ def main(*, system_only: bool = False) -> None:
         )
         return
     distributions = sorted(importlib.metadata.distributions(), key=lambda d: d.name.lower())
+    agy = Path("/usr/local/bin/agy")
     web = Path(importlib.metadata.distribution("asr-studio").locate_file("asr_studio/web"))
     fonts = web / "fonts"
     report = {
@@ -194,6 +195,11 @@ def main(*, system_only: bool = False) -> None:
         "python_version": platform.python_version(),
         "python_packages": [distribution_record(d) for d in distributions],
         "system_packages": system_packages(),
+        "agy": {
+            "version": "1.5.24",
+            "terms": "https://antigravity.google/terms",
+            "binary": file_record(agy, str(agy)),
+        },
         "fonts": [
             file_record(p, f"asr_studio/web/fonts/{p.name}") for p in sorted(fonts.glob("LICENSE*"))
         ],

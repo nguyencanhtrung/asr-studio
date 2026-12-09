@@ -381,3 +381,45 @@ def test_generate_notes_document_runs_with_the_pinned_level(tmp_path):
             reasoning_effort="medium",
         )
     assert adapter.levels[:1] == ["medium"]
+
+
+def test_ensure_removes_legacy_omp_credential_store(tmp_path):
+    provider_dir = tmp_path / "p"
+    (provider_dir / "omp" / "agent").mkdir(parents=True)
+    (provider_dir / "omp" / "agent" / "agent.db").write_text("secret")
+    AntigravityProvider(provider_dir).ensure()
+    assert not (provider_dir / "omp").exists()
+
+
+def test_ensure_unlinks_a_symlinked_omp_dir_without_following_it(tmp_path):
+    provider_dir = tmp_path / "p"
+    provider_dir.mkdir()
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    (target / "keep").write_text("data")
+    (provider_dir / "omp").symlink_to(target, target_is_directory=True)
+    AntigravityProvider(provider_dir).ensure()
+    assert not (provider_dir / "omp").is_symlink()
+    assert (target / "keep").read_text() == "data"
+
+
+def test_ensure_without_omp_dir_is_a_no_op(tmp_path):
+    AntigravityProvider(tmp_path / "p").ensure()
+    assert not (tmp_path / "p" / "omp").exists()
+
+
+def test_store_rejects_symlinked_directory_and_corrupt_state(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    with pytest.raises(AntigravityError) as failure:
+        AntigravityProvider(link).ensure()
+    assert failure.value.code == "provider_state_invalid"
+
+    provider = AntigravityProvider(tmp_path / "p")
+    provider.ensure()
+    provider.store.state_path.write_text("{not json")
+    with pytest.raises(AntigravityError) as failure, provider.store.locked():
+        pass
+    assert failure.value.code == "provider_state_invalid"

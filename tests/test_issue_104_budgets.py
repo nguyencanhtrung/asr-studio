@@ -1535,7 +1535,7 @@ def test_d1_budget_constants_and_provider_guards_are_pinned():
     assert nd.CHATGPT_GPT_5_6_SOL_REQUEST_BODY_BYTES == 1_048_576
     assert nd.ANTIGRAVITY_GEMINI_3_8_FLASH_CONTEXT_WINDOW_TOKENS == 1_048_576
     assert nd.ANTIGRAVITY_GEMINI_3_8_FLASH_OUTPUT_RESERVE_TOKENS == 65_536
-    assert nd.ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_FRAME_BYTES == 1_048_576
+    assert nd.ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_GUARD_BYTES == 1_048_576
     assert nd.conservative_notes_budget("chatgpt").request_guard_bytes == 128 * 1024
     assert nd.conservative_notes_budget("antigravity").request_guard_bytes == 1_048_576
     assert len(nd.NOTES_BUDGETS) == 2

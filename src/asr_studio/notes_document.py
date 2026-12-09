@@ -45,8 +45,9 @@ CHATGPT_GPT_5_6_SOL_REQUEST_BODY_BYTES = 1 * 1024 * 1024
 ANTIGRAVITY_GEMINI_3_8_FLASH_CONTEXT_WINDOW_TOKENS = 1_048_576
 # Source: gemini-3.8-flash catalog maxTokens, including Gemini thinking tokens.
 ANTIGRAVITY_GEMINI_3_8_FLASH_OUTPUT_RESERVE_TOKENS = 65_536
-# Source: issue-104 request frame budget kept from the retired runner.
-ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_FRAME_BYTES = 1 * 1024 * 1024
+# Source: issue-104 planning budget for one Antigravity request. The adapter limit
+# MAX_AGY_PROMPT_BYTES (120 KiB) is lower, so it is the cap that binds at call time.
+ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_GUARD_BYTES = 1 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,11 +64,11 @@ class NotesBudget:
 
 
 # Chunk/reduce transport keeps today's provider-specific request budget; the selected Antigravity
-# owner model uses the same 1 MiB RPC-frame budget for single pass.
+# owner model uses the same 1 MiB request budget for single pass.
 def conservative_notes_budget(provider: object = None) -> NotesBudget:
     selected_provider = provider if isinstance(provider, str) else None
     request_guard_bytes = (
-        ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_FRAME_BYTES
+        ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_GUARD_BYTES
         if selected_provider == "antigravity"
         else 128 * 1024
     )
@@ -110,7 +111,7 @@ NOTES_BUDGETS: dict[tuple[str, str], NotesBudget] = {
         context_window_tokens=ANTIGRAVITY_GEMINI_3_8_FLASH_CONTEXT_WINDOW_TOKENS,
         usable_context_tokens=ANTIGRAVITY_GEMINI_3_8_FLASH_CONTEXT_WINDOW_TOKENS,
         output_reserve_tokens=ANTIGRAVITY_GEMINI_3_8_FLASH_OUTPUT_RESERVE_TOKENS,
-        request_guard_bytes=ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_FRAME_BYTES,
+        request_guard_bytes=ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_GUARD_BYTES,
         uses_token_estimate=True,
     ),
 }

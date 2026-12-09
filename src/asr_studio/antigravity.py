@@ -10,6 +10,7 @@ import queue
 import re
 import secrets
 import selectors
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -688,8 +689,17 @@ class AntigravityStore:
                 503, "provider_state_invalid", "Provider storage must not be a symbolic link."
             )
         os.chmod(self.directory, 0o700)
+        self._remove_legacy_omp_store()
         with self.locked(write=True):
             pass
+
+    def _remove_legacy_omp_store(self) -> None:
+        """Delete the credential store a pre-agy install left in `omp/`; never follow a link."""
+        legacy = self.directory / "omp"
+        if legacy.is_symlink():
+            legacy.unlink()
+        elif legacy.is_dir():
+            shutil.rmtree(legacy, ignore_errors=True)
 
     @contextmanager
     def locked(self, *, write: bool = False) -> Iterator[dict[str, Any]]:

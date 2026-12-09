@@ -891,15 +891,8 @@ tests do not prove entitlement or quota.
 1. Open **Google** and select **Connect Google Antigravity**.
 2. Open the sign-in URL from AGY. If the provider asks, paste the code or redirect URL. The
    sign-in expires after 10 minutes. You can cancel it.
-3. Select a model from the catalog and a **Reasoning effort**, then save.
+3. Select a model from the catalog, then save. AGY takes its thinking effort from the model ID, not from **Reasoning effort**.
 4. Run the synthetic check. The catalog does not prove inference access or quota.
-
-| Reasoning effort | Effect                                                            |
-| ---------------- | ----------------------------------------------------------------- |
-| High (default)   | More complete, slower (about 7–10 minutes for a 1-hour meeting). |
-| Medium           | Faster, can miss action items.                                    |
-
-Each notes task fixes the reasoning effort when the app accepts it.
 
 Each call runs the official `agy` CLI headless (see [Sign in to AGY](#sign-in-to-agy-antigravity-cli))
 in a fresh empty working directory with an allowlisted environment and a settings override that
@@ -909,13 +902,20 @@ The selected model ID decides the thinking effort.
 The synthetic check must return exactly `{"ok":true}`. The app treats the transcript as untrusted
 data and validates schema and source IDs before it saves notes. The UI shows grouped errors
 (revoke, quota, model access, network) without raw error text or credentials. Each call can run
-15 minutes, inside the 60-minute task limit. A provider error finish reason (for example
-`MALFORMED_FUNCTION_CALL`) shows as an unusable response.
+15 minutes, inside the 60-minute task limit.
 
-**Disconnect Antigravity** disables the `google-antigravity` credential in the local store. AGY
-does not confirm revocation at Google. To revoke remotely, check
-[Google account permissions](https://myaccount.google.com/permissions). This does not affect
-ChatGPT, the access token, transcripts or notes.
+**Disconnect Antigravity** only marks the app as disconnected. The AGY sign-in stays on the
+server in the `provider` volume. For a full sign-out, remove the AGY profile and revoke access at
+[Google account permissions](https://myaccount.google.com/permissions):
+
+```sh
+docker compose exec notes-service sh -c 'rm -rf "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"'
+```
+
+`XDG_DATA_HOME` holds the keyring with the login. Disconnect does not affect ChatGPT, the access
+token, transcripts or notes.
+
+Upgrading from an OMP build: the app deletes the old `provider/omp/` credential store at start.
 
 ## Sign in to AGY (Antigravity CLI)
 
