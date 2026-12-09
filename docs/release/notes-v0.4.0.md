@@ -21,6 +21,9 @@ Evidence: [evidence-v0.4.0.md](evidence-v0.4.0.md)
   - `ASR_AGY_KEYRING_FILE` overrides the path. Set it as a shell variable (also in the shell that runs `make update` and in the `--scheduled` cron line), not in `.env`, which is ignored.
 - **arm64 images ([#322](https://github.com/nguyencanhtrung/asr-studio/pull/322)):**
   - Image stages use BuildKit `TARGETARCH`. The CI log of the arm64 lane showed `case "amd64"` before the fix.
+- **Host updater ([#331](https://github.com/nguyencanhtrung/asr-studio/issues/331) / [#332](https://github.com/nguyencanhtrung/asr-studio/pull/332)):**
+  - `scripts/update.py` `check_layout` accepts the compose secret `agy-keyring-unlock`, so `make update` works for installs running v0.4.0 or later.
+  - Test-only: `test_browser_extension_ingest.py` arms the refresh failure on the key press (CI flake).
 - **Agy qualification harness ([#316](https://github.com/nguyencanhtrung/asr-studio/pull/316)):** test-only subscription qualification of Notes tasks. No runtime change.
 
 ## Upgrade

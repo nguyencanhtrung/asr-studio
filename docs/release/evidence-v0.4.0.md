@@ -8,7 +8,7 @@ The [GitHub Release](https://github.com/nguyencanhtrung/asr-studio/releases/tag/
 | --- | --- |
 | Version and tag | `0.4.0 / v0.4.0` |
 | Source commit | The commit tagged `v0.4.0` |
-| Preparation base | `6e0ef2c` (`main` after [#328](https://github.com/nguyencanhtrung/asr-studio/pull/328)) |
+| Preparation base | `0be2bc4` (`main` after [#332](https://github.com/nguyencanhtrung/asr-studio/pull/332)) |
 | Previous release | `v0.3.1` |
 | Changed areas | Notes provider (Antigravity moves from OMP to the `agy` CLI, GUI sign-in), image and native runtime (`agy` CLI, keyring unlock secret, image stages use BuildKit `TARGETARCH`), UI and text (sign-in screen), startup script (`start.sh`) |
 | Storage schema | 26 (unchanged from `v0.3.1`) |
@@ -29,7 +29,7 @@ Combined manifest digest: See the tag pipeline
 
 | Check | Evidence | Original result | Report or run | Scope or omission reason |
 | --- | --- | --- | --- | --- |
-| CI per merged PR (`Repository and browser tests`, `Native Chrome extension tests`, `Quality and browser tests`, `Build container` amd64 and arm64, `Check linked issue criteria`) | NEW | PASS | PRs [#316](https://github.com/nguyencanhtrung/asr-studio/pull/316), [#322](https://github.com/nguyencanhtrung/asr-studio/pull/322), [#323](https://github.com/nguyencanhtrung/asr-studio/pull/323), [#325](https://github.com/nguyencanhtrung/asr-studio/pull/325), [#327](https://github.com/nguyencanhtrung/asr-studio/pull/327), [#328](https://github.com/nguyencanhtrung/asr-studio/pull/328); latest [run 48283579929](https://github.com/nguyencanhtrung/asr-studio/actions/runs/48283579929) | Publication jobs skipped on pull requests by design. |
+| CI per merged PR (`Repository and browser tests`, `Native Chrome extension tests`, `Quality and browser tests`, `Build container` amd64 and arm64, `Check linked issue criteria`) | NEW | PASS | PRs [#316](https://github.com/nguyencanhtrung/asr-studio/pull/316), [#322](https://github.com/nguyencanhtrung/asr-studio/pull/322), [#323](https://github.com/nguyencanhtrung/asr-studio/pull/323), [#325](https://github.com/nguyencanhtrung/asr-studio/pull/325), [#327](https://github.com/nguyencanhtrung/asr-studio/pull/327), [#328](https://github.com/nguyencanhtrung/asr-studio/pull/328), [#332](https://github.com/nguyencanhtrung/asr-studio/pull/332); latest [Pipeline run 48352620523 on `dba7a1e` (PR #332): success](https://github.com/nguyencanhtrung/asr-studio/actions/runs/48352620523) | Publication jobs skipped on pull requests by design. |
 | Notes provider: live Notes on the owner subscription (`gemini-4-hydrogen-high`, agy 1.5.24) | NEW | PASS | [#320](https://github.com/nguyencanhtrung/asr-studio/issues/320) | Notes generated from the UI; deny-rule canary not read (`DENIED`); no helper processes left; prompt starting with `-` accepted. |
 | Notes provider: unattended token refresh | NEW | PASS | [#320](https://github.com/nguyencanhtrung/asr-studio/issues/320) | About 20 h idle (2026-12-08 to 2026-12-09), below the 24 h target in #320, then `agy -p` returned `SUCCESS` without re-login. |
 | Sign-in from the GUI | NEW | PASS | [#324](https://github.com/nguyencanhtrung/asr-studio/issues/324) | Signed-out profile, Connect, Google link, pasted code, Notes generated without restarting notes-service. |
