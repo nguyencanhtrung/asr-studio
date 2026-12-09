@@ -1032,6 +1032,7 @@ class AgyCliAdapter:
 
     @staticmethod
     def _raise_failure(details: str) -> None:
+        """Raise the mapped error for `details`; the caller bounds its size."""
         text = details.casefold()
         if any(marker in text for marker in _AUTH_FAILURE_MARKERS) or _AGY_SIGN_IN_TEXT in text:
             raise AntigravityError(409, "reconnect_required", "Antigravity login is invalid.")
@@ -1096,13 +1097,17 @@ class AgyCliAdapter:
         if returncode != 0 or payload.get("status") != "SUCCESS":
             # Never classify from `response`: it is model text.
             evidence = " ".join(str(payload.get(key) or "") for key in ("error", "finished_reason"))
+            # Decide "generic" statically, before any `agy models` re-check can mask an auth error.
             try:
-                self._classify_failure(evidence[:8192])
+                self._raise_failure(evidence[:8192])
             except AntigravityError as error:
-                # Consult stderr only when the JSON gave the generic answer.
-                if error.code != "provider_unavailable" or not stderr.strip():
-                    raise
-                self._classify_failure(self._failure_evidence("", stderr))
+                generic = error.code == "provider_unavailable"
+            details = (
+                self._failure_evidence("", stderr)
+                if generic and stderr.strip()
+                else evidence[:8192]
+            )
+            self._classify_failure(details)
         response = payload.get("response")
         if not isinstance(response, str):
             raise AntigravityError(502, "provider_invalid_response", "AGY returned invalid output.")

@@ -95,7 +95,8 @@ if args[:1] == ["models"]:
         sys.exit(0)
     if mode == "lateauth":  # long stdout, then the auth error
         sys.stdout.write("x" * 9000)
-        sys.stderr.write("Fetching available models...\\n" * 400 + SIGN_IN_ERR)
+        sys.stderr.write("Fetching available models...\\n" * 400)
+        sys.stderr.write("Error: authentication failed\\n")
         sys.exit(1)
     if mode == "errflood":
         while True: sys.stderr.write("x" * 65536); sys.stderr.flush()
@@ -129,6 +130,10 @@ elif mode == "badjson": print("not json")
 # verified, #326): an auth error on stderr for `-p`.
 elif mode == "stderrauth":
     sys.stderr.write("Error: authentication failed\\n")
+    sys.exit(1)
+elif mode == "jsontoken":  # JSON auth error; models stays signed in
+    sys.stderr.write("quota usage 10%\\n")
+    print(json.dumps({{"status": "ERROR", "response": "", "error": "token expired"}}))
     sys.exit(1)
 elif mode == "jsonmodel":
     sys.stderr.write("quota check ok\\n")
@@ -578,3 +583,10 @@ def test_login_signed_out_on_stderr_runs_acp_and_publishes_url(agy, tmp_path):
     assert ["acp", "--login"] in [call["args"] for call in agy.calls()]
     provider.submit_login_input(session["id"], "good-code")
     assert _wait(provider, session["id"])["status"] == "connected"
+
+
+def test_prompt_json_auth_error_is_not_reclassified_from_stderr(agy):
+    with pytest.raises(AntigravityError) as info:
+        agy("jsontoken").generate("gemini-4-hydrogen-high", "p")
+    assert info.value.code == "provider_unavailable"
+    assert [c["args"] for c in agy.calls()].count(["models"]) == 1
