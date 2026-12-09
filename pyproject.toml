@@ -1,6 +1,6 @@
 [project]
 name = "asr-studio"
-version = "0.3.1"
+version = "0.4.0"
 description = "Local-first meeting notes workspace"
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
