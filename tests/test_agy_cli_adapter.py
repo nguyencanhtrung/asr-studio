@@ -37,14 +37,18 @@ def err(message, code=1):
     print(json.dumps({{"status": "ERROR", "response": "", "error": message, "usage": {{}}}}))
     sys.exit(code)
 STATE = MODE[:-4] + "signed"
+# Real agy 1.5.24 (#326): `models` writes progress and the sign-in error to stderr only.
+SIGN_IN_ERR = ("Fetching available models...\\nError: Please sign in to view available models."
+               " Launch the CLI without arguments to sign in.\\n")
 if mode.startswith("login"):
     if args[:1] == ["models"]:
         if os.path.exists(STATE):
             if mode == "loginempty":
                 sys.exit(0)
+            sys.stderr.write("Fetching available models...\\n")
             print("m-low\\tM Low")
             sys.exit(0)
-        print("Please sign in to view available models. Launch the CLI to sign in.")
+        sys.stderr.write(SIGN_IN_ERR)
         sys.exit(1)
     if args == ["acp", "--login"]:
         open(MODE + ".pid", "w").write(str(os.getpid()))
@@ -82,9 +86,12 @@ if mode.startswith("login"):
         sys.exit(1)
     sys.exit(9)
 if args[:1] == ["models"]:
-    if mode in ("signin", "authout"):
-        print("Please sign in to view available models. Launch the CLI to sign in.")
+    if mode in ("signin", "authout", "stderrauth"):
+        sys.stderr.write(SIGN_IN_ERR)
         sys.exit(1)
+    if mode == "errflood":
+        while True: sys.stderr.write("x" * 65536); sys.stderr.flush()
+    sys.stderr.write("Fetching available models...\\n")
     if mode == "emptymodels":
         sys.exit(0)
     if mode == "badmodels":
@@ -110,6 +117,9 @@ elif mode == "pgid":
 elif mode == "flood":
     while True: sys.stdout.write("x" * 65536); sys.stdout.flush()
 elif mode == "badjson": print("not json")
+elif mode == "stderrauth":  # signed out: models also fails
+    sys.stderr.write("Error: authentication failed\\n")
+    sys.exit(1)
 elif mode == "exit3": sys.exit(3)
 elif mode == "nostatus": print(json.dumps({{"status": "SUCCESS"}}))
 elif mode == "big": sys.stdout.write("x" * (5 * 1024 * 1024))
@@ -224,6 +234,23 @@ def test_list_models_sign_in_and_garbage(agy):
     with pytest.raises(AntigravityError) as info:
         agy("badmodels").list_models()
     assert info.value.code == "provider_invalid_response"
+
+
+def test_list_models_ignores_stderr_noise(agy):
+    # "Fetching available models..." on stderr must not reach the catalog parser.
+    assert len(agy("models").list_models()) == 2
+
+
+def test_stderr_is_size_capped(agy):
+    with pytest.raises(AntigravityError) as info:
+        agy("errflood", models_timeout=60).list_models()
+    assert info.value.code == "provider_invalid_response"
+
+
+def test_prompt_auth_failure_on_stderr_is_reconnect_required(agy):
+    with pytest.raises(AntigravityError) as info:
+        agy("stderrauth").generate("gemini-4-hydrogen-high", "p")
+    assert info.value.code == "reconnect_required"
 
 
 def _connect(provider):
@@ -494,3 +521,13 @@ def test_provider_default_and_notes_runner_use_agy(tmp_path, monkeypatch):
     monkeypatch.setenv("ASR_PROVIDER_DIR", str(tmp_path / "p"))
     assert notes_runner.run_notes_task(tmp_path, "t", "o") == 1
     assert isinstance(seen[0].adapter, AgyCliAdapter)
+
+
+def test_login_signed_out_on_stderr_runs_acp_and_publishes_url(agy, tmp_path):
+    # #326: real agy prints the sign-in error on stderr with empty stdout.
+    provider, session = _start(agy, tmp_path, "login")
+    assert session["status"] == "pending"
+    assert session["authorization_url"].startswith("https://accounts.google.com/")
+    assert ["acp", "--login"] in [call["args"] for call in agy.calls()]
+    provider.submit_login_input(session["id"], "good-code")
+    assert _wait(provider, session["id"])["status"] == "connected"

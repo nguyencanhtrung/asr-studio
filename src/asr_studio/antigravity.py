@@ -961,24 +961,29 @@ class AgyCliAdapter:
     def last_notes_usage(self, value: object) -> None:
         self._notes_usage_local.value = value if isinstance(value, dict) else {}
 
-    def _run(self, args: list[str], timeout: float) -> tuple[int, str]:
-        """Run agy in a fresh empty cwd without a shell; kill it if still running."""
+    def _run(self, args: list[str], timeout: float) -> tuple[int, str, str]:
+        """Run agy in a fresh empty cwd without a shell; kill it if still running.
+
+        Returns (returncode, stdout, stderr). Parse results from stdout only; stderr carries
+        progress noise and the sign-in error, so use it for classification only.
+        """
         env = {key: os.environ[key] for key in _AGY_ENV_ALLOWLIST if key in os.environ}
         with tempfile.TemporaryDirectory(prefix="agy-") as work:
             out_path = Path(work) / ".stdout"
+            err_path = Path(work) / ".stderr"
             cwd = Path(work) / "cwd"
             cwd.mkdir()
             failure: AntigravityError | None = None
             returncode = -1
             try:
-                with out_path.open("wb") as out:
+                with out_path.open("wb") as out, err_path.open("wb") as err:
                     process = subprocess.Popen(
                         [self.executable, *args],
                         cwd=cwd,
                         env=env,
                         stdin=subprocess.DEVNULL,
                         stdout=out,
-                        stderr=subprocess.DEVNULL,
+                        stderr=err,
                     )  # Same process group as the caller: killing the runner's group kills agy.
                     deadline = time.monotonic() + timeout
                     try:
@@ -988,7 +993,10 @@ class AgyCliAdapter:
                                 break
                             except subprocess.TimeoutExpired:
                                 pass
-                            if out_path.stat().st_size > MAX_AGY_OUTPUT_BYTES:
+                            if (
+                                out_path.stat().st_size > MAX_AGY_OUTPUT_BYTES
+                                or err_path.stat().st_size > MAX_AGY_OUTPUT_BYTES
+                            ):
                                 failure = AntigravityError(
                                     502, "provider_invalid_response", "AGY output is too large."
                                 )
@@ -1010,13 +1018,16 @@ class AgyCliAdapter:
                 ) from exc
             if failure is not None:
                 raise failure
-            with out_path.open("rb") as handle:
-                data = handle.read(MAX_AGY_OUTPUT_BYTES + 1)
-        if len(data) > MAX_AGY_OUTPUT_BYTES:
+            streams = []
+            for path in (out_path, err_path):
+                with path.open("rb") as handle:
+                    streams.append(handle.read(MAX_AGY_OUTPUT_BYTES + 1))
+        if any(len(data) > MAX_AGY_OUTPUT_BYTES for data in streams):
             raise AntigravityError(
                 502, "provider_invalid_response", "AGY returned too much output."
             )
-        return returncode, data.decode("utf-8", errors="replace")
+        stdout, stderr = (data.decode("utf-8", errors="replace") for data in streams)
+        return returncode, stdout, stderr
 
     @staticmethod
     def _raise_failure(details: str) -> None:
@@ -1067,18 +1078,20 @@ class AgyCliAdapter:
             "--settings",
             _AGY_SETTINGS,
         ]
-        returncode, output = self._run(args, timeout)
+        returncode, output, stderr = self._run(args, timeout)
         try:
             payload = json.loads(output)
         except ValueError:
             payload = None
         if not isinstance(payload, dict):
             if returncode != 0:
-                self._classify_failure(output)
+                self._classify_failure(f"{output}\n{stderr}")
             raise AntigravityError(502, "provider_invalid_response", "AGY returned invalid output.")
         if returncode != 0 or payload.get("status") != "SUCCESS":
             # Never classify from `response`: it is model text.
-            evidence = " ".join(str(payload.get(key) or "") for key in ("error", "finished_reason"))
+            evidence = " ".join(
+                [str(payload.get(key) or "") for key in ("error", "finished_reason")] + [stderr]
+            )
             self._classify_failure(evidence)
         response = payload.get("response")
         if not isinstance(response, str):
@@ -1246,11 +1259,11 @@ class AgyCliAdapter:
         return True
 
     def list_models(self) -> list[dict[str, Any]]:
-        returncode, output = self._run(["models"], self.models_timeout)
-        if _AGY_SIGN_IN_TEXT in output.casefold():
+        returncode, output, stderr = self._run(["models"], self.models_timeout)
+        if _AGY_SIGN_IN_TEXT in f"{output}\n{stderr}".casefold():
             raise AntigravityError(409, "reconnect_required", "Antigravity login is invalid.")
         if returncode != 0:
-            self._raise_failure(output)
+            self._raise_failure(f"{output}\n{stderr}")
         models: list[dict[str, Any]] = []
         for line in output.splitlines():
             model_id, separator, name = line.partition("\t")
