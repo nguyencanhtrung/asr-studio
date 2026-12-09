@@ -86,8 +86,16 @@ if mode.startswith("login"):
         sys.exit(1)
     sys.exit(9)
 if args[:1] == ["models"]:
-    if mode in ("signin", "authout", "stderrauth"):
+    if mode in ("signin", "authout", "stderrauth", "latepauth"):
         sys.stderr.write(SIGN_IN_ERR)
+        sys.exit(1)
+    if mode == "okwarn":  # rc 0 + catalog + stray sign-in text on stderr
+        sys.stderr.write("warning: Please sign in to sync settings\\n")
+        print("m-low\\tM Low")
+        sys.exit(0)
+    if mode == "lateauth":  # long stdout, then the auth error
+        sys.stdout.write("x" * 9000)
+        sys.stderr.write("Fetching available models...\\n" * 400 + SIGN_IN_ERR)
         sys.exit(1)
     if mode == "errflood":
         while True: sys.stderr.write("x" * 65536); sys.stderr.flush()
@@ -117,8 +125,21 @@ elif mode == "pgid":
 elif mode == "flood":
     while True: sys.stdout.write("x" * 65536); sys.stdout.flush()
 elif mode == "badjson": print("not json")
-elif mode == "stderrauth":  # signed out: models also fails
+# Defensive classification guard, NOT observed real agy behaviour (only `models` streams are
+# verified, #326): an auth error on stderr for `-p`.
+elif mode == "stderrauth":
     sys.stderr.write("Error: authentication failed\\n")
+    sys.exit(1)
+elif mode == "jsonmodel":
+    sys.stderr.write("quota check ok\\n")
+    print(json.dumps({{"status": "ERROR", "response": "", "error": "model_not_allowed"}}))
+    sys.exit(1)
+elif mode == "noisyok":
+    sys.stderr.write("quota exceeded, please sign in, unauthorized\\n")
+    ok("fine")
+elif mode == "latepauth":
+    sys.stdout.write("x" * 9000)
+    sys.stderr.write("noise\\n" * 2000 + "Error: authentication failed\\n")
     sys.exit(1)
 elif mode == "exit3": sys.exit(3)
 elif mode == "nostatus": print(json.dumps({{"status": "SUCCESS"}}))
@@ -243,7 +264,7 @@ def test_list_models_ignores_stderr_noise(agy):
 
 def test_stderr_is_size_capped(agy):
     with pytest.raises(AntigravityError) as info:
-        agy("errflood", models_timeout=60).list_models()
+        agy("errflood", models_timeout=10).list_models()
     assert info.value.code == "provider_invalid_response"
 
 
@@ -251,6 +272,32 @@ def test_prompt_auth_failure_on_stderr_is_reconnect_required(agy):
     with pytest.raises(AntigravityError) as info:
         agy("stderrauth").generate("gemini-4-hydrogen-high", "p")
     assert info.value.code == "reconnect_required"
+
+
+def test_list_models_rc0_ignores_sign_in_text_on_stderr(agy):
+    assert [m["id"] for m in agy("okwarn").list_models()] == ["m-low"]
+
+
+def test_list_models_late_stderr_sign_in_after_long_output(agy):
+    with pytest.raises(AntigravityError) as info:
+        agy("lateauth").list_models()
+    assert info.value.code == "reconnect_required"
+
+
+def test_prompt_late_stderr_auth_after_long_output(agy):
+    with pytest.raises(AntigravityError) as info:
+        agy("latepauth").generate("gemini-4-hydrogen-high", "p")
+    assert info.value.code == "reconnect_required"
+
+
+def test_prompt_json_error_wins_over_stderr(agy):
+    with pytest.raises(AntigravityError) as info:
+        agy("jsonmodel").generate("gemini-4-hydrogen-high", "p")
+    assert info.value.code == "model_unavailable"
+
+
+def test_prompt_success_ignores_noisy_stderr(agy):
+    assert agy("noisyok").generate("gemini-4-hydrogen-high", "p") == "fine"
 
 
 def _connect(provider):
