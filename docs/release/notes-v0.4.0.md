@@ -36,7 +36,7 @@ Evidence: [evidence-v0.4.0.md](evidence-v0.4.0.md)
 
 ## Measurements
 
-- Full CI suite passed on each merged PR ([#316](https://github.com/nguyencanhtrung/asr-studio/pull/316), [#322](https://github.com/nguyencanhtrung/asr-studio/pull/322), [#323](https://github.com/nguyencanhtrung/asr-studio/pull/323), [#325](https://github.com/nguyencanhtrung/asr-studio/pull/325), [#327](https://github.com/nguyencanhtrung/asr-studio/pull/327), [#328](https://github.com/nguyencanhtrung/asr-studio/pull/328)), including `Build container` for `linux/amd64` and `linux/arm64`.
+- Full CI suite passed on each merged PR ([#316](https://github.com/nguyencanhtrung/asr-studio/pull/316), [#322](https://github.com/nguyencanhtrung/asr-studio/pull/322), [#323](https://github.com/nguyencanhtrung/asr-studio/pull/323), [#325](https://github.com/nguyencanhtrung/asr-studio/pull/325), [#327](https://github.com/nguyencanhtrung/asr-studio/pull/327), [#328](https://github.com/nguyencanhtrung/asr-studio/pull/328), [#332](https://github.com/nguyencanhtrung/asr-studio/pull/332)), including `Build container` for `linux/amd64` and `linux/arm64`.
 - Owner live checks on the real subscription (agy 1.5.24): [#320](https://github.com/nguyencanhtrung/asr-studio/issues/320), [#324](https://github.com/nguyencanhtrung/asr-studio/issues/324), [#326](https://github.com/nguyencanhtrung/asr-studio/issues/326). Real quota and model-access error texts were not observed; the adapter marks those mappings UNVERIFIED.
 - No GPU ASR/diarization benchmarks were changed or re-run (`NOT_RUN`).
 

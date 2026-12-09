@@ -38,7 +38,7 @@ Combined manifest digest: See the tag pipeline
 | Image and native runtime: arm64 | NEW | PASS | [PR #322](https://github.com/nguyencanhtrung/asr-studio/pull/322) | The arm64 lane runs on a native `ubuntu-24.04-arm` runner and `scripts/container-smoke.sh` runs `agy --version` (1.5.24) there. CI log showed `case "amd64"` on that lane before the fix. |
 | Legacy OMP cleanup | NEW | PASS | [#321](https://github.com/nguyencanhtrung/asr-studio/issues/321) | Live on `6e0ef2c`: `provider/omp` gone after startup, `omp` not found, `agy models` still lists models, services healthy. |
 | Upgrade from an OMP-connected v0.3.1 store | NOT_RUN | UNKNOWN | none | Not exercised end to end. |
-| Local gate (`make fast`, `make lint`, `make test-web`, `make test-extension`) | NEW | PASS | none | Run on the release preparation commit: `make fast` 2869 passed, 1049 skipped (browser tests); `make lint` clean; `make test-web` 1093/1093; `make test-extension` 78 passed. |
+| Local gate (`make fast`, `make lint`, `make test-web`, `make test-extension`) | NEW | PASS | none | Run on the rebased release head `4c685f2`: `make fast` 2872 passed, 1049 skipped (browser tests); `make lint` clean; `make test-web` 1093/1093; `make test-extension` 78 passed. |
 | GPU ASR / diarization benchmarks | NOT_RUN | UNKNOWN | none | No ASR or diarization logic changed in `v0.4.0`. |
 | Fresh image installation: `scripts/offline-smoke.py --mode pull` | NOT_RUN | UNKNOWN | none | Runs from the release tag after publication. |
 
