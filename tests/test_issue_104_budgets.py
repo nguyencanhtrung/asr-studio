@@ -8,7 +8,6 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -18,7 +17,7 @@ from asr_studio import antigravity as antigravity_module
 from asr_studio import chatgpt as chatgpt_module
 from asr_studio import notes as notes_module
 from asr_studio import notes_document as nd
-from asr_studio.antigravity import AntigravityError, AntigravityProvider, OmpRpcAdapter
+from asr_studio.antigravity import AntigravityError, AntigravityProvider
 from asr_studio.chatgpt import (
     DIRECT_SCOPE,
     ChatGPTError,
@@ -1330,45 +1329,6 @@ def test_chatgpt_other_model_keeps_conservative_transport_caps():
     body = json.loads(requests[0].content)
     assert body["max_output_tokens"] == nd.NOTES_MAX_OUTPUT_TOKENS
     assert len(requests[0].content) <= 128 * 1024
-
-
-def test_antigravity_usage_is_read_from_message_end_message():
-    class StubClient:
-        def __init__(self):
-            self.adapter = SimpleNamespace(last_notes_usage={})
-            self.sent: dict[str, object] | None = None
-            self.step = 0
-
-        def send(self, payload):
-            self.sent = payload
-
-        def _read_frame(self, _timeout):
-            self.step += 1
-            if self.step == 1:
-                return {
-                    "type": "response",
-                    "id": self.sent["id"],
-                    "success": True,
-                    "data": {"agentInvoked": True},
-                }
-            if self.step == 2:
-                return {
-                    "type": "message_end",
-                    "message": {
-                        "role": "assistant",
-                        "usage": {"input": 90_000, "output": 222, "reasoningTokens": 111},
-                        "content": [{"type": "text", "text": "{}"}],
-                    },
-                }
-            return {"type": "prompt_result", "id": self.sent["id"], "status": "completed"}
-
-    client = StubClient()
-    assert OmpRpcAdapter._prompt_for_text(client, "safe prompt", 5.0) == "{}"
-    assert client.adapter.last_notes_usage == {
-        "input_tokens": 90_000,
-        "output_tokens": 222,
-        "reasoning_tokens": 111,
-    }
 
 
 def test_notes_call_log_has_counts_only(caplog):

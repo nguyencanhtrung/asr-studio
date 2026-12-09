@@ -1,10 +1,10 @@
 # Ứng viên model cho backend v1
 
-> Trạng thái: Qwen3-ASR-1.7B là default ASR trên GPU theo #168; Whisper small là default trên CPU. Whisper large-v3 và PhoWhisper-large vẫn là lựa chọn explicit. Qwen làm notes local vẫn **hoãn theo Q12**; notes dùng ChatGPT hoặc OMP + Google Antigravity. Đọc nguồn ngày 2026-10-15. Phạm vi, phần cứng và tiêu chí nghiệm thu theo [spec v1](specification.md), đặc biệt AC-01–06, AC-10 và AC-13–14.
+> Trạng thái: Qwen3-ASR-1.7B là default ASR trên GPU theo #168; Whisper small là default trên CPU. Whisper large-v3 và PhoWhisper-large vẫn là lựa chọn explicit. Qwen làm notes local vẫn **hoãn theo Q12**; notes dùng ChatGPT hoặc AGY + Google Antigravity. Đọc nguồn ngày 2026-10-15. Phạm vi, phần cứng và tiêu chí nghiệm thu theo [spec v1](specification.md), đặc biệt AC-01–06, AC-10 và AC-13–14.
 
 ## Bộ model đã chốt để thử trước
 
-Chọn **Qwen3-ASR-1.7B trên GPU**, **Whisper small trên CPU** và **pyannote Community-1 để phân biệt người nói** chạy local. Whisper large-v3 và PhoWhisper-large vẫn có trong catalog để chọn theo từng lần chạy. Tạo notes (English hoặc Tiếng Việt) qua **ChatGPT** hoặc **OMP + Google Antigravity**, ưu tiên khảo sát Gemini ở nhánh Antigravity; Q27 cho người dùng chọn model phù hợp từ catalog của kết nối. Qwen3-14B Q4_K_M từng được chọn thử nhưng không còn thuộc pipeline notes local.
+Chọn **Qwen3-ASR-1.7B trên GPU**, **Whisper small trên CPU** và **pyannote Community-1 để phân biệt người nói** chạy local. Whisper large-v3 và PhoWhisper-large vẫn có trong catalog để chọn theo từng lần chạy. Tạo notes (English hoặc Tiếng Việt) qua **ChatGPT** hoặc **AGY + Google Antigravity**, ưu tiên khảo sát Gemini ở nhánh Antigravity; Q27 cho người dùng chọn model phù hợp từ catalog của kết nối. Qwen3-14B Q4_K_M từng được chọn thử nhưng không còn thuộc pipeline notes local.
 
 | Vai trò | Model / tài nguyên | Runtime đề xuất và căn cứ |
 | --- | --- | --- |

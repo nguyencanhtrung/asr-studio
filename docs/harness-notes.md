@@ -1,5 +1,7 @@
 # Harness cho bước transcript → notes
 
+> Superseded: OMP replaced by the agy CLI (#318-#326). This record describes the OMP-era decision.
+
 > Khảo sát ngày 2026-10-15, phục vụ quyết định Q12. Chỉ đọc binary/package, tài liệu và source công khai; không chạy đăng nhập, đọc credential hay gửi transcript/model request. Các phương án tích hợp dưới đây chưa phải cấu hình đã được kiểm thử.
 
 Q12 sau khảo sát đã chọn hỗ trợ **ChatGPT và OMP + Google Antigravity**, người dùng chọn khi chạy và kết nối bên đó từ UI; không cần cả hai tài khoản. Người dùng giữ lựa chọn Antigravity sau khi được thông báo hạn chế điều khoản bên dưới. Xem [ADR 0007](adr/0007-cloud-notes-providers.md).

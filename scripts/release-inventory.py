@@ -184,8 +184,6 @@ def main(*, system_only: bool = False) -> None:
         )
         return
     distributions = sorted(importlib.metadata.distributions(), key=lambda d: d.name.lower())
-    omp = Path("/usr/local/bin/omp")
-    notices = Path("/usr/local/share/licenses/omp")
     web = Path(importlib.metadata.distribution("asr-studio").locate_file("asr_studio/web"))
     fonts = web / "fonts"
     report = {
@@ -196,10 +194,6 @@ def main(*, system_only: bool = False) -> None:
         "python_version": platform.python_version(),
         "python_packages": [distribution_record(d) for d in distributions],
         "system_packages": system_packages(),
-        "omp": {
-            "binary": file_record(omp, str(omp)),
-            "notices": [file_record(p, str(p)) for p in sorted(notices.glob("*")) if p.is_file()],
-        },
         "fonts": [
             file_record(p, f"asr_studio/web/fonts/{p.name}") for p in sorted(fonts.glob("LICENSE*"))
         ],

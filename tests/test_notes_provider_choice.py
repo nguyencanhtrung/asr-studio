@@ -32,7 +32,6 @@ from asr_studio import notes_runner, worker
 from asr_studio.antigravity import (
     AntigravityError,
     AntigravityProvider,
-    OmpRpcAdapter,
     _strip_json_fence,
 )
 from asr_studio.app import create_app
@@ -69,8 +68,8 @@ def _answer(prompt: str) -> str:
     return _document_for_prompt(original)
 
 
-class FakeOmp:
-    """Adapter-level double: one call is one fresh OMP conversation."""
+class FakeAgy:
+    """Adapter-level double: one call is one fresh AGY conversation."""
 
     def __init__(self, responder=_answer, replies=None):
         self.responder = responder
@@ -126,7 +125,7 @@ def _generate(provider, snapshot, *, version=4, model=PINNED_MODEL, **options):
 
 
 def test_antigravity_notes_use_the_shared_pipeline_for_single_and_chunked_sources(tmp_path):
-    adapter = FakeOmp()
+    adapter = FakeAgy()
     provider = _antigravity(tmp_path, adapter)
 
     single = _generate(provider, _snapshot())
@@ -156,12 +155,12 @@ def test_antigravity_accepts_one_wrapping_json_fence_only(tmp_path):
     for unchanged in (f"Here it is:\n```json\n{document}\n```", f"{document}\n```", "not json"):
         assert _strip_json_fence(unchanged) == unchanged
 
-    adapter = FakeOmp(replies=[f"```json\n{document}\n```"])
+    adapter = FakeAgy(replies=[f"```json\n{document}\n```"])
     result = _generate(_antigravity(tmp_path, adapter), _snapshot())
     assert result["overview"][0]["text"] == "Morgan will prepare a draft."
     assert len(adapter.calls) == 1
 
-    strict = FakeOmp(replies=[f"Here it is:\n```json\n{document}\n```", "still not json"])
+    strict = FakeAgy(replies=[f"Here it is:\n```json\n{document}\n```", "still not json"])
     with pytest.raises(AntigravityError) as failed:
         _generate(_antigravity(tmp_path / "strict", strict), _snapshot())
     assert failed.value.code == "notes_invalid_output"
@@ -169,7 +168,7 @@ def test_antigravity_accepts_one_wrapping_json_fence_only(tmp_path):
 
 
 def test_antigravity_invalid_output_gets_one_repair_per_task_then_fails(tmp_path):
-    adapter = FakeOmp(replies=["not json", "still not json"])
+    adapter = FakeAgy(replies=["not json", "still not json"])
     with pytest.raises(AntigravityError) as failed:
         _generate(_antigravity(tmp_path, adapter), _snapshot())
     assert failed.value.code == "notes_invalid_output"
@@ -185,7 +184,7 @@ def test_antigravity_invalid_output_gets_one_repair_per_task_then_fails(tmp_path
     def respond(prompt):
         return "bad" if next(plan) == "bad" else _answer(prompt)
 
-    chunked = FakeOmp(responder=respond)
+    chunked = FakeAgy(responder=respond)
     with pytest.raises(AntigravityError) as exhausted:
         _generate(_antigravity(tmp_path / "chunked", chunked), _chunked_snapshot())
     assert exhausted.value.code == "notes_invalid_output"
@@ -193,14 +192,14 @@ def test_antigravity_invalid_output_gets_one_repair_per_task_then_fails(tmp_path
 
 
 def _oversized(cap):
-    """A well-formed document just over a cap, as OMP can return since it ignores the cap."""
+    """A well-formed document just over a cap, as AGY can return since it ignores the cap."""
     document = _valid_document()
     document["overview"][0]["text"] = "x" * cap
     return json.dumps(document)
 
 
 def test_antigravity_oversized_document_is_asked_again_for_a_smaller_one(tmp_path):
-    adapter = FakeOmp(replies=[_oversized(MAX_OUTPUT_BYTES), json.dumps(_valid_document())])
+    adapter = FakeAgy(replies=[_oversized(MAX_OUTPUT_BYTES), json.dumps(_valid_document())])
 
     result = _generate(_antigravity(tmp_path, adapter), _snapshot())
 
@@ -213,7 +212,7 @@ def test_antigravity_oversized_document_is_asked_again_for_a_smaller_one(tmp_pat
 
 
 def test_antigravity_oversized_chunk_recovers_and_the_manifest_counts_it(tmp_path):
-    adapter = FakeOmp(replies=[_oversized(MAX_CHUNK_OUTPUT_BYTES)])
+    adapter = FakeAgy(replies=[_oversized(MAX_CHUNK_OUTPUT_BYTES)])
     manifests = []
 
     result = _generate(
@@ -231,7 +230,7 @@ def test_antigravity_oversized_chunk_recovers_and_the_manifest_counts_it(tmp_pat
 
 
 def test_antigravity_oversized_chunk_is_asked_again_after_the_task_repair_was_spent(tmp_path):
-    adapter = FakeOmp(
+    adapter = FakeAgy(
         replies=["not json", json.dumps(_valid_document()), _oversized(MAX_CHUNK_OUTPUT_BYTES)]
     )
     manifests = []
@@ -253,7 +252,7 @@ def test_antigravity_oversized_chunk_is_asked_again_after_the_task_repair_was_sp
 
 
 def test_antigravity_document_that_stays_oversized_fails_as_before(tmp_path):
-    adapter = FakeOmp(replies=[_oversized(MAX_OUTPUT_BYTES)] * (1 + MAX_OUTPUT_RECOVERY_ATTEMPTS))
+    adapter = FakeAgy(replies=[_oversized(MAX_OUTPUT_BYTES)] * (1 + MAX_OUTPUT_RECOVERY_ATTEMPTS))
 
     with pytest.raises(AntigravityError) as failed:
         _generate(_antigravity(tmp_path, adapter), _snapshot())
@@ -265,14 +264,14 @@ def test_antigravity_document_that_stays_oversized_fails_as_before(tmp_path):
 
 def test_antigravity_other_failures_keep_their_paths_beside_the_recovery(tmp_path):
     # Another validation failure is repaired as before, with no lower aim.
-    adapter = FakeOmp(replies=["not json", json.dumps(_valid_document())])
+    adapter = FakeAgy(replies=["not json", json.dumps(_valid_document())])
     _generate(_antigravity(tmp_path / "repair", adapter), _snapshot())
     assert len(adapter.calls) == 2
     assert "INVALID_OUTPUT:" in adapter.calls[1][1]
     assert not any(RECOVERY_MARK in prompt for _, prompt in adapter.calls)
 
     # A smaller answer with another flaw gets the task's one repair.
-    adapter = FakeOmp(
+    adapter = FakeAgy(
         replies=[_oversized(MAX_OUTPUT_BYTES), "not json", json.dumps(_valid_document())]
     )
     _generate(_antigravity(tmp_path / "flawed", adapter), _snapshot())
@@ -281,10 +280,10 @@ def test_antigravity_other_failures_keep_their_paths_beside_the_recovery(tmp_pat
     assert "INVALID_OUTPUT:" in prompts[2]
 
     # A provider failure stops at once, also while asking again.
-    adapter = FakeOmp(
+    adapter = FakeAgy(
         replies=[
             _oversized(MAX_OUTPUT_BYTES),
-            AntigravityError(503, "provider_unavailable", "OMP is unavailable."),
+            AntigravityError(503, "provider_unavailable", "AGY is unavailable."),
             json.dumps(_valid_document()),
         ]
     )
@@ -306,7 +305,7 @@ def test_antigravity_other_failures_keep_their_paths_beside_the_recovery(tmp_pat
 def test_antigravity_provider_errors_are_not_retried_or_replaced(
     tmp_path, error, expected_status, version_after
 ):
-    adapter = FakeOmp(replies=[error])
+    adapter = FakeAgy(replies=[error])
     provider = _antigravity(tmp_path, adapter)
 
     with pytest.raises(AntigravityError) as failed:
@@ -321,7 +320,7 @@ def test_antigravity_provider_errors_are_not_retried_or_replaced(
 
 
 def test_antigravity_pin_requires_a_connection_and_a_saved_model(tmp_path):
-    provider = _antigravity(tmp_path, FakeOmp(), model=None)
+    provider = _antigravity(tmp_path, FakeAgy(), model=None)
     with pytest.raises(AntigravityError) as unselected:
         provider.notes_task_pin()
     assert (unselected.value.status_code, unselected.value.code) == (409, "notes_model_unselected")
@@ -351,7 +350,7 @@ def test_antigravity_run_keeps_the_pinned_model_but_stops_when_the_connection_ch
         provider.save_notes_preference("gemini-other")
         return _answer(prompt)
 
-    adapter = FakeOmp(responder=switch_preference_during_the_run)
+    adapter = FakeAgy(responder=switch_preference_during_the_run)
     provider = _antigravity(tmp_path, adapter)
 
     _generate(provider, _chunked_snapshot())
@@ -369,7 +368,7 @@ def test_antigravity_run_keeps_the_pinned_model_but_stops_when_the_connection_ch
 
 
 def test_antigravity_preference_is_static_and_rejects_an_effort(tmp_path):
-    adapter = FakeOmp()
+    adapter = FakeAgy()
     provider = _antigravity(tmp_path, adapter, status="disconnected", model=None)
 
     provider.save_notes_preference("gemini-3-pro-high")
@@ -449,7 +448,7 @@ class Api:
 
 
 @asynccontextmanager
-async def _api(settings, monkeypatch, *, chatgpt=None, omp=None):
+async def _api(settings, monkeypatch, *, chatgpt=None, agy=None):
     monkeypatch.setattr(
         "asr_studio.notes_routes.worker_is_healthy",
         lambda _path, *, role=None: True,
@@ -457,7 +456,7 @@ async def _api(settings, monkeypatch, *, chatgpt=None, omp=None):
     app = create_app(
         settings,
         chatgpt_adapter=chatgpt or FakeChatGPTAdapter(),
-        antigravity_adapter=omp or FakeOmp(),
+        antigravity_adapter=agy or FakeAgy(),
     )
     async with (
         app.router.lifespan_context(app),
@@ -484,8 +483,8 @@ async def test_notes_preferences_cover_both_providers_without_network_and_surviv
     tmp_path, monkeypatch
 ):
     settings = _settings(tmp_path)
-    chatgpt, omp = FakeChatGPTAdapter(), FakeOmp()
-    async with _api(settings, monkeypatch, chatgpt=chatgpt, omp=omp) as api:
+    chatgpt, agy = FakeChatGPTAdapter(), FakeAgy()
+    async with _api(settings, monkeypatch, chatgpt=chatgpt, agy=agy) as api:
         assert (await api.client.get("/api/notes-preferences")).json() == {
             "provider": None,
             "models": {},
@@ -513,7 +512,7 @@ async def test_notes_preferences_cover_both_providers_without_network_and_surviv
             "reasoning_effort": "high",
             "reasoning_efforts": {"chatgpt": "high", "antigravity": "high"},
         }
-        assert chatgpt.model_calls == [] and omp.catalog_calls == 0
+        assert chatgpt.model_calls == [] and agy.catalog_calls == 0
 
         rejected = [
             ({"provider": "other", "model": "m"}, "invalid_provider"),
@@ -761,12 +760,12 @@ def _transcript_rows(data_dir):
 class ProviderPair:
     """Both providers over one provider directory, as the app and its notes runner see them."""
 
-    def __init__(self, tmp_path, monkeypatch, *, chatgpt_responder=None, omp=None):
+    def __init__(self, tmp_path, monkeypatch, *, chatgpt_responder=None, agy=None):
         self.directory = tmp_path / "provider"
         self.chatgpt_adapter = NotesOnlyAdapter(responder=chatgpt_responder or _chatgpt_answer)
-        self.omp = omp or FakeOmp()
+        self.agy = agy or FakeAgy()
         self.chatgpt = _provider(tmp_path, self.chatgpt_adapter)
-        self.antigravity = _antigravity(tmp_path, self.omp)
+        self.antigravity = _antigravity(tmp_path, self.agy)
         self.chatgpt.save_notes_preference(model="gpt-6.1-sol", reasoning_effort="high")
         monkeypatch.setenv("ASR_PROVIDER_DIR", str(self.directory))
         monkeypatch.setattr(
@@ -779,7 +778,7 @@ class ProviderPair:
         monkeypatch.setattr(
             notes_runner,
             "AntigravityProvider",
-            lambda directory: AntigravityProvider(directory, adapter=self.omp),
+            lambda directory: AntigravityProvider(directory, adapter=self.agy),
         )
 
     def provider(self, provider_id):
@@ -788,7 +787,7 @@ class ProviderPair:
     def calls(self, provider_id):
         if provider_id == "chatgpt":
             return [(call.model, call.prompt) for call in self.chatgpt_adapter.calls]
-        return self.omp.calls
+        return self.agy.calls
 
 
 def _chatgpt_answer(prompt, _limit):
@@ -836,7 +835,7 @@ def test_preference_change_during_an_active_run_never_changes_the_pinned_calls(
         return _answer(prompt)
 
     pair.chatgpt_adapter.responder = switch
-    pair.omp.responder = switch
+    pair.agy.responder = switch
 
     event, revision = _run_notes(data_dir, capsys, task["id"], "owner-pin")
 
@@ -884,7 +883,7 @@ def test_runner_reports_provider_state_and_errors_without_switching(
         with provider.store.locked(write=True) as state:
             state["connection_version"] += 1
     elif provider_id == "antigravity":
-        pair.omp.replies = [AntigravityError(*_OMP_ERRORS[scenario])]
+        pair.agy.replies = [AntigravityError(*_AGY_ERRORS[scenario])]
     else:
         pair.chatgpt_adapter.responder = None
         pair.chatgpt_adapter.replies = [ChatGPTError(*_CHATGPT_ERRORS[scenario])]
@@ -903,7 +902,7 @@ def test_runner_reports_provider_state_and_errors_without_switching(
     assert last_notes_provider(data_dir) == provider_id
 
 
-_OMP_ERRORS = {
+_AGY_ERRORS = {
     "quota": (429, "provider_quota", "quota"),
     "model_unavailable": (422, "model_unavailable", "model"),
 }
@@ -962,7 +961,7 @@ def test_after_a_failure_the_operator_can_start_a_new_run_with_the_other_provide
     meeting_id, generation_id, _ = seed_completed_transcript(data_dir)
     pair = ProviderPair(tmp_path, monkeypatch)
     if failing == "antigravity":
-        pair.omp.replies = [AntigravityError(429, "provider_quota", "quota")]
+        pair.agy.replies = [AntigravityError(429, "provider_quota", "quota")]
     else:
         pair.chatgpt_adapter.responder = None
         pair.chatgpt_adapter.replies = [ChatGPTError(429, "provider_quota", "quota")]
@@ -1012,9 +1011,9 @@ async def test_each_provider_runs_when_only_it_is_connected_across_an_app_restar
         saved = await first.put("/api/notes-preferences", {"provider": connected, "model": model})
         assert saved.status_code == 200
 
-    omp = FakeOmp()
+    agy = FakeAgy()
     chatgpt_adapter = NotesOnlyAdapter(responder=_chatgpt_answer)
-    async with _api(settings, monkeypatch, omp=omp) as restarted:
+    async with _api(settings, monkeypatch, agy=agy) as restarted:
         assert (await restarted.client.get("/api/notes-preferences")).json()["provider"] == (
             connected
         )
@@ -1041,14 +1040,14 @@ async def test_each_provider_runs_when_only_it_is_connected_across_an_app_restar
     monkeypatch.setattr(
         notes_runner,
         "AntigravityProvider",
-        lambda directory: AntigravityProvider(directory, adapter=omp),
+        lambda directory: AntigravityProvider(directory, adapter=agy),
     )
     claim_next_task(settings.data_dir, owner_id="owner-restart")
     event, revision = _run_notes(settings.data_dir, capsys, task_id, "owner-restart")
 
     assert event["type"] == "result"
     assert (revision["provider"], revision["model"]) == (connected, model)
-    other_calls = chatgpt_adapter.calls if connected == "antigravity" else omp.calls
+    other_calls = chatgpt_adapter.calls if connected == "antigravity" else agy.calls
     assert other_calls == []
 
 
@@ -1111,7 +1110,7 @@ print(json.dumps({"status": "SUCCESS", "response": text, "usage": usage}))
 
 
 @pytest.fixture
-def fake_omp_binary(tmp_path, monkeypatch):
+def fake_agy_binary(tmp_path, monkeypatch):
     """Fake agy on PATH. Returns its state dir (mode, calls.jsonl)."""
     directory = tmp_path / "bin"
     directory.mkdir()
@@ -1124,7 +1123,7 @@ def fake_omp_binary(tmp_path, monkeypatch):
     return state
 
 
-def _omp_calls(agent):
+def _agy_calls(agent):
     path = agent / "calls.jsonl"
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
@@ -1143,7 +1142,7 @@ def _antigravity_task(tmp_path, request_id="real-1", *, chunked=False):
     meeting_id, generation_id, _ = seed_completed_transcript(settings.data_dir)
     if chunked:
         _lengthen_transcript(settings.data_dir)
-    provider = _antigravity(tmp_path, FakeOmp())
+    provider = _antigravity(tmp_path, FakeAgy())
     accepted = _accept(
         settings.data_dir, provider, "antigravity", request_id, meeting_id, generation_id
     )
@@ -1153,8 +1152,8 @@ def _antigravity_task(tmp_path, request_id="real-1", *, chunked=False):
 
 
 @pytest.mark.parametrize("chunked", [False, True])
-def test_antigravity_run_through_worker_publishes_one_revision_with_a_fresh_omp_per_call(
-    tmp_path, fake_omp_binary, chunked
+def test_antigravity_run_through_worker_publishes_one_revision_with_a_fresh_agy_per_call(
+    tmp_path, fake_agy_binary, chunked
 ):
     settings, meeting_id, task = _antigravity_task(tmp_path, chunked=chunked)
 
@@ -1166,7 +1165,7 @@ def test_antigravity_run_through_worker_publishes_one_revision_with_a_fresh_omp_
     revision = state["revisions"][0]
     assert (revision["model"], revision["reasoning_effort"]) == (PINNED_MODEL, "high")
     assert revision["markdown"].startswith("##")
-    calls = _omp_calls(fake_omp_binary)
+    calls = _agy_calls(fake_agy_binary)
     assert len(calls) == (3 if chunked else 1)
     assert {call["model"] for call in calls} == {PINNED_MODEL}
     assert len({call["pid"] for call in calls}) == len(calls)
@@ -1174,9 +1173,9 @@ def test_antigravity_run_through_worker_publishes_one_revision_with_a_fresh_omp_
     assert all(call["pgid"] != call["pid"] for call in calls)
 
 
-def test_agy_child_stops_with_the_notes_runner_process_group(tmp_path, fake_omp_binary):
+def test_agy_child_stops_with_the_notes_runner_process_group(tmp_path, fake_agy_binary):
     settings, _, task = _antigravity_task(tmp_path, "real-kill")
-    (fake_omp_binary / "mode").write_text("hang")
+    (fake_agy_binary / "mode").write_text("hang")
     process = subprocess.Popen(
         worker._notes_command(task, "owner-real-kill", settings.data_dir),
         stdin=subprocess.DEVNULL,
@@ -1190,7 +1189,7 @@ def test_agy_child_stops_with_the_notes_runner_process_group(tmp_path, fake_omp_
     )
     agy_pid = None
     try:
-        marker = fake_omp_binary / "hang-pid"
+        marker = fake_agy_binary / "hang-pid"
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline and not marker.exists():
             assert process.poll() is None, "The notes runner exited before agy started."
@@ -1226,10 +1225,10 @@ def test_agy_child_stops_with_the_notes_runner_process_group(tmp_path, fake_omp_
     ],
 )
 def test_antigravity_failures_through_worker_fail_the_task_without_a_revision(
-    tmp_path, fake_omp_binary, mode, code
+    tmp_path, fake_agy_binary, mode, code
 ):
     settings, meeting_id, task = _antigravity_task(tmp_path, "real-fail")
-    (fake_omp_binary / "mode").write_text(mode)
+    (fake_agy_binary / "mode").write_text(mode)
 
     _run_with_worker(settings, task, "owner-real-fail")
 
@@ -1238,7 +1237,7 @@ def test_antigravity_failures_through_worker_fail_the_task_without_a_revision(
     assert state["task"]["status"] == "failed"
     assert state["task"]["error_code"] == code
     assert "ChatGPT" not in state["task"]["error_message"]
-    assert len(_omp_calls(fake_omp_binary)) == (2 if mode == "invalid" else 1)
+    assert len(_agy_calls(fake_agy_binary)) == (2 if mode == "invalid" else 1)
     assert state["task"]["provider"] == "antigravity"
     assert state["source_locked"] is False
 
@@ -1254,7 +1253,7 @@ def test_task_summary_exposes_the_pinned_provider_only_for_notes(tmp_path):
     with pytest.raises(TaskError) as invalid:
         accept_notes_task(
             settings.data_dir,
-            provider=_antigravity(tmp_path, FakeOmp()),
+            provider=_antigravity(tmp_path, FakeAgy()),
             provider_id="bogus",
             meeting_id=meeting_id,
             request_id="summary-2",
@@ -1279,7 +1278,7 @@ def _storage_counts(data_dir):
     return tasks, sources, slot
 
 
-class LoginOmp(FakeOmp):
+class LoginAgy(FakeAgy):
     """Login double: records calls and stays pending until released or cancelled."""
 
     def __init__(self):
@@ -1305,7 +1304,7 @@ def _wait_for(predicate, timeout=5):
 def test_notes_acceptance_is_refused_while_an_antigravity_login_is_pending(tmp_path):
     settings = _settings(tmp_path)
     meeting_id, generation_id, _ = seed_completed_transcript(settings.data_dir)
-    adapter = LoginOmp()
+    adapter = LoginAgy()
     provider = _antigravity(tmp_path, adapter)
     session = provider.start_login()
 
@@ -1324,7 +1323,7 @@ def test_notes_acceptance_is_refused_while_an_antigravity_login_is_pending(tmp_p
 
 
 def test_login_cannot_replace_credentials_while_the_operation_lock_is_held(tmp_path):
-    adapter = LoginOmp()
+    adapter = LoginAgy()
     provider = _antigravity(tmp_path, adapter)
     with provider.store.operation():  # a runner (or another process) is using the account
         session = provider.start_login()
@@ -1338,7 +1337,7 @@ def test_login_cannot_replace_credentials_while_the_operation_lock_is_held(tmp_p
 
 
 def test_login_rechecks_the_active_task_guard_after_taking_the_operation_lock(tmp_path):
-    adapter = LoginOmp()
+    adapter = LoginAgy()
     active = threading.Event()
 
     def guard():
@@ -1359,7 +1358,7 @@ def test_login_rechecks_the_active_task_guard_after_taking_the_operation_lock(tm
 
 
 def test_restarting_a_pending_login_yields_a_usable_session(tmp_path):
-    adapter = LoginOmp()
+    adapter = LoginAgy()
     provider = _antigravity(tmp_path, adapter)
     first = provider.start_login()
     second = provider.start_login()
@@ -1375,7 +1374,7 @@ def test_restarting_a_pending_login_yields_a_usable_session(tmp_path):
 
 
 def test_cancelling_a_pending_login_releases_the_operation_lock(tmp_path):
-    adapter = LoginOmp()
+    adapter = LoginAgy()
     provider = _antigravity(tmp_path, adapter)
     session = provider.start_login()
     provider.cancel_login(session["id"])
@@ -1490,28 +1489,10 @@ def test_request_hash_changes_only_when_confirmed_fields_are_present():
     assert _request_hash(**base, expected_model="x", expected_reasoning_effort="high") != with_model
 
 
-def test_finish_reason_errors_are_invalid_responses_but_a_dropped_stream_is_unavailable():
-    def code(message):
-        frame = {"type": "prompt_result", "status": "error", "error": {"message": message}}
-        with pytest.raises(AntigravityError) as raised:
-            OmpRpcAdapter.raise_rpc_error(frame)
-        return raised.value.code
-
-    assert code("Generation failed with finish reason: SAFETY") == "provider_invalid_response"
-    # S-3: a stream without any finish reason is a dropped connection.
-    assert (
-        code(
-            "Cloud Code Assist stream ended without a finish reason "
-            "(connection dropped or response truncated)"
-        )
-        == "provider_unavailable"
-    )
-
-
-def test_antigravity_run_saves_the_medium_effort_and_pins_the_model(tmp_path, fake_omp_binary):
+def test_antigravity_run_saves_the_medium_effort_and_pins_the_model(tmp_path, fake_agy_binary):
     settings = Settings(data_dir=tmp_path / "data", auth_dir=tmp_path / "auth")
     meeting_id, generation_id, _ = seed_completed_transcript(settings.data_dir)
-    provider = _antigravity(tmp_path, FakeOmp())
+    provider = _antigravity(tmp_path, FakeAgy())
     provider.save_notes_preference(PINNED_MODEL, "medium")
     _accept(settings.data_dir, provider, "antigravity", "medium-1", meeting_id, generation_id)
     task = claim_next_task(settings.data_dir, owner_id="owner-medium-1")
@@ -1522,10 +1503,10 @@ def test_antigravity_run_saves_the_medium_effort_and_pins_the_model(tmp_path, fa
 
     state = notes_state(settings.data_dir, meeting_id)
     assert state["revisions"][0]["reasoning_effort"] == "medium"
-    assert {call["model"] for call in _omp_calls(fake_omp_binary)} == {PINNED_MODEL}
+    assert {call["model"] for call in _agy_calls(fake_agy_binary)} == {PINNED_MODEL}
 
 
-def test_accepted_legacy_default_task_runs_with_high(tmp_path, fake_omp_binary):
+def test_accepted_legacy_default_task_runs_with_high(tmp_path, fake_agy_binary):
     settings, meeting_id, task = _antigravity_task(tmp_path, "legacy-1")
     with sqlite3.connect(database_path(settings.data_dir)) as connection:
         connection.execute(
@@ -1535,7 +1516,7 @@ def test_accepted_legacy_default_task_runs_with_high(tmp_path, fake_omp_binary):
 
     _run_with_worker(settings, task, "owner-legacy-1")
 
-    assert {call["model"] for call in _omp_calls(fake_omp_binary)} == {PINNED_MODEL}
+    assert {call["model"] for call in _agy_calls(fake_agy_binary)} == {PINNED_MODEL}
 
 
 @pytest.mark.anyio
@@ -1650,7 +1631,7 @@ def _second_notes_task_after_one_revision(tmp_path):
     settings = Settings(data_dir=tmp_path / "data", auth_dir=tmp_path / "auth")
     meeting_id, generation_id, _ = seed_completed_transcript(settings.data_dir)
     _lengthen_transcript(settings.data_dir)
-    provider = _antigravity(tmp_path, FakeOmp())
+    provider = _antigravity(tmp_path, FakeAgy())
     first = _accept(settings.data_dir, provider, "antigravity", "old", meeting_id, generation_id)
     claim_next_task(settings.data_dir, owner_id="owner-old")
     old_revision = publish_notes_revision(
@@ -1668,10 +1649,10 @@ def _second_notes_task_after_one_revision(tmp_path):
 
 
 def test_exhausted_repair_publishes_no_partial_revision_and_keeps_old_notes_and_transcript(
-    tmp_path, fake_omp_binary
+    tmp_path, fake_agy_binary
 ):
     settings, meeting_id, task, old_revision = _second_notes_task_after_one_revision(tmp_path)
-    (fake_omp_binary / "mode").write_text("fail_after_first")
+    (fake_agy_binary / "mode").write_text("fail_after_first")
     rows_before = _transcript_rows(settings.data_dir)
 
     _run_with_worker(settings, task, "owner-new")
@@ -1680,7 +1661,7 @@ def test_exhausted_repair_publishes_no_partial_revision_and_keeps_old_notes_and_
     assert state["task"]["status"] == "failed"
     assert state["task"]["error_code"] == "notes_invalid_output"
     # Chunk one was valid; chunk two and its single repair were not. Nothing was published.
-    assert len(_omp_calls(fake_omp_binary)) == 3
+    assert len(_agy_calls(fake_agy_binary)) == 3
     assert [item["id"] for item in state["revisions"]] == [old_revision["id"]]
     assert get_note(settings.data_dir, old_revision["id"])["markdown"] == (
         "# Old notes\n\nKeep this saved revision.\n"
@@ -1690,10 +1671,10 @@ def test_exhausted_repair_publishes_no_partial_revision_and_keeps_old_notes_and_
 
 
 def test_network_error_after_the_prompt_was_sent_is_not_resent_and_publishes_nothing(
-    tmp_path, fake_omp_binary
+    tmp_path, fake_agy_binary
 ):
     settings, meeting_id, task, old_revision = _second_notes_task_after_one_revision(tmp_path)
-    (fake_omp_binary / "mode").write_text("network")
+    (fake_agy_binary / "mode").write_text("network")
 
     _run_with_worker(settings, task, "owner-new")
 
@@ -1701,4 +1682,4 @@ def test_network_error_after_the_prompt_was_sent_is_not_resent_and_publishes_not
     assert state["task"]["status"] == "failed"
     assert [item["id"] for item in state["revisions"]] == [old_revision["id"]]
     # One agy process, one prompt: the app did not resend after the call failed.
-    assert len(_omp_calls(fake_omp_binary)) == 1
+    assert len(_agy_calls(fake_agy_binary)) == 1

@@ -309,7 +309,7 @@ reason even if cleanup also fails.
 | -------------------- | ---------------------------------------------------------- | ----------- |
 | `data`             | SQLite database, service liveness state, recordings and publications | app, worker, notes service |
 | `auth`             | Access token and cookie signing key (restricted file mode) | app         |
-| `provider`         | ChatGPT and OMP registration and credentials               | app, notes service |
+| `provider`         | ChatGPT registration and credentials; AGY profile               | app, notes service |
 | Host model directory | ASR and diarization models (read-only, not in the image)   | app, worker |
 
 Restart and recreate keep the volumes. A new Compose project makes a new token, except the
@@ -886,10 +886,10 @@ ChatGPT.
 See [ChatGPT integration check](chatgpt-integration-check.md) for a real-account check. Mock
 tests do not prove entitlement or quota.
 
-## Connect Google Antigravity through OMP
+## Connect Google Antigravity
 
 1. Open **Google** and select **Connect Google Antigravity**.
-2. Open the sign-in URL from OMP. If the provider asks, paste the code or redirect URL. The
+2. Open the sign-in URL from AGY. If the provider asks, paste the code or redirect URL. The
    sign-in expires after 10 minutes. You can cancel it.
 3. Select a model from the catalog and a **Reasoning effort**, then save.
 4. Run the synthetic check. The catalog does not prove inference access or quota.
@@ -901,12 +901,10 @@ tests do not prove entitlement or quota.
 
 Each notes task fixes the reasoning effort when the app accepts it.
 
-The image pins OMP `18.5.0` with checksums for `amd64` and `arm64`. The runner uses its own home,
-agent store, XDG directories and working directory in the `provider` volume. It does not read
-personal Claude, Codex or OMP configuration. Each RPC process runs with `--no-session`,
-`--no-tools`, `--no-extensions`, `--no-skills`, `--no-rules`, `--no-lsp`, `--no-pty`, `--no-ui`
-and a neutral text-only `--system-prompt`. MCP, memory, auto-compaction, retry and model fallback
-are off. The backend checks that RPC offers no tools before each request.
+Each call runs the official `agy` CLI headless (see [Sign in to AGY](#sign-in-to-agy-antigravity-cli))
+in a fresh empty working directory with an allowlisted environment and a settings override that
+denies commands, file access, URL access and MCP. Each call starts with no earlier conversation.
+The selected model ID decides the thinking effort.
 
 The synthetic check must return exactly `{"ok":true}`. The app treats the transcript as untrusted
 data and validates schema and source IDs before it saves notes. The UI shows grouped errors
@@ -914,7 +912,7 @@ data and validates schema and source IDs before it saves notes. The UI shows gro
 15 minutes, inside the 60-minute task limit. A provider error finish reason (for example
 `MALFORMED_FUNCTION_CALL`) shows as an unusable response.
 
-**Disconnect Antigravity** disables the `google-antigravity` credential in the local store. OMP
+**Disconnect Antigravity** disables the `google-antigravity` credential in the local store. AGY
 does not confirm revocation at Google. To revoke remotely, check
 [Google account permissions](https://myaccount.google.com/permissions). This does not affect
 ChatGPT, the access token, transcripts or notes.

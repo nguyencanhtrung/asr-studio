@@ -1,5 +1,7 @@
 # Tận dụng subscription để tạo notes tiếng Anh
 
+> Superseded: OMP replaced by the agy CLI (#318-#326). This record describes the OMP-era decision.
+
 > Trạng thái: Q12 đã chọn notes cloud qua **ChatGPT hoặc OMP + Google Antigravity**, tùy người dùng chọn khi chạy; hoãn Qwen local. [Spec v1](specification.md) và [ADR 0007](adr/0007-cloud-notes-providers.md) đã cập nhật phạm vi mạng. Đọc nguồn chính thức ngày 2026-10-15; chưa đăng nhập, kiểm tra quyền lợi thực tế hoặc gửi transcript ra ngoài. “Google Pro” được hiểu là Google AI Pro cho tài khoản cá nhân. Các đường khác dưới đây là nghiên cứu tham khảo, không tự thêm vào v1.
 
 ## Anthropic — Claude Pro

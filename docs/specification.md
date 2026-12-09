@@ -4,7 +4,7 @@
 
 Thiết kế giao diện A dark theme đã được duyệt theo prototype và ghi thành chuẩn triển khai tại [Frontend design v1](frontend-design.md).
 
-Các quyết định backend Q1–Q27 đã thống nhất tại [Backend design v1](backend-design.md), được cụ thể hóa thành schema/API và vòng đời tác vụ trong [Backend contract v1](backend-contract.md). Issue [#166](https://github.com/nguyencanhtrung/asr-studio/issues/166) bổ sung `notes-service` cho việc gọi provider; `app`, worker transcription và notes service giao việc qua SQLite/file âm thanh local với cùng `processing_slot`. ASR/phân biệt người nói chạy local; Qwen3-ASR-1.7B là mặc định GPU, Whisper small là mặc định CPU; tạo notes dùng ChatGPT hoặc OMP + Google Antigravity theo [ADR 0007](adr/0007-cloud-notes-providers.md). Benchmark và khả năng đạt toàn bộ nghiệm thu vẫn cần kiểm chứng.
+Các quyết định backend Q1–Q27 đã thống nhất tại [Backend design v1](backend-design.md), được cụ thể hóa thành schema/API và vòng đời tác vụ trong [Backend contract v1](backend-contract.md). Issue [#166](https://github.com/nguyencanhtrung/asr-studio/issues/166) bổ sung `notes-service` cho việc gọi provider; `app`, worker transcription và notes service giao việc qua SQLite/file âm thanh local với cùng `processing_slot`. ASR/phân biệt người nói chạy local; Qwen3-ASR-1.7B là mặc định GPU, Whisper small là mặc định CPU; tạo notes dùng ChatGPT hoặc AGY + Google Antigravity theo [ADR 0007](adr/0007-cloud-notes-providers.md). Benchmark và khả năng đạt toàn bộ nghiệm thu vẫn cần kiểm chứng.
 
 Ứng dụng dùng qua trình duyệt, với backend ASR và logic được đóng gói trong Docker Compose trên máy do người dùng quản lý, để biến bản ghi cuộc họp của một nhóm nội bộ cố định thành meeting notes bằng tiếng Anh hoặc tiếng Việt theo lựa chọn. Người dùng nhập bản ghi, chọn ngôn ngữ chính và nhà cung cấp tạo notes, xử lý, nghe lại và sửa bản nháp, sau đó copy hoặc xuất notes.
 
@@ -30,7 +30,7 @@ Các yêu cầu sản phẩm dưới đây tổng hợp những quyết định 
 | Trình duyệt nghiệm thu | Chrome và Firefox bản ổn định tại thời điểm kiểm thử, trên laptop/desktop; chưa tối ưu điện thoại/tablet trong v1 |
 | Truy cập | V1 chỉ localhost trên máy chạy backend; token bắt buộc, dùng lại nhiều lần, không tự hết hạn; khi khởi chạy cung cấp QR và link có thể bấm/copy |
 | Phạm vi dữ liệu | Âm thanh, ASR/phân biệt người nói và lưu trữ trên máy tự quản; gửi transcript và thông tin nguồn cần thiết tới nhà cung cấp tạo notes do người dùng chọn; dữ liệu đã lưu vẫn duyệt/sửa/xuất được khi ngắt Internet |
-| Tạo notes | Chọn ChatGPT hoặc Google Antigravity qua OMP cho mỗi lần chạy; kết nối tài khoản bên được chọn từ UI; hoãn Qwen local cho bước tạo notes |
+| Tạo notes | Chọn ChatGPT hoặc Google Antigravity qua AGY cho mỗi lần chạy; kết nối tài khoản bên được chọn từ UI; hoãn Qwen local cho bước tạo notes |
 | Cài đặt trên máy khác | Cài mới với kho dữ liệu mới; migration và chuyển dữ liệu từ bản cài khác nằm ngoài v1 |
 | Phân phối | Source và image dự kiến công khai; chính sách cho phép dùng, sửa và chia sẻ phi thương mại; sử dụng phục vụ kinh doanh cần được chủ sở hữu cho phép riêng |
 
@@ -43,7 +43,7 @@ V1 không bao gồm tự ghi âm, bot tham gia Meet, chép lời thời gian th�
 1. Khi khởi chạy, nhận QR và link có token trong terminal của người vận hành. Bấm/copy link để mở ứng dụng trong trình duyệt trên cùng máy; sau xác thực, vào lịch sử hoặc tạo cuộc họp mới.
 2. Kéo thả hoặc chọn file audio/video có sẵn. Tên cuộc họp được điền sẵn từ tên file (bỏ phần mở rộng) cho tới khi người dùng tự gõ.
 3. Sửa tên cuộc họp nếu cần, chọn ngôn ngữ chính (mặc định là lựa chọn lần trước) và nhập ngày họp (điền sẵn từ metadata file nếu có), rồi bấm nút chính **Tạo cuộc họp**: ứng dụng tự upload lên backend, kiểm tra file và tạo cuộc họp. Ô **Chép lời ngay sau khi tạo** được bật sẵn và nhớ lựa chọn cuối trong trình duyệt; khi tắt, người dùng tự bấm **Chép lời** ở trang cuộc họp.
-4. Chọn provider ChatGPT hoặc Google Antigravity qua OMP và model cho bước notes; UI chọn sẵn lựa chọn gần nhất để xem/đổi. Dùng phiên đã lưu hoặc kết nối bên được chọn. Nếu provider chưa dùng được, vẫn cho bắt đầu chép lời local và tạo notes sau. Xem tiến độ hoặc hủy tác vụ.
+4. Chọn provider ChatGPT hoặc Google Antigravity qua AGY và model cho bước notes; UI chọn sẵn lựa chọn gần nhất để xem/đổi. Dùng phiên đã lưu hoặc kết nối bên được chọn. Nếu provider chưa dùng được, vẫn cho bắt đầu chép lời local và tạo notes sau. Xem tiến độ hoặc hủy tác vụ.
 5. Xem transcript, nhãn người nói và notes nếu đã tạo; tùy chọn đặt tên người nói cho cuộc họp. Khi mới có transcript, hiển thị rõ chưa có notes.
 6. Bấm mốc thời gian để nghe lại đoạn nguồn; sửa transcript hoặc notes.
 7. Khi cần, chọn provider/model và chủ động tạo lại notes từ transcript đã sửa; không bắt buộc sử dụng cùng lựa chọn với bản notes trước.
@@ -213,15 +213,15 @@ Mục tiêu là khoảng **5–10 phút duyệt và sửa cho mỗi giờ họp*
 
 ### 6.3.1. Chọn provider và kết nối tài khoản tạo notes
 
-- UI cung cấp hai lựa chọn **ChatGPT** và **Google Antigravity qua OMP** khi chạy lần đầu có tạo notes hoặc tạo lại notes. Người dùng chọn bên nào thì kết nối tài khoản bên đó; không yêu cầu đăng nhập cả hai.
+- UI cung cấp hai lựa chọn **ChatGPT** và **Google Antigravity qua AGY** khi chạy lần đầu có tạo notes hoặc tạo lại notes. Người dùng chọn bên nào thì kết nối tài khoản bên đó; không yêu cầu đăng nhập cả hai.
 - Cho chọn model của provider trước mỗi lần chạy; nhớ provider gần nhất và model gần nhất riêng mỗi bên, hiển thị rõ để người dùng đổi. Model/provider của tác vụ giữ nguyên qua các bước chia/hợp nhất/sửa đầu ra. Nếu model đã chọn hết quota hoặc không còn dùng được, báo rõ, không tự chọn model khác. Danh sách dựa trên kết nối; catalog không bảo đảm inference thành công.
 - Hoạt động này cho phép gửi nguồn tạo notes tới provider đã chọn, không thay đổi nguồn transcript hay các bản notes cũ. Hoãn phương án Qwen tạo notes local trong v1.
 - Đăng nhập provider là kết nối dịch vụ tạo notes, không phải cơ chế đăng nhập ứng dụng hoặc hệ thống nhiều người dùng. OAuth có vòng đời/quota do provider quản lý; không áp quy tắc token localhost không hết hạn cho nó.
 - Lưu phiên riêng của một tài khoản mỗi provider trên bản cài để dùng lại, có nút ngắt kết nối. Chỉ yêu cầu đăng nhập khi chưa kết nối hoặc phiên mất hiệu lực; không bắt đăng nhập sau mỗi lần tạo notes. Không nhúng credential vào source/image hoặc đưa chúng vào phản hồi UI/log vận hành.
 - Khi hết quota/lỗi tạo notes, giữ transcript và báo rõ để người dùng chọn provider khác rồi chủ động tạo lại. Không tự đổi bên, xoay tài khoản hoặc bật API billing. Notes đã có vẫn giữ nguyên.
-- Nhánh ChatGPT chọn thử Sign in with ChatGPT trực tiếp → Responses API cho ứng dụng cá nhân local; nhánh Antigravity gọi OMP qua RPC. Quyền tài khoản, callback Docker, refresh/revoke và đầu ra vẫn cần kiểm chứng. Không coi subscription là API credit không giới hạn hoặc catalog model là bằng chứng gọi được mọi model.
+- Nhánh ChatGPT chọn thử Sign in with ChatGPT trực tiếp → Responses API cho ứng dụng cá nhân local; nhánh Antigravity gọi AGY CLI headless. Quyền tài khoản, callback Docker, refresh/revoke và đầu ra vẫn cần kiểm chứng. Không coi subscription là API credit không giới hạn hoặc catalog model là bằng chứng gọi được mọi model.
 - Khi một tác vụ đang hoạt động đã chọn tài khoản/provider cho bước notes, từ chối ngắt hoặc đổi tài khoản đó, kể cả chưa tới bước gọi model. Người dùng hủy và chờ backend xác nhận đã dừng rồi mới ngắt; provider không thuộc tác vụ vẫn ngắt được. Ngắt kết nối không xóa dữ liệu cuộc họp hay notes.
-- Đường OMP + Antigravity được giữ theo quyết định của người dùng sau khi đã thông báo ràng buộc mục 6 điều khoản Google về phần mềm bên thứ ba và khả năng đình chỉ Antigravity/Gemini CLI. Xem [ADR 0007](adr/0007-cloud-notes-providers.md), [điều khoản hiện hành](https://www.antigravity.google/terms) và [khảo sát harness](harness-notes.md).
+- Đường AGY + Antigravity được giữ theo quyết định của người dùng sau khi đã thông báo ràng buộc mục 6 điều khoản Google về phần mềm bên thứ ba và khả năng đình chỉ Antigravity/Gemini CLI. Xem [ADR 0007](adr/0007-cloud-notes-providers.md), [điều khoản hiện hành](https://www.antigravity.google/terms) và [khảo sát harness](harness-notes.md).
 
 ### 6.4. Cài đặt và đóng gói
 
@@ -266,7 +266,7 @@ Khảo sát môi trường hiện tại ghi nhận Ubuntu 24.04.4, Ryzen 9 9950X
 
 [PDF nghiên cứu ban đầu](ASR-initial-deep-research-vi.pdf) là tài liệu tham khảo về giải pháp. Các tên PhoWhisper, WhisperX, pyannote, Qwen2.5 32B và vLLM là ứng viên, không phải các thành phần đã được chốt bắt buộc.
 
-Trong phiên thiết kế backend, người dùng chọn Whisper large-v3 qua faster-whisper và pyannote Community-1 làm bộ thử nghiệm local. Sau phép đo của #168, default phần cứng được đổi thành Qwen3-ASR-1.7B trên GPU và Whisper small trên CPU; Whisper large-v3 vẫn là lựa chọn explicit. Qwen3-14B từng được chọn thử nhưng đã hoãn theo Q12 để tập trung VRAM cho ASR/phân biệt người nói. Tạo notes dùng ChatGPT hoặc model qua OMP + Antigravity do người dùng chọn, ưu tiên khảo sát Gemini ở nhánh Antigravity; xem [khảo sát model](model-candidates.md).
+Trong phiên thiết kế backend, người dùng chọn Whisper large-v3 qua faster-whisper và pyannote Community-1 làm bộ thử nghiệm local. Sau phép đo của #168, default phần cứng được đổi thành Qwen3-ASR-1.7B trên GPU và Whisper small trên CPU; Whisper large-v3 vẫn là lựa chọn explicit. Qwen3-14B từng được chọn thử nhưng đã hoãn theo Q12 để tập trung VRAM cho ASR/phân biệt người nói. Tạo notes dùng ChatGPT hoặc model qua AGY + Antigravity do người dùng chọn, ưu tiên khảo sát Gemini ở nhánh Antigravity; xem [khảo sát model](model-candidates.md).
 
 Các quyết định kỹ thuật cần giải quyết bằng thử nghiệm:
 
@@ -327,7 +327,7 @@ Người dùng đánh dấu trước các ý quan trọng, quyết định và c
 | AC-32 | Giữ transcript hoàn tất khi tạo notes lỗi hoặc bị hủy | Gây lỗi/hủy ở bước notes sau khi transcript đã lưu đầy đủ; kiểm tra tác vụ không báo hoàn tất, transcript còn nguyên và sau khi tác vụ kết thúc có thể sửa rồi yêu cầu tạo notes riêng. Chạy lại toàn bộ bản ghi vẫn bắt đầu từ đầu |
 | AC-33 | Không xóa cuộc họp khi worker còn xử lý nó | Thử xóa qua UI/API khi tác vụ đang chạy hoặc đang dừng; phải bị từ chối. Hủy, chờ xác nhận đã dừng rồi xóa thành công; cuộc họp khác vẫn xóa được |
 | AC-34 | Chạy lại bản ghi giữ nguồn cũ và chỉnh sửa | Sửa transcript, tạo/sửa notes, chạy lại từ bản ghi; kiểm tra thế hệ transcript mới được lưu riêng, nguồn cũ còn nguyên và các bản notes cũ vẫn đối chiếu đúng nguồn, không bị gắn segment/speaker của lần xử lý mới |
-| AC-35 | Chọn và kết nối độc lập hai provider tạo notes | Với tài khoản/quota hợp lệ, kiểm tra riêng ChatGPT và OMP + Antigravity: chọn một bên, kết nối qua UI và tạo notes mà không cần đăng nhập bên kia; tạo lại với provider khác vẫn sinh bản mới, giữ bản cũ và không đổi transcript |
+| AC-35 | Chọn và kết nối độc lập hai provider tạo notes | Với tài khoản/quota hợp lệ, kiểm tra riêng ChatGPT và AGY + Antigravity: chọn một bên, kết nối qua UI và tạo notes mà không cần đăng nhập bên kia; tạo lại với provider khác vẫn sinh bản mới, giữ bản cũ và không đổi transcript |
 | AC-36 | Dùng lại phiên provider và có ngắt kết nối | Kết nối từng provider, tạo notes nhiều lần và restart với cùng vùng dữ liệu; phiên còn hợp lệ được dùng lại. Thử phiên mất hiệu lực, UI yêu cầu kết nối lại. Ngắt kết nối khi rảnh rồi kiểm tra ứng dụng không tiếp tục dùng phiên đã ngắt, bên còn lại và dữ liệu cuộc họp giữ nguyên |
 | AC-37 | Tạo transcript trước khi provider dùng được | Thử chưa đăng nhập, provider hết quota hoặc mất Internet; chạy ASR/diarization, lưu transcript và kết thúc tác vụ, hiển thị chưa có notes. Kiểm tra có thể sửa nguồn/nhận tác vụ mới, không tự sinh notes khi kết nối trở lại; người dùng chủ động tạo notes mà không chạy lại âm thanh |
 | AC-38 | Không tự chuyển provider hoặc bật API billing khi tạo notes lỗi | Kết nối cả hai provider, gây lỗi/quota ở bên được chọn; kiểm tra transcript và notes cũ còn nguyên, tác vụ báo lỗi và không gọi provider còn lại hoặc API trả phí. Người dùng chọn bên khác rồi tạo notes thành bản mới thành công |
@@ -352,7 +352,7 @@ Các kiểm tra chất lượng áp dụng trên bộ mẫu đã duyệt; kết 
 Các quyết định phạm vi sản phẩm đã được thống nhất và đưa vào các mục trên. Các việc dưới đây tiếp tục được giải quyết qua [thiết kế backend](backend-design.md), thử nghiệm, triển khai hoặc chuẩn bị phát hành:
 
 - Triển khai schema, HTTP API và điều phối qua SQLite theo [backend contract](backend-contract.md); bảo đảm tác vụ độc lập với kết nối trình duyệt và việc thay token. Chọn framework frontend khi triển khai giao diện theo thiết kế đã duyệt.
-- Thiết kế/kiểm chứng adapter ChatGPT và OMP + Antigravity, đăng nhập từ UI trong Docker, quản lý credential, model access, lỗi/quota, hủy và kiểm tra notes có nguồn. Hoãn Qwen local; không thêm training danh tính vào v1.
+- Thiết kế/kiểm chứng adapter ChatGPT và AGY + Antigravity, đăng nhập từ UI trong Docker, quản lý credential, model access, lỗi/quota, hủy và kiểm tra notes có nguồn. Hoãn Qwen local; không thêm training danh tính vào v1.
 - Xác minh GPU runtime, chọn model/cấu hình, xác định định dạng và giới hạn đầu vào từ các file mẫu, rồi đo chất lượng và hiệu năng trên máy hiện có. Các mục tiêu AC-13 và AC-14 vẫn cần kết quả thực nghiệm.
 - Triển khai token/cookie và kiểm soát truy cập backend phù hợp với localhost; kiểm tra việc xóa token khỏi URL và tránh ghi credential vào log. Thiết kế giữ token không tự hết hạn là quyết định sản phẩm cho máy cá nhân, không suy rộng thành cấu hình mặc định cho truy cập Internet sau này. [Tham khảo cơ chế phiên của OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 - Chuẩn bị build/pull image công khai, chọn namespace/tag/digest phát hành và kiểm tra hai đường cài đặt cho cùng phiên bản. Công khai image là mục tiêu phát hành, chưa phải trạng thái hiện tại của repo.

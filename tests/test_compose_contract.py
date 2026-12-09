@@ -159,10 +159,6 @@ def test_provider_volume_is_created_for_runtime_uid_and_default_server_suppresse
     assert "HF_HUB_OFFLINE=1" in dockerfile
     assert "TRANSFORMERS_OFFLINE=1" in dockerfile
     assert 'LD_LIBRARY_PATH="/opt/asr-media/lib:${LD_LIBRARY_PATH}"' in dockerfile
-    assert "ARG OMP_VERSION=18.5.0" in dockerfile
-    assert "b8413e6e085a423c7a9b1d7bc025c2af794923b6b6c57330a309639b6176c8a1" in dockerfile
-    assert "1244860c58bb68a3a45390d4932e5c7983183ec8c12cb6848c1afd709de38a07" in dockerfile
-    assert "COPY --from=omp-bin /usr/local/bin/omp /usr/local/bin/omp" in dockerfile
     assert "ARG AGY_VERSION=1.5.24-5270640559783936" in dockerfile
     assert (
         "00366289579d1e30e65a8b98ffff59ede938f3c2faf0b216701e2c78f0e9b714"

@@ -4,6 +4,8 @@ status: accepted
 
 # Notes dùng ChatGPT hoặc OMP + Google Antigravity, giữ ASR local
 
+> Superseded: OMP replaced by the agy CLI (#318-#326). This record describes the OMP-era decision.
+
 Người vận hành muốn tận dụng subscription đã có và dành GPU 16 GB cho chuyển âm thanh thành văn bản/phân biệt người nói. V1 hỗ trợ hai lựa chọn tạo notes: **ChatGPT** và **OMP + Google Antigravity**. Người dùng chọn phương án khi chạy và kết nối tài khoản bên đó từ UI; không buộc đăng nhập cả hai hoặc cố định Google làm mặc định. Hoãn Qwen và runtime tạo notes local; training nhận diện danh tính người nói vẫn thuộc phase sau.
 
 Quyết định này thay yêu cầu không dùng AI cloud/toàn bộ pipeline offline trong [ADR 0001](0001-browser-ui-container-backend.md) và phần Qwen của Q7. Âm thanh, ASR/diarization, dữ liệu lưu và logic ứng dụng vẫn trên máy tự quản. Khi tạo notes, transcript cùng thông tin nguồn cần thiết được gửi tới provider đã chọn; không gửi âm thanh. Tạo notes mới cần Internet và quyền sử dụng còn hiệu lực; đọc/sửa, nghe lại và xuất kết quả đã lưu vẫn local.

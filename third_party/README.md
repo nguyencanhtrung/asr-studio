@@ -7,8 +7,7 @@ and the package-specific terms retained in the image. Intel oneMKL retains its
 [unmodified redistribution terms](notices/native/oneMKL/2025.3.0/LICENSE.txt).
 
 The notice tree is copied to `/usr/local/share/licenses/asr-en-vi/third-party/`.
-System copyright files remain in `/usr/share/doc`; OMP notices remain in
-`/usr/local/share/licenses/omp/`. The [application license](../LICENSE) applies to original project code.
+System copyright files remain in `/usr/share/doc`. The [application license](../LICENSE) applies to original project code.
 
 For each loaded platform image, run:
 

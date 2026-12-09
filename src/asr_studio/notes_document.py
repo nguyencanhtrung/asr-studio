@@ -41,11 +41,11 @@ CHATGPT_GPT_5_6_SOL_OUTPUT_RESERVE_TOKENS = 65_536
 # Source: issue-104 decision D1; direct ChatGPT notes request guard.
 CHATGPT_GPT_5_6_SOL_REQUEST_BODY_BYTES = 1 * 1024 * 1024
 
-# Source: OMP v18.5.0 catalog entry gemini-3.8-flash contextWindow.
+# Source: gemini-3.8-flash catalog contextWindow.
 ANTIGRAVITY_GEMINI_3_8_FLASH_CONTEXT_WINDOW_TOKENS = 1_048_576
-# Source: OMP v18.5.0 catalog maxTokens, including Gemini thinking tokens.
+# Source: gemini-3.8-flash catalog maxTokens, including Gemini thinking tokens.
 ANTIGRAVITY_GEMINI_3_8_FLASH_OUTPUT_RESERVE_TOKENS = 65_536
-# Source: OMP v18.5.0 RPC v1 frame limit used by this application.
+# Source: issue-104 request frame budget kept from the retired runner.
 ANTIGRAVITY_GEMINI_3_8_FLASH_REQUEST_FRAME_BYTES = 1 * 1024 * 1024
 
 
