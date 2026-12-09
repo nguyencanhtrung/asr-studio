@@ -897,7 +897,6 @@ tests do not prove entitlement or quota.
 Each call runs the official `agy` CLI headless (see [Sign in to AGY](#sign-in-to-agy-antigravity-cli))
 in a fresh empty working directory with an allowlisted environment and a settings override that
 denies commands, file access, URL access and MCP. Each call starts with no earlier conversation.
-The selected model ID decides the thinking effort.
 
 The synthetic check must return exactly `{"ok":true}`. The app treats the transcript as untrusted
 data and validates schema and source IDs before it saves notes. The UI shows grouped errors
@@ -910,9 +909,10 @@ server in the `provider` volume. For a full sign-out, remove the AGY profile and
 
 ```sh
 docker compose exec notes-service sh -c 'rm -rf "$HOME/.gemini" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"'
+docker compose restart app notes-service
 ```
 
-`$HOME/.gemini` holds the AGY login; `XDG_DATA_HOME` holds the keyring. Choose **Connect** to sign in again. Disconnect does not affect ChatGPT, the access
+`$HOME/.gemini` holds the AGY login; `XDG_DATA_HOME` holds the keyring. The restart reloads the keyring daemons, which start with each container. Choose **Connect** to sign in again. Disconnect does not affect ChatGPT, the access
 token, transcripts or notes.
 
 Upgrading from an OMP build: the app deletes the old `provider/omp/` credential store at start.

@@ -423,3 +423,34 @@ def test_store_rejects_symlinked_directory_and_corrupt_state(tmp_path):
     with pytest.raises(AntigravityError) as failure, provider.store.locked():
         pass
     assert failure.value.code == "provider_state_invalid"
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
+def test_ensure_survives_legacy_symlink_unlink_failure(tmp_path, monkeypatch, error):
+    provider_dir = tmp_path / "p"
+    provider_dir.mkdir()
+    (provider_dir / "omp").symlink_to(tmp_path, target_is_directory=True)
+
+    def fail(self, missing_ok=False):
+        raise error()
+
+    monkeypatch.setattr(Path, "unlink", fail)
+    AntigravityProvider(provider_dir).ensure()
+
+
+def test_leftover_legacy_omp_dir_logs_a_warning(tmp_path, monkeypatch, caplog):
+    provider_dir = tmp_path / "p"
+    (provider_dir / "omp").mkdir(parents=True)
+    monkeypatch.setattr("shutil.rmtree", lambda *a, **k: None)
+    with caplog.at_level("WARNING"):
+        AntigravityProvider(provider_dir).ensure()
+    assert "could not be fully removed" in caplog.text
+
+
+def test_release_inventory_agy_version_matches_dockerfile():
+    import re
+
+    root = Path(__file__).parents[1]
+    pinned = re.search(r"ARG AGY_VERSION=(\d+\.\d+\.\d+)", (root / "Dockerfile").read_text())
+    script = (root / "scripts/release-inventory.py").read_text()
+    assert pinned and f'"version": "{pinned.group(1)}"' in script

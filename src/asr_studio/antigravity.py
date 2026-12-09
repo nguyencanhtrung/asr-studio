@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import logging
 import os
 import pty
 import queue
@@ -40,6 +41,8 @@ from asr_studio.notes_pipeline import (
     log_notes_provider_call,
     log_notes_validation_failure,
 )
+
+logger = logging.getLogger(__name__)
 
 ANTIGRAVITY_PROVIDER_ID = "google-antigravity"
 LOGIN_TIMEOUT_SECONDS = 10 * 60
@@ -696,10 +699,15 @@ class AntigravityStore:
     def _remove_legacy_omp_store(self) -> None:
         """Delete the credential store a pre-agy install left in `omp/`; never follow a link."""
         legacy = self.directory / "omp"
-        if legacy.is_symlink():
-            legacy.unlink()
-        elif legacy.is_dir():
-            shutil.rmtree(legacy, ignore_errors=True)
+        try:
+            if legacy.is_symlink():
+                legacy.unlink(missing_ok=True)
+            elif legacy.is_dir():
+                shutil.rmtree(legacy, ignore_errors=True)
+                if legacy.exists():
+                    logger.warning("Legacy OMP credentials in 'omp' could not be fully removed.")
+        except OSError:
+            logger.warning("Legacy OMP credential cleanup failed; continuing startup.")
 
     @contextmanager
     def locked(self, *, write: bool = False) -> Iterator[dict[str, Any]]:
