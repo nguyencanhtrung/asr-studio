@@ -2201,12 +2201,39 @@ button.speaker-chip:disabled .speaker-chip-mark {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+/* On phones, configuration keeps the full reading width; its action follows the fields. */
+@media (max-width: 680px) {
+  #meeting-panel-transcript .transcript-processing-tools {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #meeting-panel-transcript .transcript-processing {
+    flex: none;
+    width: 100%;
+  }
+
+  #meeting-panel-transcript .transcript-processing-tools > button {
+    align-self: flex-end;
+  }
+}
+
 /* Model and diarization of the shown run, read-only. */
 #meeting-panel-transcript .asr-run-info {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 14px;
+  gap: 1px;
+  overflow: hidden;
   margin: 0 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--hairline);
+}
+
+#meeting-panel-transcript .asr-run-info > div {
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface);
 }
 
 #meeting-panel-transcript .asr-run-info[hidden] {
@@ -2216,20 +2243,23 @@ button.speaker-chip:disabled .speaker-chip-mark {
 #meeting-panel-transcript .asr-run-info dt {
   margin-bottom: 5px;
   color: var(--ink-3);
+  font-family: var(--font-mono);
   font-size: var(--text-label);
 }
 
 #meeting-panel-transcript .asr-run-info dd {
-  min-height: var(--control-height, 36px);
   margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-control, 7px);
-  background: var(--surface-subtle);
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: var(--text-label);
+  font-weight: 620;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  #meeting-panel-transcript .asr-run-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 #meeting-panel-transcript .transcription-language-control select {

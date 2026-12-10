@@ -647,6 +647,7 @@ function renderSelect(select, items, value, disabled) {
       const option = document.createElement("option");
       option.value = item.value;
       option.textContent = tr(item.text);
+      option.title = tr(item.title || item.text);
       option.disabled = Boolean(item.disabled);
       return option;
     }));
@@ -772,6 +773,7 @@ function renderSavedOptions(select, options, selected, key) {
       const option = document.createElement("option");
       option.value = item.value;
       option.textContent = tr(item.text);
+      option.title = tr(item.title || item.text);
       option.disabled = Boolean(item.disabled);
       return option;
     }));
@@ -943,7 +945,7 @@ function renderAuthorship(work) {
   setData(els.authorship, "authorship", kind);
   setProp(els.authorship, "textContent", kind === "edited" ? t("User edited") : kind === "ai" ? t("AI generated") : "");
   const selected = els.selector.selectedOptions[0];
-  setAttr(els.selector, "title", selected ? selected.textContent : "");
+  setAttr(els.selector, "title", selected ? selected.title || selected.textContent : "");
 }
 
 function renderSavedWork(work) {

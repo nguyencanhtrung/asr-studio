@@ -250,7 +250,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Prototype pipeline-box: opens directly under the status strip; the strip button is its only control. */
+/* Task details open inside the meeting-level processing section. */
 .notes-task-details {
   margin: -10px 0 20px;
   padding: 17px;
@@ -259,8 +259,7 @@
   background: var(--surface);
 }
 
-.notes-task-details:not([open]),
-.notes-task-details[data-off-tab] {
+.notes-task-details:not([open]) {
   display: none;
 }
 
@@ -1679,9 +1678,8 @@ a.notes-citation-chip:focus-visible {
   .notes-frame { margin-top: 14px; }
 }
 
-/* ---- ws-d: Notes toolbar recomposition (prototype parity) ----
-   Version label + narrow select + authorship badge on the left; primary Edit and the
-   copy/download/history actions on the right. Edit mode wraps the action group as a whole. */
+/* Version identity and document actions share one compact desktop row.
+   Full source/provider provenance remains in document details and the picker tooltip. */
 .notes-saved-work .notes-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1711,7 +1709,8 @@ a.notes-citation-chip:focus-visible {
   white-space: nowrap;
 }
 .notes-toolbar .notes-revision-select-wrap > select {
-  width: 200px;
+  flex: 0 0 auto;
+  width: 7rem;
   max-width: 100%;
   min-height: var(--control-height, 36px);
   border-radius: var(--radius-control, 7px);
@@ -1734,7 +1733,8 @@ a.notes-citation-chip:focus-visible {
   color: var(--accent);
 }
 .notes-saved-work .notes-toolbar-actions {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: min-content;
   justify-content: flex-end;
   margin-left: auto;
 }
@@ -1846,8 +1846,8 @@ a.notes-citation-chip:focus-visible {
 /* Mobile: label + select + badge row, then labelled actions; paper as a card. */
 @media (max-width: 760px) {
   .notes-saved-work .notes-toolbar { gap: 10px; }
-  .notes-toolbar .notes-revision-select-wrap { flex: 1 1 100%; }
-  .notes-toolbar .notes-revision-select-wrap > select { flex: 1 1 auto; width: auto; min-width: 0; }
+  .notes-toolbar .notes-revision-select-wrap { flex: 1 1 100%; flex-wrap: wrap; }
+  .notes-toolbar .notes-revision-select-wrap > select { flex: 0 0 auto; width: 7rem; min-width: 0; }
   .notes-saved-work .notes-toolbar-actions { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
   .notes-saved-work .notes-toolbar-actions > button { flex: 0 0 auto; }
   .notes-saved-work .notes-toolbar-actions > .notes-edit-button { flex: 0 0 auto; }

@@ -656,8 +656,8 @@ function renderTabCounts(generation) {
   $("#count-speakers").lastElementChild.textContent = t("{count} người nói", { count: speakers });
 }
 
-// "Chi tiết xử lý" in the status strip discloses the notes panel's existing task details
-// or a completed automatic-processing workflow when collapsed.
+// The meeting-level processing disclosure opens Notes task details or a completed
+// automatic workflow, independently of the selected document tab.
 function automaticProcessingExpandedFor(autoPanel, meetingId) {
   return Boolean(meetingId)
     && autoPanel.dataset.expandedMeetingId === meetingId
@@ -677,7 +677,6 @@ function setAutomaticProcessingExpanded(autoPanel, meetingId, expanded) {
 function initProcessingDetailsToggle() {
   const button = $("#processing-details-toggle");
   const details = $("#notes-task-details");
-  const panel = $("#meeting-panel-notes");
   const autoPanel = $("#automatic-processing-panel");
   const sync = () => {
     const meetingId = nav().meeting?.id || null;
@@ -685,17 +684,19 @@ function initProcessingDetailsToggle() {
       setAutomaticProcessingExpanded(autoPanel, null, false);
     }
     const processingView = selectProcessing(store.getState().processing);
-    const hasNotesDetails = !details.hidden && !panel.hidden;
+    const hasNotesDetails = !details.hidden;
     const hasQuietAuto = Boolean(processingView.visible && !processingView.autoOpen);
     const expanded = (hasNotesDetails && details.open) || (hasQuietAuto && automaticProcessingExpandedFor(autoPanel, meetingId));
     button.hidden = !hasNotesDetails && !hasQuietAuto;
-    details.toggleAttribute("data-off-tab", panel.hidden);
     button.setAttribute("aria-expanded", String(expanded));
-    button.setAttribute("aria-controls", hasNotesDetails ? "notes-task-details" : "automatic-processing-panel");
+    button.setAttribute("aria-controls", [
+      hasNotesDetails ? "notes-task-details" : "",
+      hasQuietAuto || !hasNotesDetails ? "automatic-processing-panel" : "",
+    ].filter(Boolean).join(" "));
   };
   button.addEventListener("click", () => {
     const processingView = selectProcessing(store.getState().processing);
-    const hasNotesDetails = !details.hidden && !panel.hidden;
+    const hasNotesDetails = !details.hidden;
     const hasQuietAuto = Boolean(processingView.visible && !processingView.autoOpen);
     const nextOpen = button.getAttribute("aria-expanded") !== "true";
     if (hasNotesDetails) details.open = nextOpen;
@@ -707,7 +708,6 @@ function initProcessingDetailsToggle() {
   });
   const observer = new MutationObserver(sync);
   observer.observe(details, { attributes: true, attributeFilter: ["hidden", "open"] });
-  observer.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   sync();
   return sync;
 }
@@ -2121,6 +2121,7 @@ function renderTranscriptFilters() {
 }
 
 function renderTranscriptGeneration(generation, editable) {
+  renderRuntimeProfile(transcriptionNow()?.runtime, generation);
   const panel = $("#transcript-generation");
   const list = $("#transcript-segments");
   panel.hidden = !generation;
@@ -3295,11 +3296,14 @@ function updateSpeakerLabelsInTranscript(generation, speaker) {
   updateTranscriptRenderKey(generation);
 }
 
-function renderRuntimeProfile(runtime) {
-  const profile = selectRuntime(runtime);
+function renderRuntimeProfile(runtime, generation = null) {
+  const profile = selectRuntime(runtime, generation);
+  $("#runtime-model-label").textContent = generation ? t("Model đã chạy") : t("Model mặc định của worker");
   $("#runtime-profile").dataset.device = profile.device;
   $("#runtime-backend").textContent = tr(profile.backend);
   $("#runtime-model").textContent = tr(profile.model);
+  // A selected transcript's model is already shown once, in the run metadata group.
+  $("#runtime-model").parentElement.hidden = Boolean(generation);
 }
 
 function taskStageLabel(task) {
@@ -3402,7 +3406,7 @@ function renderTranscription(transcription) {
 
   renderLanguageControl(view);
   renderModelControl(view);
-  renderRuntimeProfile(transcription && transcription.runtime);
+  renderRuntimeProfile(transcription && transcription.runtime, shownGeneration().generation);
 
   $("#asr-run-info").hidden = !generation;
   startButton.hidden = view.active;
