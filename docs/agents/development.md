@@ -26,6 +26,20 @@ shell in each `run:` block. It uses the shellcheck pinned in the uv dev group
 pyflakes integration stays disabled. The repository's shell syntax gate runs
 separately. `./scripts/check.sh` and the quality CI job run this workflow check.
 
+## Check modes
+
+`./scripts/check.sh` takes one mode (POSIX sh; an unknown mode exits 2):
+
+- `--fast`: writer gate, Ruff plus pytest without browser tests (`make fast`).
+- `--quick`: shell syntax, cache-only environment check, locked `uv sync`, workflow
+  lint, Ruff check and format, `node --check` and `node --test` for web and extension
+  JavaScript. Needs no media tools, Chromium or Docker; CI runs it right after the
+  tool setup so lint failures stop the job early.
+- `--integration [pytest args]`: environment probes, pytest, `docker compose config --quiet`.
+- `--native-extension [pytest args]`: one disposable Xvfb run (720 s timeout) of the
+  given native extension tests, as the CI native lane runs them.
+- no argument: `--quick` then `--integration`, the full local gate (`make check`).
+
 ## Environment preflight
 
 Before a full test run, use the existing Python environment:
@@ -46,9 +60,10 @@ If the default uv cache is read-only, select a writable cache explicitly:
 UV_CACHE_DIR=/tmp/asr-uv-cache .venv/bin/python scripts/check-environment.py
 ```
 
-`check.sh` checks cache access before dependency synchronization and the remaining
-probes before pytest. Probes are isolated from application state and live models;
-they do not change sandbox permissions or application configuration.
+`check.sh --quick` checks cache access before dependency synchronization and
+`--integration` runs the remaining probes before pytest. Probes are isolated from
+application state and live models; they do not change sandbox permissions or
+application configuration.
 
 ## AGY adapter contract
 
