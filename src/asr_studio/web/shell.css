@@ -2338,6 +2338,11 @@ textarea:focus-visible {
   background: var(--hairline);
 }
 
+/* A hidden cell (the model, shown in the run metadata) leaves one full-width cell. */
+.runtime-profile:has(> div[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .runtime-profile > div {
   min-width: 0;
   padding: 10px 12px;

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from notes_helpers import rerun_transcript, seed_completed_transcript
 from playwright.sync_api import expect
+from seeding import seed_meeting
 from test_browser_asr_model import open_processing_details
 from test_browser_asr_model import worker as worker  # noqa: F401
 from test_browser_automatic_processing import _seed_ready_processing_meeting
@@ -35,6 +36,21 @@ def _qwen_generation(live, generation_id):
         live.settings.data_dir,
         RuntimeProfile("cuda", "float16", Path("/models/whisper-large-v3")),
     )
+
+
+def _assert_runtime_cells_fill_card(page, *, cells):
+    """Visible runtime cells share the card: one fills it, two sit side by side."""
+    boxes = page.locator("#runtime-profile > div:visible").evaluate_all(
+        "els => els.map(el => { const r = el.getBoundingClientRect();"
+        " return [r.left, r.top, r.width]; })"
+    )
+    card = page.locator("#runtime-profile").bounding_box()
+    assert len(boxes) == cells, boxes
+    if cells == 1:
+        assert boxes[0][2] >= card["width"] - 2, (boxes, card)
+    else:
+        assert abs(boxes[0][1] - boxes[1][1]) < 1 and boxes[1][0] > boxes[0][0]
+        assert sum(box[2] for box in boxes) >= card["width"] - 4, (boxes, card)
 
 
 def _screenshot(page, selector, name):
@@ -125,6 +141,9 @@ def test_saved_workspace_controls_remain_compact_and_show_execution_model(
     expect(page.locator("#runtime-model")).to_be_hidden()
     expect(page.get_by_text("qwen3-asr-1.7b", exact=True).locator("visible=true")).to_have_count(1)
     expect(page.locator("#runtime-backend")).to_have_text("GPU · CUDA · bfloat16")
+    if width > 1000:
+        _assert_runtime_cells_fill_card(page, cells=1)
+        _screenshot(page, "#runtime-profile", f"runtime-profile-{width}-{scheme}-{language}")
     language_box = page.locator("#transcription-language").bounding_box()
     model_box = page.locator("#transcription-model").bounding_box()
     if width > 1000:
@@ -154,10 +173,13 @@ def test_runtime_provenance_changes_with_history_and_keeps_legacy_backend_unknow
     expect(page.locator("#asr-run-model")).to_have_text("whisper-small")
     expect(page.locator("#runtime-model")).to_be_hidden()
     expect(page.locator("#runtime-backend")).to_have_text("Chưa xác định")
+    _assert_runtime_cells_fill_card(page, cells=1)
     page.locator("#generation-selector").select_option(old_generation)
     expect(page.locator("#asr-run-model")).to_have_text("qwen3-asr-1.7b")
     expect(page.locator("#runtime-model")).to_be_hidden()
     expect(page.locator("#runtime-backend")).to_have_text("GPU · CUDA · bfloat16")
+    _assert_runtime_cells_fill_card(page, cells=1)
+    _screenshot(page, "#runtime-profile", "runtime-profile-1366-transcript")
 
 
 @pytest.mark.parametrize("language", ["vi", "en"])
@@ -342,3 +364,21 @@ def test_toggle_controls_every_region_it_opens(live, signed_in):
     assert seen["both"] == "notes-task-details automatic-processing-panel"
     assert seen["opened"] == [True, "true"]
     assert seen["after"] == "automatic-processing-panel"
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_runtime_profile_without_a_transcript_shows_both_cells_side_by_side(
+    live, signed_in, worker, scheme
+):
+    _context, page = signed_in(viewport={"width": 1366, "height": 1000}, color_scheme=scheme)
+    meeting = seed_meeting(live.settings.data_dir, "No transcript")
+    write_runtime_profile(
+        live.settings.data_dir,
+        RuntimeProfile("cuda", "float16", Path("/models/whisper-large-v3")),
+    )
+    page.goto(f"{live.url}/meetings/{meeting}#transcript")
+    page.locator("details.processing-details > summary").click()
+    expect(page.locator("#runtime-model")).to_be_visible()
+    expect(page.locator("#runtime-model-label")).to_have_text("Model mặc định của worker")
+    _assert_runtime_cells_fill_card(page, cells=2)
+    _screenshot(page, "#runtime-profile", f"runtime-profile-1366-{scheme}-no-transcript")
