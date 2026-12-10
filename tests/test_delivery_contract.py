@@ -20,6 +20,7 @@ from asr_studio.storage import SCHEMA_VERSION
 
 ROOT = Path(__file__).parents[1]
 PIPELINE_PATH = ROOT / ".github" / "workflows" / "pipeline.yml"
+APT_BUILD_ARGS = "VCS_REF=${{ github.sha }}\nAPT_REFRESH_DATE=${{ steps.apt-date.outputs.date }}\n"
 DEPENDABOT_PATH = ROOT / ".github" / "dependabot.yml"
 CHECKOUT_REVISION = "a" * 40
 COMMUNITY_1_FILES = (
@@ -379,7 +380,7 @@ def test_container_job_runs_runtime_smoke_check_on_the_built_image():
 
     assert container["timeout-minutes"] >= 30
     assert build["with"]["load"] is True
-    assert build["with"]["build-args"] == "VCS_REF=${{ github.sha }}\n"
+    assert build["with"]["build-args"] == APT_BUILD_ARGS
     assert build["with"]["cache-from"] == "type=gha,scope=container"
     assert "cache-to" not in build["with"]
     assert steps.index(smoke) > steps.index(build)
@@ -962,7 +963,7 @@ def test_platform_images_publish_only_on_version_tags_with_native_runners():
         if step["name"] == "Build and push platform image"
     )
     assert build_step["with"]["platforms"] == "${{ matrix.platform }}"
-    assert build_step["with"]["build-args"] == "VCS_REF=${{ github.sha }}\n"
+    assert build_step["with"]["build-args"] == APT_BUILD_ARGS
     assert "push-by-digest=true" in build_step["with"]["outputs"]
     assert "name-canonical=true" in build_step["with"]["outputs"]
     assert "push=true" in build_step["with"]["outputs"]
@@ -1152,7 +1153,10 @@ def test_recovery_builds_verified_tag_inputs_and_publishes_source_before_image()
     )
     candidate = next(step for step in steps if step.get("id") == "candidate")
     assert candidate["with"]["context"] == "source"
-    assert candidate["with"]["build-args"] == "VCS_REF=${{ steps.context.outputs.sha }}"
+    assert candidate["with"]["build-args"] == (
+        "VCS_REF=${{ steps.context.outputs.sha }}\n"
+        "APT_REFRESH_DATE=${{ steps.apt-date.outputs.date }}\n"
+    )
     checkout = next(step for step in steps if step["name"] == "Check out frozen application tag")
     assert checkout["with"]["ref"] == "refs/tags/${{ inputs.release_tag }}"
 
@@ -1322,3 +1326,23 @@ def test_agy_qualification_runs_in_both_native_container_lanes(tmp_path):
         assert Path(archive_path).name == asset
         covered.add(platform)
     assert covered == expected.keys()
+
+
+def test_runtime_image_builds_pass_one_utc_apt_refresh_date_per_job():
+    jobs = load_yaml(PIPELINE_PATH)["jobs"]
+    recover = load_yaml(PIPELINE_PATH.parent / "recover-amd64.yml")["jobs"]["publish"]
+    for job in (jobs["container"], jobs["publish-platform"], recover):
+        steps = job["steps"]
+        dates = [step for step in steps if step.get("id") == "apt-date"]
+        assert len(dates) == 1
+        assert dates[0]["run"] == 'echo "date=$(date -u +%F)" >> "${GITHUB_OUTPUT}"'
+        builds = [
+            step
+            for step in steps
+            if str(step.get("uses", "")).startswith("docker/build-push-action")
+        ]
+        assert builds
+        for build in builds:
+            assert steps.index(dates[0]) < steps.index(build)
+            args = build["with"]["build-args"]
+            assert "APT_REFRESH_DATE=${{ steps.apt-date.outputs.date }}" in args

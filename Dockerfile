@@ -60,7 +60,18 @@ RUN apt-get update \
     && tar --extract --gzip --file /tmp/agy.tar.gz --directory /tmp/agy \
     && install -m 0755 /tmp/agy/antigravity /usr/local/bin/agy
 
-FROM python-base AS runtime
+# Ubuntu packages upgraded (the CUDA repo is left out) so installed versions match the archive Sources indexes.
+FROM python-base AS system-runtime
+ARG APT_REFRESH_DATE=unset
+RUN echo "apt refresh: ${APT_REFRESH_DATE}" \
+    && mkdir /tmp/ubuntu-sources \
+    && cp /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu-sources/ \
+    && apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources -o Dir::Etc::SourceList=/dev/null update \
+    && apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources -o Dir::Etc::SourceList=/dev/null upgrade -y --no-install-recommends --with-new-pkgs -o APT::Get::Always-Include-Phased-Updates=true \
+    && if apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources -o Dir::Etc::SourceList=/dev/null -s upgrade | grep '^Inst'; then echo "packages kept back by apt upgrade" >&2; exit 1; fi \
+    && rm -rf /var/lib/apt/lists/* /tmp/ubuntu-sources
+
+FROM system-runtime AS runtime
 ARG VCS_REF=unknown
 ENV PATH="/app/.venv/bin:${PATH}" \
     LD_LIBRARY_PATH="/opt/asr-media/lib:${LD_LIBRARY_PATH}" \

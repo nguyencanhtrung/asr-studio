@@ -153,6 +153,31 @@ def test_provider_volume_is_created_for_runtime_uid_and_default_server_suppresse
     )
     assert '"--no-access-log"]' in dockerfile
     assert "ARG VCS_REF=unknown" in dockerfile
+    before, sysrt = dockerfile.split("AS system-runtime", 1)
+    sysrt, runtime = sysrt.split("FROM system-runtime AS runtime", 1)
+    assert "APT_REFRESH_DATE" not in before and "APT_REFRESH_DATE" not in runtime
+    assert "ARG VCS_REF" not in sysrt and "ARG VCS_REF=unknown" in runtime
+    apt_lines = [line for line in sysrt.splitlines() if "apt-get" in line]
+    assert len(apt_lines) == 3  # update, upgrade, -s upgrade guard
+    for line in apt_lines:
+        assert "-o Dir::Etc::SourceParts=/tmp/ubuntu-sources" in line
+        assert "-o Dir::Etc::SourceList=/dev/null" in line
+    upgrade = next(line for line in apt_lines if " upgrade -y" in line)
+    for option in (
+        "--no-install-recommends",
+        "--with-new-pkgs",
+        "-o APT::Get::Always-Include-Phased-Updates=true",
+    ):
+        assert option in upgrade
+    assert "dist-upgrade" not in dockerfile
+    assert "-s upgrade | grep '^Inst'" in sysrt and "exit 1" in sysrt
+    assert "ubuntu.sources" in sysrt and "cuda.list" not in sysrt
+    probe = (ROOT / ".github" / "workflows" / "source-probe.yml").read_text(encoding="utf-8")
+    assert "target=system-runtime" in probe and "target=python-base" in probe
+    assert "grep -q 'AS system-runtime' source/Dockerfile" in probe
+    assert '--target "${target}"' in probe and "APT_REFRESH_DATE=$(date -u +%F)" in probe
+    assert "inputs.source_ref || github.event.pull_request.head.sha" in probe
+    assert "default: main" in probe and "v0.2.4" not in probe
     assert 'LABEL org.opencontainers.image.revision="${VCS_REF}"' in dockerfile
     assert "HF_HUB_DISABLE_TELEMETRY=1" in dockerfile
     assert "PYANNOTE_METRICS_ENABLED=0" in dockerfile
