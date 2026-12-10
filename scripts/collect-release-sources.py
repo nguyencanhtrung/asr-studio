@@ -43,6 +43,7 @@ def retry_budget_spent() -> bool:
     global _retry_deadline
     with _retry_lock:
         now = retry_clock()
+        # The first call starts the shared clock.
         if _retry_deadline is None:
             _retry_deadline = now + RETRY_BUDGET_SECONDS
         return now >= _retry_deadline

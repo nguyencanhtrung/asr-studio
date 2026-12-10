@@ -98,17 +98,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_METADATA: ${{ steps.candidate.outputs.metadata }}
+          SOURCE_RETRY_BUDGET_SECONDS: "600"
         run: |
           cp ../tools/scripts/collect-release-sources.py scripts/collect-release-sources.py
           config_digest=$(jq -er '."containerimage.config.digest" | select(test("^sha256:[0-9a-f]{64}$"))' <<< "${CANDIDATE_METADATA}")
           output="${RUNNER_TEMP}/recovery-sources"
-          for attempt in 1 2 3; do
-            if python3 scripts/prepare-release-bundle.py asr-recovery:candidate --version "${RECOVERY_TAG#v}" --platform amd64 --config-digest "${config_digest}" --output "${output}"; then
-              break
-            fi
-            if [ "${attempt}" -eq 3 ]; then exit 1; fi
-            sleep 2
-          done
+          python3 scripts/prepare-release-bundle.py asr-recovery:candidate --version "${RECOVERY_TAG#v}" --platform amd64 --config-digest "${config_digest}" --output "${output}"
           name="corresponding-source-amd64-${config_digest#sha256:}.tar.gz"
           mv "${output}/corresponding-source.tar.gz" "${output}/${name}"
           (cd "${output}" && sha256sum "${name}" > "${name}.sha256")
