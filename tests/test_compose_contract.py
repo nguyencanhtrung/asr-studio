@@ -170,11 +170,18 @@ def test_provider_volume_is_created_for_runtime_uid_and_default_server_suppresse
     ):
         assert option in upgrade
     assert "dist-upgrade" not in dockerfile
-    assert "-s upgrade | grep '^Inst'" in sysrt and "exit 1" in sysrt
+    # Guard must not sit behind a pipe (dash has no pipefail): capture, fail, then grep.
+    assert "-s upgrade | grep" not in sysrt
+    assert "sim=$(apt-get" in sysrt and "-s upgrade) || {" in sysrt
+    assert 'echo "apt upgrade simulation failed" >&2; exit 1; }' in sysrt
+    assert "printf '%s\\n' \"${sim}\" | grep '^Inst'" in sysrt
+    assert "packages kept back by apt upgrade" in sysrt
     assert "ubuntu.sources" in sysrt and "cuda.list" not in sysrt
     probe = (ROOT / ".github" / "workflows" / "source-probe.yml").read_text(encoding="utf-8")
     assert "target=system-runtime" in probe and "target=python-base" in probe
-    assert "grep -q 'AS system-runtime' source/Dockerfile" in probe
+    assert "grep -Eq '^FROM .+ AS system-runtime$' source/Dockerfile" in probe
+    assert "grep -q 'AS system-runtime'" not in probe
+    assert "      - Dockerfile\n" in probe.split("workflow_dispatch:", 1)[0]
     assert '--target "${target}"' in probe and "APT_REFRESH_DATE=$(date -u +%F)" in probe
     assert "inputs.source_ref || github.event.pull_request.head.sha" in probe
     assert "default: main" in probe and "v0.2.4" not in probe
