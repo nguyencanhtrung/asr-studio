@@ -79,6 +79,13 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
+      - name: Install actionlint
+        run: |
+          mkdir -p "${RUNNER_TEMP}/actionlint-bin"
+          GOBIN="${RUNNER_TEMP}/actionlint-bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          echo "${RUNNER_TEMP}/actionlint-bin" >> "${GITHUB_PATH}"
+      - name: Run quick repository checks
+        run: ./scripts/check.sh --quick
       - name: Install media tools
         run: |
           # Work around sustained Azure archive slowness: https://github.com/actions/runner-images/issues/14823
@@ -96,11 +103,6 @@ jobs:
       - name: Check release tag and package version
         if: startsWith(github.ref, 'refs/tags/v')
         run: uv run --locked python scripts/check-release.py "${GITHUB_REF_NAME}"
-      - name: Install actionlint
-        run: |
-          mkdir -p "${RUNNER_TEMP}/actionlint-bin"
-          GOBIN="${RUNNER_TEMP}/actionlint-bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
-          echo "${RUNNER_TEMP}/actionlint-bin" >> "${GITHUB_PATH}"
       - name: Check transcript return navigation
         env:
           ASR_RUN_BROWSER_TESTS: "1"
@@ -115,7 +117,7 @@ jobs:
           ASR_REQUIRE_MEDIA_TOOLS: "1"
           ASR_VISUAL_EVIDENCE_DIR: ${{ runner.temp }}/asr-studio-workspace
           ASR_TRANSCRIPT_SCREENSHOT_DIR: ${{ runner.temp }}/asr-studio-workspace
-        run: ./scripts/check.sh
+        run: ./scripts/check.sh --integration
       - name: Capture handoff workspace evidence
         env:
           PYTHONPATH: src:tests
@@ -191,24 +193,24 @@ jobs:
           ASR_RUN_EXTENSION_TESTS: "1"
           ASR_EXTENSION_DISPOSABLE_XVFB: "1"
         run: >-
-          timeout --kill-after=10s 720s xvfb-run -a -s '-screen 0 1280x1024x24'
-          uv run --no-sync pytest -q tests/test_browser_extension_capture.py
+          ./scripts/check.sh --native-extension
+          tests/test_browser_extension_capture.py
           -k 'not native_stage_matrix'
       - name: Test native Extension stage combinations
         env:
           ASR_RUN_EXTENSION_TESTS: "1"
           ASR_EXTENSION_DISPOSABLE_XVFB: "1"
         run: >-
-          timeout --kill-after=10s 720s xvfb-run -a -s '-screen 0 1280x1024x24'
-          uv run --no-sync pytest -q tests/test_browser_extension_capture.py
+          ./scripts/check.sh --native-extension
+          tests/test_browser_extension_capture.py
           -k native_stage_matrix
       - name: Test native pairing refresh lifecycle
         env:
           ASR_RUN_EXTENSION_TESTS: "1"
           ASR_EXTENSION_DISPOSABLE_XVFB: "1"
         run: >-
-          timeout --kill-after=10s 720s xvfb-run -a -s '-screen 0 1280x1024x24'
-          uv run --no-sync pytest -q tests/test_browser_extension_pairing_refresh.py
+          ./scripts/check.sh --native-extension
+          tests/test_browser_extension_pairing_refresh.py
       - name: Build internal Chrome extension bundle
         run: >-
           python3 scripts/bundle-extension.py

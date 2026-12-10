@@ -242,7 +242,7 @@ def test_pipeline_gates_pull_requests_main_and_version_tags():
     release_check = next(
         step for step in quality["steps"] if step["name"] == "Check release tag and package version"
     )
-    assert check_step["run"] == "./scripts/check.sh"
+    assert check_step["run"] == "./scripts/check.sh --integration"
     assert check_step["env"]["ASR_RUN_BROWSER_TESTS"] == "1"
     assert release_check["if"] == "startsWith(github.ref, 'refs/tags/v')"
     assert "scripts/check-release.py" in release_check["run"]
@@ -279,7 +279,7 @@ def test_ci_transcript_probe_keeps_the_complete_repository_check():
     assert probe["env"]["ASR_REQUIRE_MEDIA_TOOLS"] == "1"
     assert "if" not in probe and "continue-on-error" not in probe
     assert steps.index(probe) < steps.index(complete)
-    assert complete["run"] == "./scripts/check.sh"
+    assert complete["run"] == "./scripts/check.sh --integration"
     assert "if" not in complete and "continue-on-error" not in complete
 
 
@@ -297,17 +297,16 @@ def test_internal_extension_artifact_requires_native_capture_gate():
     assert len(pairing_steps) == 1, "The native pairing lifecycle regression must gate the bundle."
     pairing = pairing_steps[0]
     assert pairing["env"] == native["env"]
-    assert "xvfb-run" in pairing["run"]
     assert matrix["env"] == native["env"]
     assert "-k 'not native_stage_matrix'" in native["run"]
     assert "-k native_stage_matrix" in matrix["run"]
     for suite in (native, matrix, pairing):
-        assert "timeout --kill-after=10s 720s" in suite["run"]
+        assert suite["run"].startswith("./scripts/check.sh --native-extension ")
+        assert "xvfb-run" not in suite["run"]
     assert native["env"] == {
         "ASR_RUN_EXTENSION_TESTS": "1",
         "ASR_EXTENSION_DISPOSABLE_XVFB": "1",
     }
-    assert "xvfb-run" in native["run"]
     assert "tests/test_browser_extension_capture.py" in native["run"]
     bundle = steps[names.index("Build internal Chrome extension bundle")]
     assert "scripts/bundle-extension.py" in bundle["run"]
@@ -331,6 +330,56 @@ def test_internal_extension_artifact_requires_native_capture_gate():
     assert names.index("Check native test environment") < names.index(native["name"])
     checks = (ROOT / "scripts/check.sh").read_text()
     assert "'extensions/chrome/tests/*.test.mjs'" in checks
+
+
+def test_check_script_modes_and_single_native_extension_command():
+    script = (ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+    for mode in ("--fast", "--quick", "--integration", "--native-extension"):
+        assert f"{mode})" in script
+    assert script.count("xvfb-run") == 1
+    for arm in (
+        "--fast) run_fast ;;",
+        "--quick) run_quick ;;",
+        '--integration) run_integration "$@" ;;',
+        '--native-extension) run_native_extension "$@" ;;',
+    ):
+        assert arm in script.splitlines()
+    assert "timeout --kill-after=10s 720s xvfb-run -a -s '-screen 0 1280x1024x24'" in script
+    workflow = PIPELINE_PATH.read_text(encoding="utf-8")
+    assert "xvfb-run" not in workflow
+    assert workflow.count("./scripts/check.sh --native-extension") == 3
+
+    def run(*args):
+        return subprocess.run(
+            ["sh", str(ROOT / "scripts" / "check.sh"), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    unknown = run("--bogus")
+    assert unknown.returncode == 2
+    assert "unknown mode" in unknown.stderr
+    quick = script[script.index("run_quick() {") : script.index("# Runtime probes")]
+    integration = script[script.index("run_integration() {") : script.index("# One disposable")]
+    for needle in ("check-workflows.sh", "ruff check", "ruff format --check", "node --test"):
+        assert needle in quick and needle not in integration
+    assert "pytest" in integration and "docker compose config --quiet" in integration
+    assert "pytest" not in quick and "docker" not in quick
+    full = script[script.index("'')") :]
+    assert full.index("run_quick") < full.index("run_integration")
+
+
+def test_quick_check_runs_before_media_tools_and_browser_install():
+    steps = load_yaml(PIPELINE_PATH)["jobs"]["browser_checks"]["steps"]
+    names = [step["name"] for step in steps]
+    quick = steps[names.index("Run quick repository checks")]
+    assert quick["run"] == "./scripts/check.sh --quick"
+    assert "if" not in quick and "continue-on-error" not in quick
+    for setup in ("Set up Python", "Set up uv", "Set up Node.js", "Install actionlint"):
+        assert names.index(setup) < names.index(quick["name"])
+    for later in ("Install media tools", "Install Chromium", "Run repository checks"):
+        assert names.index(quick["name"]) < names.index(later)
 
 
 def test_workspace_evidence_is_external_and_gated_by_real_browser_checks():
