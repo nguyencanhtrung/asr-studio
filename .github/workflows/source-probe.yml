@@ -37,7 +37,7 @@ jobs:
           ref: ${{ inputs.source_ref || 'v0.2.4' }}
           path: source
       - name: Build the exact system package layer
-        run: docker build --target python-base --tag asr-source-probe:base source
+        run: docker build --target system-runtime --build-arg "APT_REFRESH_DATE=$(date -u +%F)" --tag asr-source-probe:base source
       - name: Collect source with blocker details
         env:
           SOURCE_RETRY_BUDGET_SECONDS: "420"

@@ -70,7 +70,9 @@ When source collection fails, read each blocker in the CLI output and retain
 `source-manifest.json`. Transient HTTP and connection failures retry at most three
 times. Retries preserve checksum validation and discard interrupted partial files.
 The `Release source probe` workflow collects the same system
-package sources from the `python-base` stage without building the application.
+package sources from the `system-runtime` stage (Ubuntu packages upgraded, as in the release image)
+without building the application. Platforms built on different days may differ in Ubuntu
+package versions; each platform image has its own source archive.
 Select the source tag or commit when running it manually. Its report artifact contains
 the inventory and source manifest; it does not publish an image.
 
