@@ -28,6 +28,7 @@ from pathlib import Path
 from time import sleep as retry_sleep
 
 DEFAULT_TIMEOUT = 180
+DOWNLOAD_ATTEMPTS = 6
 SUITES = {
     "noble": "https://archive.ubuntu.com/ubuntu",
     "noble-updates": "https://archive.ubuntu.com/ubuntu",
@@ -87,6 +88,10 @@ def write_json(path: Path, value: object) -> None:
     os.replace(temporary, path)
 
 
+class ChecksumMismatch(CollectionError):
+    pass
+
+
 def request_for(url: str) -> urllib.request.Request:
     return urllib.request.Request(
         url,
@@ -121,7 +126,9 @@ def _download_checked_once(
             raise CollectionError(f"download failed for {url}: {exc}") from exc
     actual = sha256_path(destination)
     if expected_sha256 and actual != expected_sha256:
-        raise CollectionError(
+        if not offline:
+            destination.unlink(missing_ok=True)
+        raise ChecksumMismatch(
             f"sha256 mismatch for {url}: expected {expected_sha256}, got {actual}"
         )
     return {
@@ -150,10 +157,15 @@ def download_checked(
             retryable = isinstance(cause, (urllib.error.URLError, TimeoutError, ConnectionError))
             if isinstance(cause, urllib.error.HTTPError):
                 retryable = cause.code in {408, 429, 500, 502, 503, 504}
-            if not retryable or attempt >= 3:
+            if isinstance(error, ChecksumMismatch):
+                retryable = not offline
+            if not retryable or attempt >= DOWNLOAD_ATTEMPTS:
                 raise
-            print(f"Retrying source download ({attempt + 1}/3): {url}", file=sys.stderr)
-            retry_sleep(attempt)
+            print(
+                f"Retrying source download ({attempt + 1}/{DOWNLOAD_ATTEMPTS}): {url}",
+                file=sys.stderr,
+            )
+            retry_sleep(min(60, 5 * 2 ** (attempt - 1)))
             attempt += 1
 
 

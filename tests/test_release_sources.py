@@ -231,8 +231,8 @@ def test_source_download_retry_is_bounded(monkeypatch, tmp_path):
             "https://example.invalid/source.tar.xz", destination, None, offline=False
         )
 
-    assert len(calls) == 3
-    assert delays == [1, 2]
+    assert len(calls) == 6
+    assert delays == [5, 10, 20, 40, 60]
     assert not destination.exists()
     assert not list(tmp_path.glob("*.download"))
 
@@ -257,24 +257,80 @@ def test_source_download_does_not_retry_missing_files(monkeypatch, tmp_path):
     assert len(calls) == 1
 
 
-def test_source_download_keeps_checksum_mismatch_blocked(monkeypatch, tmp_path):
+def test_source_download_retries_after_bad_gateway(monkeypatch, tmp_path):
+    import io
+    import urllib.error
+
+    calls = []
+
+    def urlopen(request, **_kwargs):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(request.full_url, 502, "Bad Gateway", None, None)
+        return io.BytesIO(b"ok")
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sources, "retry_sleep", lambda _: None)
+
+    report = sources.download_checked(
+        "https://example.invalid/source", tmp_path / "source", None, offline=False
+    )
+
+    assert report["bytes"] == 2
+    assert len(calls) == 2
+
+
+def test_source_download_replaces_a_checksum_mismatch(monkeypatch, tmp_path):
+    import hashlib
+    import io
+
+    payload = b"good source bytes"
+    calls = []
+    delays = []
+
+    def urlopen(request, **_kwargs):
+        calls.append(request.full_url)
+        return io.BytesIO(b"<html>error page</html>" if len(calls) == 1 else payload)
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sources, "retry_sleep", delays.append)
+    destination = tmp_path / "source"
+
+    report = sources.download_checked(
+        "https://example.invalid/source",
+        destination,
+        hashlib.sha256(payload).hexdigest(),
+        offline=False,
+    )
+
+    assert report["validated"] is True
+    assert destination.read_bytes() == payload
+    assert len(calls) == 2
+    assert delays == [5]
+
+
+def test_source_download_checksum_mismatch_is_bounded(monkeypatch, tmp_path):
     import io
 
     calls = []
+    delays = []
 
     def urlopen(request, **_kwargs):
         calls.append(request.full_url)
         return io.BytesIO(b"wrong source bytes")
 
     monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(sources, "retry_sleep", lambda _: pytest.fail("bad hashes stay blocked"))
+    monkeypatch.setattr(sources, "retry_sleep", delays.append)
+    destination = tmp_path / "source"
 
     with pytest.raises(sources.CollectionError, match="sha256 mismatch"):
         sources.download_checked(
-            "https://example.invalid/source", tmp_path / "source", "0" * 64, offline=False
+            "https://example.invalid/source", destination, "0" * 64, offline=False
         )
 
-    assert len(calls) == 1
+    assert len(calls) == 6
+    assert delays == [5, 10, 20, 40, 60]
+    assert not destination.exists()
 
 
 def test_source_retry_discards_a_partial_download(monkeypatch, tmp_path):
