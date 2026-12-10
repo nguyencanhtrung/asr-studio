@@ -50,6 +50,22 @@ UV_CACHE_DIR=/tmp/asr-uv-cache .venv/bin/python scripts/check-environment.py
 probes before pytest. Probes are isolated from application state and live models;
 they do not change sandbox permissions or application configuration.
 
+## check.sh modes (#339)
+
+```sh
+./scripts/check.sh --fast          # writer gate: ruff + unit tests
+./scripts/check.sh --quick         # shell syntax, env --cache-only, uv sync,
+                                   # workflow lint, ruff, node --check/--test
+./scripts/check.sh --integration   # env probes, pytest, docker compose config
+./scripts/check.sh --native-extension [test_file] [pytest args...]
+./scripts/check.sh                 # --quick then --integration (full gate)
+```
+
+CI runs `--quick` right after Python/uv/Node/actionlint setup and **before**
+media tools and Chromium, so lint/format/JS failures stop the job early.
+`--integration` keeps the previous full coverage; `make fast`, `make check`
+and `make key` are unchanged.
+
 ## AGY adapter contract
 
 `AgyCliAdapter` in `src/asr_studio/antigravity.py` runs the official `agy` CLI headless.
