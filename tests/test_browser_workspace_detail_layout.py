@@ -65,7 +65,9 @@ def test_saved_workspace_controls_remain_compact_and_show_execution_model(
     _qwen_generation(live, snapshot["generation_id"])
     page.goto(f"{live.url}/meetings/{meeting}#notes")
     picker = page.locator("#notes-revision-selector")
-    expect(picker).to_be_visible()
+    expect(page.locator("#notes-preview > *").first).to_be_visible(timeout=15_000)
+    expect(picker).to_be_visible(timeout=15_000)
+    page.evaluate("document.fonts.ready")
     expected_label = "Bản 1" if language == "vi" else "Version 1"
     expect(picker.locator("option:checked")).to_have_text(expected_label)
     provenance_title = picker.get_attribute("title")
@@ -109,6 +111,13 @@ def test_saved_workspace_controls_remain_compact_and_show_execution_model(
         "el => el.getBoundingClientRect().top + window.scrollY"
     ) == pytest.approx(tabs_y, abs=0.1)
     open_processing_details(page)
+    meeting_name = "Meeting processing details" if language == "en" else "Chi tiết xử lý cuộc họp"
+    names = {
+        toggle.evaluate("el => el.getAttribute('aria-label')"),
+        page.locator("details.processing-details > summary").inner_text().strip(),
+    }
+    assert len(names) == 2 and meeting_name in names
+    expect(page.get_by_role("button", name=meeting_name)).to_have_count(1)
     runtime = page.locator("details.processing-details")
     runtime.locator("summary").click()
     expect(page.locator("#runtime-model")).to_have_text("qwen3-asr-1.7b")
@@ -270,3 +279,42 @@ def test_automatic_processing_panel_toggles_from_every_tab_without_moving_the_ta
     toggle.click()
     expect(panel).to_be_hidden()
     assert _tabs_top(page) == pytest.approx(closed[0], abs=0.5)
+
+
+def test_toggle_controls_every_region_it_opens(live, signed_in):
+    meeting = _seed_ready_processing_meeting(live, "Completed processing")
+    with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
+        connection.execute(
+            "UPDATE processing_workflows SET state = 'succeeded' WHERE meeting_id = ?", (meeting,)
+        )
+        connection.execute(
+            "UPDATE processing_steps SET state = 'succeeded', waiting_reason = NULL "
+            "WHERE workflow_id IN (SELECT id FROM processing_workflows WHERE meeting_id = ?)",
+            (meeting,),
+        )
+    _context, page = signed_in(viewport={"width": 1366, "height": 1000})
+    page.goto(f"{live.url}/meetings/{meeting}")
+    toggle = page.locator("#processing-details-toggle")
+    expect(toggle).to_be_visible(timeout=15_000)
+    # Only the quiet automatic workflow exists: the toggle controls just its panel.
+    expect(toggle).to_have_attribute("aria-controls", "automatic-processing-panel")
+    # Notes task details appear beside it. Drive it in one task so an app re-render
+    # cannot hide the details between the steps.
+    seen = page.evaluate(
+        """async () => {
+            const details = document.querySelector('#notes-task-details');
+            const button = document.querySelector('#processing-details-toggle');
+            const settle = () => new Promise((resolve) => queueMicrotask(resolve));
+            details.hidden = false;
+            await settle();
+            const both = button.getAttribute('aria-controls');
+            button.click();
+            const opened = [details.open, button.getAttribute('aria-expanded')];
+            details.hidden = true;
+            await settle();
+            return { both, opened, after: button.getAttribute('aria-controls') };
+        }"""
+    )
+    assert seen["both"] == "notes-task-details automatic-processing-panel"
+    assert seen["opened"] == [True, "true"]
+    assert seen["after"] == "automatic-processing-panel"

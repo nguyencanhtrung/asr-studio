@@ -434,7 +434,7 @@ def test_runtime_details_sit_in_a_closed_disclosure(live, signed_in):
         details.locator("summary").click()
         expect(details).to_have_attribute("open", "")
         expect(page.get_by_text("Compute backend")).to_be_visible()
-        expect(page.get_by_text("Model worker hiện tại")).to_be_visible()
+        expect(page.get_by_text("Model mặc định của worker")).to_be_visible()
         expect(page.locator("#runtime-backend")).to_have_text("GPU · CUDA · bfloat16")
         expect(page.locator("#runtime-model")).to_have_text("qwen3-asr-1.7b")
     finally:

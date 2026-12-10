@@ -689,7 +689,10 @@ function initProcessingDetailsToggle() {
     const expanded = (hasNotesDetails && details.open) || (hasQuietAuto && automaticProcessingExpandedFor(autoPanel, meetingId));
     button.hidden = !hasNotesDetails && !hasQuietAuto;
     button.setAttribute("aria-expanded", String(expanded));
-    button.setAttribute("aria-controls", hasNotesDetails ? "notes-task-details" : "automatic-processing-panel");
+    button.setAttribute("aria-controls", [
+      hasNotesDetails ? "notes-task-details" : "",
+      hasQuietAuto || !hasNotesDetails ? "automatic-processing-panel" : "",
+    ].filter(Boolean).join(" "));
   };
   button.addEventListener("click", () => {
     const processingView = selectProcessing(store.getState().processing);
@@ -3295,7 +3298,7 @@ function updateSpeakerLabelsInTranscript(generation, speaker) {
 
 function renderRuntimeProfile(runtime, generation = null) {
   const profile = selectRuntime(runtime, generation);
-  $("#runtime-model-label").textContent = generation ? t("Model đã chạy") : t("Model worker hiện tại");
+  $("#runtime-model-label").textContent = generation ? t("Model đã chạy") : t("Model mặc định của worker");
   $("#runtime-profile").dataset.device = profile.device;
   $("#runtime-backend").textContent = tr(profile.backend);
   $("#runtime-model").textContent = tr(profile.model);

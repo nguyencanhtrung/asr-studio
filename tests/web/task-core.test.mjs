@@ -1294,7 +1294,8 @@ test("missing historical runtime remains unknown rather than borrowing current w
   const missing = selectRuntime(worker, {});
   assert.equal(text(missing.model), "Chưa xác định");
   assert.equal(text(missing.backend), "Chưa xác định");
-  assert.equal(selectRuntime(worker, { device: "cuda" }).backend, "GPU · CUDA");
+  assert.equal(text(selectRuntime(worker, { device: "cuda" }).backend), "GPU · CUDA · Chưa xác định độ chính xác");
+  assert.equal(text(selectRuntime(worker, { device: "cpu" }).backend), "CPU fallback · Chưa xác định độ chính xác");
 });
 
 test("the progress bar is indeterminate without a recording length and never reads 100% early", () => {

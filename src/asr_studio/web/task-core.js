@@ -735,9 +735,11 @@ export function selectRuntime(runtime, generation = null) {
   const source = generation || runtime;
   const device = source && source.device;
   const precision = source?.compute_type ? ` · ${source.compute_type}` : "";
+  const unknownPrecision = (label) => (generation && !source.compute_type
+    ? t("{backend} · Chưa xác định độ chính xác", { backend: label }) : label);
   let backend = generation ? t("Chưa xác định") : t("Worker chưa sẵn sàng");
-  if (device === "cuda") backend = `GPU · CUDA${precision}`;
-  else if (device === "cpu") backend = `CPU fallback${precision}`;
+  if (device === "cuda") backend = unknownPrecision(`GPU · CUDA${precision}`);
+  else if (device === "cpu") backend = unknownPrecision(`CPU fallback${precision}`);
   return { device: device || "unavailable", backend, model: source && source.model_name ? source.model_name : t("Chưa xác định") };
 }
 
