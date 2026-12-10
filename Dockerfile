@@ -68,7 +68,8 @@ RUN echo "apt refresh: ${APT_REFRESH_DATE}" \
     && cp /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu-sources/ \
     && apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources -o Dir::Etc::SourceList=/dev/null update \
     && apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources -o Dir::Etc::SourceList=/dev/null upgrade -y --no-install-recommends --with-new-pkgs -o APT::Get::Always-Include-Phased-Updates=true \
-    && if apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources -o Dir::Etc::SourceList=/dev/null -s upgrade | grep '^Inst'; then echo "packages kept back by apt upgrade" >&2; exit 1; fi \
+    && { sim=$(apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources -o Dir::Etc::SourceList=/dev/null -s upgrade) || { echo "apt upgrade simulation failed" >&2; exit 1; }; } \
+    && if printf '%s\n' "${sim}" | grep '^Inst'; then echo "packages kept back by apt upgrade" >&2; exit 1; fi \
     && rm -rf /var/lib/apt/lists/* /tmp/ubuntu-sources
 
 FROM system-runtime AS runtime

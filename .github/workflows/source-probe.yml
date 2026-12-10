@@ -6,6 +6,7 @@ name: Release source probe
       - scripts/collect-release-sources.py
       - third_party/bundle-spec.json
       - .github/workflows/source-probe.yml
+      - Dockerfile
   workflow_dispatch:
     inputs:
       source_ref:
@@ -38,7 +39,7 @@ jobs:
           path: source
       - name: Build the exact system package layer
         run: |
-          if grep -q 'AS system-runtime' source/Dockerfile; then
+          if grep -Eq '^FROM .+ AS system-runtime$' source/Dockerfile; then
             target=system-runtime
           else
             target=python-base
