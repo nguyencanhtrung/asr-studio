@@ -2052,12 +2052,12 @@ def test_trash_lists_each_revision_with_exact_links_restore_and_confirmation_set
     revision_prefix = "Version" if locale == "en" else "Bản"
     save_prefix = "Save version" if locale == "en" else "Bản Save"
     picker_options = page.locator("#notes-revision-selector option").evaluate_all(
-        "options => options.map(option => [option.value, option.textContent])"
+        "options => options.map(option => [option.value, option.textContent, option.title])"
     )
-    picker_labels = dict(picker_options)
+    picker_labels = {value: title for value, _label, title in picker_options}
     picker_ordinals = {
         value: re.match(rf"({re.escape(revision_prefix)} [12])(?:\s|$)", label).group(1)
-        for value, label in picker_options
+        for value, label, _title in picker_options
         if value in {note_id, other_id}
     }
     assert set(picker_ordinals) == {note_id, other_id}

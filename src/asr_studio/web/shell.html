@@ -322,49 +322,51 @@
             <li class="meeting-status-item" id="count-review" data-state="warning"><span aria-hidden="true"></span><span></span></li>
             <li class="meeting-status-item" id="count-speakers" data-state="idle" hidden><span aria-hidden="true"></span><span></span></li>
           </ul>
-          <span class="processing-details-slot" id="processing-details-slot">
-            <button class="meeting-details-toggle" id="processing-details-toggle" type="button" aria-controls="notes-task-details" aria-expanded="false" hidden>
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M4 14h12" /><circle cx="8" cy="6" r="1.8" fill="var(--surface)" /><circle cx="12" cy="14" r="1.8" fill="var(--surface)" /></svg>
-              <span>Chi tiết xử lý</span>
-              <svg class="meeting-details-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
-            </button>
-          </span>
           </div>
-          <section class="automatic-processing-panel" id="automatic-processing-panel" aria-labelledby="automatic-processing-title" hidden>
-            <div class="automatic-processing-heading">
-              <div>
-                <h3 id="automatic-processing-title" tabindex="-1">Xử lý tự động</h3>
-                <p id="automatic-processing-message" role="status" aria-live="polite"></p>
+          <div class="meeting-processing" id="meeting-processing">
+            <span class="processing-details-slot" id="processing-details-slot">
+              <button class="meeting-details-toggle" id="processing-details-toggle" type="button" aria-controls="notes-task-details" aria-expanded="false" hidden>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M4 14h12" /><circle cx="8" cy="6" r="1.8" fill="var(--surface)" /><circle cx="12" cy="14" r="1.8" fill="var(--surface)" /></svg>
+                <span>Chi tiết xử lý</span>
+                <svg class="meeting-details-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+              </button>
+            </span>
+            <section class="automatic-processing-panel" id="automatic-processing-panel" aria-labelledby="automatic-processing-title" hidden>
+              <div class="automatic-processing-heading">
+                <div>
+                  <h3 id="automatic-processing-title" tabindex="-1">Xử lý tự động</h3>
+                  <p id="automatic-processing-message" role="status" aria-live="polite"></p>
+                </div>
+                <span class="connection-state-badge" id="automatic-processing-state"></span>
               </div>
-              <span class="connection-state-badge" id="automatic-processing-state"></span>
-            </div>
-            <ol class="automatic-processing-steps" id="automatic-processing-steps"></ol>
-            <p class="automatic-processing-source" id="automatic-processing-source"></p>
-            <p class="automatic-processing-intent" id="automatic-processing-intent" role="status" aria-live="polite"></p>
-            <p class="automatic-processing-notice" id="automatic-processing-notice" role="status" aria-live="polite"></p>
-            <p class="automatic-processing-error" id="automatic-processing-error" role="alert"></p>
-            <div class="automatic-processing-actions" id="automatic-processing-actions">
-              <button class="secondary-button" id="automatic-processing-cancel" type="button">Hủy xử lý</button>
-              <button class="secondary-button" id="automatic-processing-retry-notes" type="button">Thử lại notes</button>
-              <button class="secondary-button" id="automatic-processing-apply-settings" type="button">Áp dụng cài đặt hiện tại</button>
-              <button class="primary-button" id="automatic-processing-use-source" type="button">Dùng nguồn đang hiển thị</button>
-            </div>
-          </section>
-          <details class="notes-task-details" id="notes-task-details" hidden>
-            <summary hidden>Chi tiết xử lý</summary>
-            <ol class="notes-steps" id="notes-steps">
-              <li data-step-state="upcoming"><span>Nhận yêu cầu</span><span class="notes-step-state"></span></li>
-              <li data-step-state="upcoming"><span>Khởi chạy</span><span class="notes-step-state"></span></li>
-              <li data-step-state="upcoming"><span>Tạo notes</span><span class="notes-step-state"></span></li>
-              <li data-step-state="upcoming"><span>Lưu notes</span><span class="notes-step-state"></span></li>
-              <li id="notes-step-end" hidden><span></span></li>
-            </ol>
-            <p class="notes-task-meta">
-              <span id="notes-task-elapsed"></span>
-              <span id="notes-task-provider-model"></span>
-              <span id="notes-task-progress"></span>
-            </p>
-          </details>
+              <ol class="automatic-processing-steps" id="automatic-processing-steps"></ol>
+              <p class="automatic-processing-source" id="automatic-processing-source"></p>
+              <p class="automatic-processing-intent" id="automatic-processing-intent" role="status" aria-live="polite"></p>
+              <p class="automatic-processing-notice" id="automatic-processing-notice" role="status" aria-live="polite"></p>
+              <p class="automatic-processing-error" id="automatic-processing-error" role="alert"></p>
+              <div class="automatic-processing-actions" id="automatic-processing-actions">
+                <button class="secondary-button" id="automatic-processing-cancel" type="button">Hủy xử lý</button>
+                <button class="secondary-button" id="automatic-processing-retry-notes" type="button">Thử lại notes</button>
+                <button class="secondary-button" id="automatic-processing-apply-settings" type="button">Áp dụng cài đặt hiện tại</button>
+                <button class="primary-button" id="automatic-processing-use-source" type="button">Dùng nguồn đang hiển thị</button>
+              </div>
+            </section>
+            <details class="notes-task-details" id="notes-task-details" hidden>
+              <summary hidden>Chi tiết xử lý</summary>
+              <ol class="notes-steps" id="notes-steps">
+                <li data-step-state="upcoming"><span>Nhận yêu cầu</span><span class="notes-step-state"></span></li>
+                <li data-step-state="upcoming"><span>Khởi chạy</span><span class="notes-step-state"></span></li>
+                <li data-step-state="upcoming"><span>Tạo notes</span><span class="notes-step-state"></span></li>
+                <li data-step-state="upcoming"><span>Lưu notes</span><span class="notes-step-state"></span></li>
+                <li id="notes-step-end" hidden><span></span></li>
+              </ol>
+              <p class="notes-task-meta">
+                <span id="notes-task-elapsed"></span>
+                <span id="notes-task-provider-model"></span>
+                <span id="notes-task-progress"></span>
+              </p>
+            </details>
+          </div>
           <div class="meeting-tabs" id="meeting-tabs" role="tablist" aria-label="Nội dung cuộc họp">
             <button class="meeting-tab" id="meeting-tab-notes" type="button" role="tab" data-meeting-tab="notes" aria-selected="false" aria-controls="meeting-panel-notes" tabindex="0">Meeting notes</button>
             <button class="meeting-tab" id="meeting-tab-transcript" type="button" role="tab" data-meeting-tab="transcript" aria-selected="false" aria-controls="meeting-panel-transcript" tabindex="-1"><span>Transcript &amp; bản ghi</span> <span class="meeting-tab-count" id="meeting-tab-count"></span></button>
@@ -651,7 +653,7 @@
                       <dd id="runtime-backend">Đang chờ worker</dd>
                     </div>
                     <div>
-                      <dt>Model mặc định theo phần cứng</dt>
+                      <dt id="runtime-model-label">Model worker hiện tại</dt>
                       <dd id="runtime-model">Chưa xác định</dd>
                     </div>
                   </dl>

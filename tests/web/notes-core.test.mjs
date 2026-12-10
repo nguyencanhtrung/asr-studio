@@ -316,6 +316,37 @@ test("Notes lifecycle actions bind the saved revision and its exact trash transi
   assert.deepEqual(restore.body, { operation_id: "ui-restore-v2", transition_id: "transition-v2" });
 });
 
+test("Notes picker keeps version labels compact and preserves provenance separately", async () => {
+  const env = setup();
+  env.context(meeting());
+  await env.answer(meetingRead, 200, notesBody([
+    revision({ id: "r1", provider: "chatgpt", model: "test-model", reasoning_effort: "high" }),
+    revision({ id: "r2", source_state: "stale" }),
+  ]));
+
+  const work = selectView(env.state()).savedWork;
+  assert.deepEqual(work.options.map((option) => [option.value, text(option.text)]), [
+    ["r1", "Bản 2"],
+    ["r2", "Bản 1"],
+  ]);
+  assert.match(text(work.options[0].title), /test-model.*high/);
+  assert.match(text(work.options[0].title), /Nguồn hiện tại/);
+  assert.match(text(work.meta), /test-model.*high/);
+
+  const state = env.state();
+  const current = state.notes.m1;
+  const updated = selectView({
+    ...state,
+    notes: { ...state.notes, m1: {
+      ...current,
+      revisions: current.revisions.map((item) => item.id === "r1"
+        ? { ...item, reasoning_effort: "low", source_state: "stale" } : item),
+    } },
+  }).savedWork;
+  assert.notEqual(updated.selectorKey, work.selectorKey);
+  assert.match(text(updated.options[0].title), /test-model.*low/);
+});
+
 test("Trash labels use real revision ordinals and keep exact confirmation identities", async () => {
   const env = setup();
   const rows = [

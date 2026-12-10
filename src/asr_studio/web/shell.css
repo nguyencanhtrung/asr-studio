@@ -849,7 +849,11 @@ textarea:focus-visible {
 }
 
 .automatic-processing-step-label {
+  font-family: var(--font-sans);
+  font-size: var(--text-control);
   font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.5;
 }
 
 .automatic-processing-step-state {
@@ -2058,7 +2062,15 @@ textarea:focus-visible {
 }
 
 .transcription-heading {
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.transcription-heading h3 {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
 }
 
 .transcription-heading h3,
@@ -2070,7 +2082,8 @@ textarea:focus-visible {
 
 .transcription-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(3, auto);
   align-items: start;
   justify-content: initial;
@@ -2114,7 +2127,7 @@ textarea:focus-visible {
 
 .transcription-language-control .field-help {
   grid-row: 3;
-  max-width: 210px;
+  max-width: none;
   margin: 0;
   line-height: 1.35;
 }
@@ -2311,13 +2324,6 @@ textarea:focus-visible {
 
   .transcription-rerun-actions {
     padding: 12px 17px 17px;
-  }
-}
-
-@media (max-width: 1100px) {
-  .transcription-heading {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
 
@@ -3659,8 +3665,32 @@ textarea:focus-visible {
   display: none;
 }
 
+/* Processing disclosure belongs to the processing content, outside meeting status. */
+.meeting-processing {
+  margin: 0 0 16px;
+}
+
+.meeting-processing:has(> .processing-details-slot > button[hidden]):has(> .automatic-processing-panel[hidden]):has(> .notes-task-details[hidden]) {
+  display: none;
+}
+
 .processing-details-slot {
-  margin-left: auto;
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.processing-details-slot:has(> button[hidden]) {
+  display: none;
+}
+
+.meeting-processing > .automatic-processing-panel,
+.meeting-processing > .notes-task-details {
+  margin: 6px 0 0;
+}
+
+.meeting-processing > .processing-details-slot > .meeting-details-toggle {
+  padding-inline: 0 8px;
 }
 
 .meeting-details-toggle {
@@ -3840,21 +3870,13 @@ textarea:focus-visible {
   .sidebar { transition: none !important; }
 }
 
-/* Meeting status bar: the processing-details slot owns the right end of the first row, the count pills the second,
-   so the bar keeps one height whichever tab is open. */
-@media (min-width: 681px) {
-  .meeting-status-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .meeting-status-bar .meeting-status-strip { grid-column: 1; grid-row: 1; }
-  .meeting-status-bar .processing-details-slot { grid-column: 2; grid-row: 1; margin-left: 0; min-height: 30px; }
-  /* A hidden toggle keeps its width (and leaves the tab order), so the bar wraps the same on every tab. */
-  .meeting-status-bar .meeting-details-toggle[hidden] { display: inline-flex !important; visibility: hidden; }
-  .meeting-status-bar .meeting-count-pills { grid-column: 1 / -1; grid-row: 2; }
+/* Meeting state and result counts share a compact row and wrap by content. */
+.meeting-status-bar {
+  justify-content: flex-start;
 }
-/* Desktop: status pills, count pills and the details button share one row; they wrap only when the width runs out. */
-@media (min-width: 1280px) {
-  .meeting-status-bar { display: flex; flex-wrap: wrap; justify-content: flex-start; column-gap: 8px; }
-  .meeting-status-bar .meeting-status-strip { flex: 0 1 auto; }
-  .meeting-status-bar .processing-details-slot { margin-left: auto; }
+
+.meeting-status-bar .meeting-status-strip {
+  flex: 0 1 auto;
 }
 
 /* Phones: the meeting header, details and status strip pack tightly so the notes are reached on the first screen. */
@@ -3870,7 +3892,6 @@ textarea:focus-visible {
   .meeting-status-bar { gap: 6px; margin-bottom: 8px; padding: 8px 10px; justify-content: flex-start; }
   .meeting-status-bar > ul { display: contents; }
   .meeting-status-bar > ul[hidden] { display: none; }
-  .meeting-status-bar .processing-details-slot { margin-left: auto; }
   .meeting-tab { padding-block: 8px 9px; }
 }
 @media (max-width: 680px) {

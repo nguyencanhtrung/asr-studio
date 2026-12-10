@@ -1238,11 +1238,25 @@ def test_notes_tab_holds_the_whole_notes_part(live, signed_in):
     for selector in in_panel:
         assert panel.locator(selector).count() == 1, selector
         assert page.locator(f"#meeting-panel-transcript {selector}").count() == 0, selector
-    # The processing details sit under the status strip, outside the tab panels.
-    selector = (
-        "#meeting-status-bar + #automatic-processing-panel + #notes-task-details + #meeting-tabs"
+    # Processing belongs to a meeting-level context between status and tab content.
+    processing = page.locator("#meeting-processing")
+    for selector in (
+        "#processing-details-toggle",
+        "#automatic-processing-panel",
+        "#notes-task-details",
+    ):
+        assert processing.locator(selector).count() == 1
+    assert page.evaluate(
+        """() => {
+            const status = document.querySelector('#meeting-status-bar');
+            const processing = document.querySelector('#meeting-processing');
+            const tabs = document.querySelector('#meeting-tabs');
+            return Boolean(status.compareDocumentPosition(processing)
+                & Node.DOCUMENT_POSITION_FOLLOWING)
+              && Boolean(processing.compareDocumentPosition(tabs)
+                & Node.DOCUMENT_POSITION_FOLLOWING);
+        }"""
     )
-    assert page.locator(selector).count() == 1
     assert page.locator("#notes-task-details #notes-steps").count() == 1
     assert page.locator("#meeting-panel-transcript #notes-task-details").count() == 0
     # The saved source is not part of the notes: its card sits in the Transcript tab.
@@ -1828,7 +1842,8 @@ def test_on_a_phone_the_tablist_is_right_under_the_header_and_the_provider_launc
           let before = tabs.previousElementSibling;
           while (
             before
-            && (before.id === "notes-task-details" || before.id === "automatic-processing-panel")
+            && (before.id === "notes-task-details" || before.id === "automatic-processing-panel"
+              || (before.id === "meeting-processing" && !before.getClientRects().length))
           ) {
             before = before.previousElementSibling;
           }

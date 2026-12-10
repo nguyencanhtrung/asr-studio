@@ -78,7 +78,8 @@ def test_processing_details_are_closed_until_the_strip_button_opens_them(live, s
     expect(steps).to_be_hidden()
     expect(details).to_be_hidden()
     page.locator("#meeting-tab-transcript").click()
-    expect(toggle).to_be_hidden()
+    expect(toggle).to_be_visible()
+    expect(toggle).to_have_attribute("aria-controls", "notes-task-details")
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

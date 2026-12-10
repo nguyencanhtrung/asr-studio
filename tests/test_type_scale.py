@@ -651,8 +651,17 @@ def test_transcript_row_labels_are_short_and_clear_of_their_selects(
     ):
         name = page.locator(f"label[for='{select[1:]}']")
         expect(name).to_have_text(text)
-        gap = page.locator(select).bounding_box()["y"] - (
-            name.bounding_box()["y"] + name.bounding_box()["height"]
+        page.evaluate("document.fonts.ready")
+        # Read both rectangles in one frame; scroll/font reflow between separate
+        # browser calls can create a negative gap even when the controls do not overlap.
+        gap = page.evaluate(
+            """selector => {
+                const control = document.querySelector(selector).getBoundingClientRect();
+                const label = document.querySelector(`label[for="${selector.slice(1)}"]`)
+                    .getBoundingClientRect();
+                return control.top - label.bottom;
+            }""",
+            select,
         )
         assert 6 <= gap <= 9, (select, gap)
     if width >= 1100:

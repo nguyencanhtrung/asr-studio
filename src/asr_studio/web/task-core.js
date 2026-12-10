@@ -729,12 +729,16 @@ function progressOf(task) {
   return { known, fraction, percent: known ? percent : null };
 }
 
-export function selectRuntime(runtime) {
-  const device = runtime && runtime.device;
-  let backend = t("Worker chưa sẵn sàng");
-  if (device === "cuda") backend = `GPU · CUDA · ${runtime.compute_type}`;
-  else if (device === "cpu") backend = `CPU fallback · ${runtime.compute_type}`;
-  return { device: device || "unavailable", backend, model: runtime && runtime.model_name ? runtime.model_name : t("Chưa xác định") };
+// A selected transcript describes a completed run. Never fill its missing historical
+// facts from the current worker, which can now use a different model or backend.
+export function selectRuntime(runtime, generation = null) {
+  const source = generation || runtime;
+  const device = source && source.device;
+  const precision = source?.compute_type ? ` · ${source.compute_type}` : "";
+  let backend = generation ? t("Chưa xác định") : t("Worker chưa sẵn sàng");
+  if (device === "cuda") backend = `GPU · CUDA${precision}`;
+  else if (device === "cpu") backend = `CPU fallback${precision}`;
+  return { device: device || "unavailable", backend, model: source && source.model_name ? source.model_name : t("Chưa xác định") };
 }
 
 function selectModel(state, shown, disabled) {

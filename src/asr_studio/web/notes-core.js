@@ -4789,8 +4789,6 @@ function savedWorkView(state, data) {
   const revisions = data?.revisions || [];
   const missing = selected && !revisions.some((item) => item.id === selected) ? selected : "";
   const fixedVersion = pinned && state.savedHistory.latestEditVersion > 0 ? state.savedHistory.editVersion : "";
-  const missingKey = missing ? `${missing}\u0001${Boolean(data?.known)}\u0001${fixedVersion}` : "";
-  const optionsKey = [missingKey, ...revisions.map((item) => `${item.id}\u0001${item.provider || ""}\u0001${item.model || ""}\u0001${lifecycleOf(item)}`)].join("\u0000");
   const options = [];
   if (missing) {
     options.push({ value: missing, text: fixedVersion
@@ -4799,12 +4797,16 @@ function savedWorkView(state, data) {
       ? t("Phiên bản đã chọn không còn trong danh sách")
       : t("Đang đọc lịch sử lưu Notes…") });
   }
-  revisions.forEach((item, index) => options.push({ value: item.id, text: revisionOptionLabel(item, index, revisions.length) }));
+  revisions.forEach((item, index) => options.push({
+    value: item.id,
+    text: t("Bản {number}", { number: revisions.length - index }),
+    title: revisionOptionLabel(item, index, revisions.length),
+  }));
   const view = {
     hidden: !revision && !pinned,
     pinned,
     mode: pinned ? "view" : state.mode,
-    selectorKey: optionsKey,
+    selectorKey: JSON.stringify(options),
     options,
     selected,
     revision,

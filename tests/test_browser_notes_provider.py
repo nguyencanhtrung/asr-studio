@@ -326,9 +326,11 @@ def test_antigravity_run_produces_labelled_revision_and_regeneration_keeps_edits
     assert second_task["provider"] == "chatgpt"
     second = complete(live.settings.data_dir, second_task["id"], "# Second\n\nChatGPT notes.\n")
     expect(page.locator("#notes-revision-selector option")).to_have_count(2, timeout=10_000)
-    options = page.locator("#notes-revision-selector option").all_text_contents()
-    assert any("Google Antigravity" in text for text in options)
-    assert any("ChatGPT" in text for text in options)
+    options = page.locator("#notes-revision-selector option")
+    assert options.all_text_contents() == ["Bản 2", "Bản 1"]
+    provenance = options.evaluate_all("options => options.map(option => option.title)")
+    assert any("Google Antigravity" in text for text in provenance)
+    assert any("ChatGPT" in text for text in provenance)
     page.locator("#notes-revision-selector").select_option(first["id"])
     expect(page.locator("#notes-markdown")).to_have_value(edited)
     expect(page.locator("#notes-revision-meta")).to_contain_text("Google Antigravity")

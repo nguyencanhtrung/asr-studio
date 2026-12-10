@@ -3577,3 +3577,27 @@ PR #301.
 **Compatibility.** No schema change. Upgrades behave as before. A fresh database that crashed mid-migration resumes as an upgrade and stays disabled (fail closed).
 
 **Tag / target.** Fix, data. Targets: `storage.py`, `docs/extension-stage-policy.md`, `docs/extension-automatic-processing.md`.
+
+### Workspace details: execution provenance and compact controls
+
+**Problem.** Runtime diagnostics showed the current worker's hardware default next to
+a saved transcript, which could identify Whisper while the selected transcript was
+produced by Qwen. ASR controls spread across unrelated columns, a processing
+disclosure occupied the meeting status bar, and verbose Notes version labels
+pushed toolbar actions onto another row.
+
+**Change.** Execution diagnostics use the selected transcript's recorded model and
+backend; missing historical facts remain unknown. With no transcript selected,
+the model is explicitly labeled as the current worker's model. ASR controls and
+execution metadata form aligned groups. Processing disclosures sit with their
+processing content and stay available across document tabs, keeping the tab row
+stable. Step labels use the existing UI font. The Notes picker
+shows the version alone, retains full provenance in tooltips and document details,
+and shares a desktop row with actions; narrow screens wrap the controls.
+
+**Trade-offs.** A historical transcript no longer borrows runtime facts from the
+current worker. Compact version labels defer source/provider detail to the
+existing provenance surface. No data migration or theme replacement is involved.
+
+**Tag / target.** UX, design. Targets: workspace processing details, ASR execution
+metadata, Notes version picker and toolbar.

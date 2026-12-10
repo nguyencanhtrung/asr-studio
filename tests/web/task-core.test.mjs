@@ -1269,6 +1269,34 @@ test("the runtime profile reads from the device", () => {
   assert.equal(text(none.model), "Chưa xác định");
 });
 
+test("a selected transcript uses its recorded model and backend instead of the current worker", () => {
+  const worker = { device: "cuda", compute_type: "float16", model_name: "whisper-large-v3" };
+  const qwen = { model_name: "qwen3-asr-1.7b", device: "cuda", compute_type: "bfloat16" };
+  assert.deepEqual(selectRuntime(worker, qwen), {
+    device: "cuda", backend: "GPU · CUDA · bfloat16", model: "qwen3-asr-1.7b",
+  });
+  const historical = { model_name: "whisper-small", device: "cpu", compute_type: "int8" };
+  assert.deepEqual(selectRuntime(worker, historical), {
+    device: "cpu", backend: "CPU fallback · int8", model: "whisper-small",
+  });
+  assert.deepEqual(selectRuntime(worker), {
+    device: "cuda", backend: "GPU · CUDA · float16", model: "whisper-large-v3",
+  });
+  assert.deepEqual(selectRuntime(worker, null), selectRuntime(worker));
+});
+
+test("missing historical runtime remains unknown rather than borrowing current worker facts", () => {
+  const worker = { device: "cuda", compute_type: "float16", model_name: "whisper-large-v3" };
+  const legacy = selectRuntime(worker, { model_name: "qwen3-asr-1.7b" });
+  assert.equal(legacy.device, "unavailable");
+  assert.equal(text(legacy.backend), "Chưa xác định");
+  assert.equal(legacy.model, "qwen3-asr-1.7b");
+  const missing = selectRuntime(worker, {});
+  assert.equal(text(missing.model), "Chưa xác định");
+  assert.equal(text(missing.backend), "Chưa xác định");
+  assert.equal(selectRuntime(worker, { device: "cuda" }).backend, "GPU · CUDA");
+});
+
 test("the progress bar is indeterminate without a recording length and never reads 100% early", () => {
   const view = (extra) => selectTask(initialState, { id: "m", language: "en", generation: false, generationLanguage: null, blocked: false, task: task("t", "running", extra) }).progress;
   assert.deepEqual(view({ audio_duration_seconds: null }), { known: false, fraction: 0, percent: null });
