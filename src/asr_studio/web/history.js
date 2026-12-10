@@ -3302,6 +3302,8 @@ function renderRuntimeProfile(runtime, generation = null) {
   $("#runtime-profile").dataset.device = profile.device;
   $("#runtime-backend").textContent = tr(profile.backend);
   $("#runtime-model").textContent = tr(profile.model);
+  // A selected transcript's model is already shown once, in the run metadata group.
+  $("#runtime-model").parentElement.hidden = Boolean(generation);
 }
 
 function taskStageLabel(task) {

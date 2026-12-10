@@ -120,10 +120,10 @@ def test_saved_workspace_controls_remain_compact_and_show_execution_model(
     expect(page.get_by_role("button", name=meeting_name)).to_have_count(1)
     runtime = page.locator("details.processing-details")
     runtime.locator("summary").click()
-    expect(page.locator("#runtime-model")).to_have_text("qwen3-asr-1.7b")
-    expect(page.locator("#runtime-model-label")).to_have_text(
-        "Model đã chạy" if language == "vi" else "Model used"
-    )
+    # With a transcript selected the model is shown once, in the run metadata group.
+    expect(page.locator("#asr-run-model")).to_have_text("qwen3-asr-1.7b")
+    expect(page.locator("#runtime-model")).to_be_hidden()
+    expect(page.get_by_text("qwen3-asr-1.7b", exact=True).locator("visible=true")).to_have_count(1)
     expect(page.locator("#runtime-backend")).to_have_text("GPU · CUDA · bfloat16")
     language_box = page.locator("#transcription-language").bounding_box()
     model_box = page.locator("#transcription-model").bounding_box()
@@ -151,11 +151,34 @@ def test_runtime_provenance_changes_with_history_and_keeps_legacy_backend_unknow
     page.goto(f"{live.url}/meetings/{meeting}#transcript")
     open_processing_details(page)
     page.locator("details.processing-details > summary").click()
-    expect(page.locator("#runtime-model")).to_have_text("whisper-small")
+    expect(page.locator("#asr-run-model")).to_have_text("whisper-small")
+    expect(page.locator("#runtime-model")).to_be_hidden()
     expect(page.locator("#runtime-backend")).to_have_text("Chưa xác định")
     page.locator("#generation-selector").select_option(old_generation)
-    expect(page.locator("#runtime-model")).to_have_text("qwen3-asr-1.7b")
+    expect(page.locator("#asr-run-model")).to_have_text("qwen3-asr-1.7b")
+    expect(page.locator("#runtime-model")).to_be_hidden()
     expect(page.locator("#runtime-backend")).to_have_text("GPU · CUDA · bfloat16")
+
+
+@pytest.mark.parametrize("language", ["vi", "en"])
+def test_recorded_device_without_precision_reads_precision_unknown(
+    live, signed_in, worker, language
+):
+    _context, page = signed_in(viewport={"width": 1366, "height": 1000})
+    page.evaluate("lang => localStorage.setItem('asr-studio:lang', lang)", language)
+    meeting, generation, _segments = seed_completed_transcript(live.settings.data_dir)
+    _qwen_generation(live, generation)
+    with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
+        connection.execute(
+            "UPDATE transcript_generations SET compute_type = '' WHERE id = ?", (generation,)
+        )
+    page.goto(f"{live.url}/meetings/{meeting}#transcript")
+    open_processing_details(page)
+    page.locator("details.processing-details > summary").click()
+    expect(page.locator("#runtime-backend")).to_have_text(
+        "GPU · CUDA · "
+        + ("Precision unknown" if language == "en" else "Chưa xác định độ chính xác")
+    )
 
 
 @pytest.mark.parametrize("width", [1366, 390])
@@ -210,6 +233,7 @@ def test_notes_task_details_toggle_from_every_tab_without_moving_the_tab_row(
     _context, page = signed_in(viewport={"width": width, "height": 1000})
     meeting, _revision, _snapshot, _segments = _seed_saved_notes(live.settings.data_dir)
     page.goto(f"{live.url}/meetings/{meeting}#notes")
+    expect(page.locator("#meeting-tab-notes")).to_be_visible(timeout=20_000)
     toggle = page.locator("#processing-details-toggle")
     details = page.locator("#notes-task-details")
     page.evaluate("document.fonts.ready")
