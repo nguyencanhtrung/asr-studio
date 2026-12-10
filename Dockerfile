@@ -61,6 +61,14 @@ RUN apt-get update \
     && install -m 0755 /tmp/agy/antigravity /usr/local/bin/agy
 
 FROM python-base AS runtime
+# Upgrade Ubuntu packages only (the CUDA repo is left out) so installed versions match the archive Sources indexes.
+ARG APT_REFRESH_DATE=unset
+RUN echo "apt refresh: ${APT_REFRESH_DATE}" \
+    && mkdir /tmp/ubuntu-sources \
+    && cp /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu-sources/ \
+    && apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources update \
+    && apt-get -o Dir::Etc::SourceParts=/tmp/ubuntu-sources upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /tmp/ubuntu-sources
 ARG VCS_REF=unknown
 ENV PATH="/app/.venv/bin:${PATH}" \
     LD_LIBRARY_PATH="/opt/asr-media/lib:${LD_LIBRARY_PATH}" \

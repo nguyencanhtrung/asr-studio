@@ -153,6 +153,12 @@ def test_provider_volume_is_created_for_runtime_uid_and_default_server_suppresse
     )
     assert '"--no-access-log"]' in dockerfile
     assert "ARG VCS_REF=unknown" in dockerfile
+    runtime = dockerfile.split("AS runtime", 1)[1]
+    upgrade = runtime.index("upgrade -y --no-install-recommends")
+    assert runtime.index("ARG APT_REFRESH_DATE=") < upgrade < runtime.index("ARG VCS_REF")
+    assert "Dir::Etc::SourceParts=/tmp/ubuntu-sources" in runtime
+    assert "ubuntu.sources" in runtime and "cuda.list" not in runtime
+    assert "APT_REFRESH_DATE" not in dockerfile.split("AS runtime", 1)[0]
     assert 'LABEL org.opencontainers.image.revision="${VCS_REF}"' in dockerfile
     assert "HF_HUB_DISABLE_TELEMETRY=1" in dockerfile
     assert "PYANNOTE_METRICS_ENABLED=0" in dockerfile
