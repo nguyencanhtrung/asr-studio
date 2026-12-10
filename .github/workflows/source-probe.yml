@@ -11,7 +11,7 @@ name: Release source probe
       source_ref:
         description: Source tag or commit to inspect
         required: true
-        default: v0.2.4
+        default: main
         type: string
 
 permissions:
@@ -34,10 +34,18 @@ jobs:
       - name: Check out application source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.source_ref || 'v0.2.4' }}
+          ref: ${{ inputs.source_ref || github.event.pull_request.head.sha }}
           path: source
       - name: Build the exact system package layer
-        run: docker build --target system-runtime --build-arg "APT_REFRESH_DATE=$(date -u +%F)" --tag asr-source-probe:base source
+        run: |
+          if grep -q 'AS system-runtime' source/Dockerfile; then
+            target=system-runtime
+          else
+            target=python-base
+          fi
+          echo "Building target ${target}"
+          docker build --target "${target}" --build-arg "APT_REFRESH_DATE=$(date -u +%F)" \
+            --tag asr-source-probe:base source
       - name: Collect source with blocker details
         env:
           SOURCE_RETRY_BUDGET_SECONDS: "420"
