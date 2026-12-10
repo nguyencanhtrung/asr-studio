@@ -39,6 +39,8 @@ jobs:
       - name: Build the exact system package layer
         run: docker build --target python-base --tag asr-source-probe:base source
       - name: Collect source with blocker details
+        env:
+          SOURCE_RETRY_BUDGET_SECONDS: "420"
         run: |
           mkdir -p "${RUNNER_TEMP}/source-probe"
           docker run --rm --network none --entrypoint python3 -i asr-source-probe:base - --system-only \

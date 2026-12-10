@@ -15,6 +15,11 @@ sources = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(sources)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_retry_budget(monkeypatch):
+    monkeypatch.setattr(sources, "_retry_deadline", None)
+
+
 def test_control_parser_retains_multiline_source_checksums():
     raw = (
         "Package: example\nVersion: 1\nChecksums-Sha256: abc 12 example.dsc\n"
@@ -231,8 +236,8 @@ def test_source_download_retry_is_bounded(monkeypatch, tmp_path):
             "https://example.invalid/source.tar.xz", destination, None, offline=False
         )
 
-    assert len(calls) == 3
-    assert delays == [1, 2]
+    assert len(calls) == 6
+    assert delays == [5, 10, 20, 40, 60]
     assert not destination.exists()
     assert not list(tmp_path.glob("*.download"))
 
@@ -257,24 +262,80 @@ def test_source_download_does_not_retry_missing_files(monkeypatch, tmp_path):
     assert len(calls) == 1
 
 
-def test_source_download_keeps_checksum_mismatch_blocked(monkeypatch, tmp_path):
+def test_source_download_retries_after_bad_gateway(monkeypatch, tmp_path):
+    import io
+    import urllib.error
+
+    calls = []
+
+    def urlopen(request, **_kwargs):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(request.full_url, 502, "Bad Gateway", None, None)
+        return io.BytesIO(b"ok")
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sources, "retry_sleep", lambda _: None)
+
+    report = sources.download_checked(
+        "https://example.invalid/source", tmp_path / "source", None, offline=False
+    )
+
+    assert report["bytes"] == 2
+    assert len(calls) == 2
+
+
+def test_source_download_replaces_a_checksum_mismatch(monkeypatch, tmp_path):
+    import hashlib
+    import io
+
+    payload = b"good source bytes"
+    calls = []
+    delays = []
+
+    def urlopen(request, **_kwargs):
+        calls.append(request.full_url)
+        return io.BytesIO(b"<html>error page</html>" if len(calls) == 1 else payload)
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sources, "retry_sleep", delays.append)
+    destination = tmp_path / "source"
+
+    report = sources.download_checked(
+        "https://example.invalid/source",
+        destination,
+        hashlib.sha256(payload).hexdigest(),
+        offline=False,
+    )
+
+    assert report["validated"] is True
+    assert destination.read_bytes() == payload
+    assert len(calls) == 2
+    assert delays == [5]
+
+
+def test_source_download_checksum_mismatch_is_bounded(monkeypatch, tmp_path):
     import io
 
     calls = []
+    delays = []
 
     def urlopen(request, **_kwargs):
         calls.append(request.full_url)
         return io.BytesIO(b"wrong source bytes")
 
     monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(sources, "retry_sleep", lambda _: pytest.fail("bad hashes stay blocked"))
+    monkeypatch.setattr(sources, "retry_sleep", delays.append)
+    destination = tmp_path / "source"
 
     with pytest.raises(sources.CollectionError, match="sha256 mismatch"):
         sources.download_checked(
-            "https://example.invalid/source", tmp_path / "source", "0" * 64, offline=False
+            "https://example.invalid/source", destination, "0" * 64, offline=False
         )
 
-    assert len(calls) == 1
+    assert len(calls) == 6
+    assert delays == [5, 10, 20, 40, 60]
+    assert not destination.exists()
 
 
 def test_source_retry_discards_a_partial_download(monkeypatch, tmp_path):
@@ -307,5 +368,76 @@ def test_source_retry_discards_a_partial_download(monkeypatch, tmp_path):
 
     assert report["validated"] is True
     assert destination.read_bytes() == payload
+    assert len(calls) == 2
+    assert not list(tmp_path.glob("*.download"))
+
+
+def test_source_download_offline_checksum_mismatch_is_final(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        sources.urllib.request, "urlopen", lambda *_a, **_k: pytest.fail("offline fetched")
+    )
+    monkeypatch.setattr(sources, "retry_sleep", lambda _: pytest.fail("offline retried"))
+    destination = tmp_path / "source"
+    destination.write_bytes(b"bad")
+
+    with pytest.raises(sources.ChecksumMismatch):
+        sources.download_checked(
+            "https://example.invalid/source", destination, "0" * 64, offline=True
+        )
+
+    assert destination.exists()
+
+
+def test_source_download_retry_budget_stops_retrying(monkeypatch, tmp_path):
+    import urllib.error
+
+    calls = []
+    now = [1000.0]
+
+    def urlopen(request, **_kwargs):
+        calls.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 503, "Unavailable", None, None)
+
+    def sleep(delay):
+        now[0] += delay
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sources, "retry_sleep", sleep)
+    monkeypatch.setattr(sources, "retry_clock", lambda: now[0])
+    monkeypatch.setattr(sources, "RETRY_BUDGET_SECONDS", 12.0)
+
+    with pytest.raises(sources.CollectionError, match="HTTP Error 503"):
+        sources.download_checked("https://example.invalid/a", tmp_path / "a", None, offline=False)
+    first = len(calls)
+    with pytest.raises(sources.CollectionError, match="HTTP Error 503"):
+        sources.download_checked("https://example.invalid/b", tmp_path / "b", None, offline=False)
+
+    assert first == 3  # sleeps 5 + 10 pass the 12 s budget
+    assert len(calls) == first + 1  # budget already spent: no retry for other files
+
+
+def test_source_download_retries_a_truncated_read(monkeypatch, tmp_path):
+    import http.client
+    import io
+
+    calls = []
+
+    class Truncated(io.BytesIO):
+        def read(self, *_args):
+            raise http.client.IncompleteRead(b"par", 10)
+
+    def urlopen(request, **_kwargs):
+        calls.append(request.full_url)
+        return Truncated() if len(calls) == 1 else io.BytesIO(b"whole")
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sources, "retry_sleep", lambda _: None)
+    destination = tmp_path / "source"
+
+    report = sources.download_checked(
+        "https://example.invalid/source", destination, None, offline=False
+    )
+
+    assert report["bytes"] == 5
     assert len(calls) == 2
     assert not list(tmp_path.glob("*.download"))

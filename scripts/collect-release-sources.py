@@ -14,20 +14,41 @@ import argparse
 import gzip
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
 import shutil
 import sys
 import tarfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from time import monotonic as retry_clock
 from time import sleep as retry_sleep
 
 DEFAULT_TIMEOUT = 180
+DOWNLOAD_ATTEMPTS = 6
+# Shared across threads: once the first retry starts, all retrying stops after this many
+# seconds so a sustained outage still ends with a written blocker report.
+RETRY_BUDGET_SECONDS = float(os.environ.get("SOURCE_RETRY_BUDGET_SECONDS", "900"))
+_retry_deadline: float | None = None
+_retry_lock = threading.Lock()
+
+
+def retry_budget_spent() -> bool:
+    global _retry_deadline
+    with _retry_lock:
+        now = retry_clock()
+        # The first call starts the shared clock.
+        if _retry_deadline is None:
+            _retry_deadline = now + RETRY_BUDGET_SECONDS
+        return now >= _retry_deadline
+
+
 SUITES = {
     "noble": "https://archive.ubuntu.com/ubuntu",
     "noble-updates": "https://archive.ubuntu.com/ubuntu",
@@ -69,6 +90,10 @@ LAUNCHPAD_SOURCE_ALIASES = {
 
 class CollectionError(RuntimeError):
     """A source artifact could not be proved."""
+
+
+class ChecksumMismatch(CollectionError):
+    """Downloaded or existing bytes do not match the expected sha256."""
 
 
 def sha256_path(path: Path) -> str:
@@ -116,12 +141,19 @@ def _download_checked_once(
             ):
                 shutil.copyfileobj(response, stream)
             os.replace(temporary, destination)
-        except (OSError, urllib.error.URLError, urllib.error.HTTPError) as exc:
+        except (
+            OSError,
+            http.client.HTTPException,
+            urllib.error.URLError,
+            urllib.error.HTTPError,
+        ) as exc:
             temporary.unlink(missing_ok=True)
             raise CollectionError(f"download failed for {url}: {exc}") from exc
     actual = sha256_path(destination)
     if expected_sha256 and actual != expected_sha256:
-        raise CollectionError(
+        if not offline:
+            destination.unlink(missing_ok=True)
+        raise ChecksumMismatch(
             f"sha256 mismatch for {url}: expected {expected_sha256}, got {actual}"
         )
     return {
@@ -147,13 +179,27 @@ def download_checked(
             return _download_checked_once(url, destination, expected_sha256, offline=offline)
         except CollectionError as error:
             cause = error.__cause__
-            retryable = isinstance(cause, (urllib.error.URLError, TimeoutError, ConnectionError))
-            if isinstance(cause, urllib.error.HTTPError):
+            if isinstance(error, ChecksumMismatch):
+                retryable = not offline
+            elif isinstance(cause, urllib.error.HTTPError):
                 retryable = cause.code in {408, 429, 500, 502, 503, 504}
-            if not retryable or attempt >= 3:
+            else:
+                retryable = isinstance(
+                    cause,
+                    (
+                        urllib.error.URLError,
+                        http.client.HTTPException,
+                        TimeoutError,
+                        ConnectionError,
+                    ),
+                )
+            if not retryable or attempt >= DOWNLOAD_ATTEMPTS or retry_budget_spent():
                 raise
-            print(f"Retrying source download ({attempt + 1}/3): {url}", file=sys.stderr)
-            retry_sleep(attempt)
+            print(
+                f"Retrying source download ({attempt + 1}/{DOWNLOAD_ATTEMPTS}): {url}",
+                file=sys.stderr,
+            )
+            retry_sleep(min(60, 5 * 2 ** (attempt - 1)))
             attempt += 1
 
 
