@@ -338,8 +338,8 @@ def test_check_script_modes_and_single_native_extension_command():
         assert f"{mode})" in script
     assert script.count("xvfb-run") == 1
     for arm in (
-        "--fast) run_fast ;;",
-        "--quick) run_quick ;;",
+        '--fast) no_extra_args "$@"; run_fast ;;',
+        '--quick) no_extra_args "$@"; run_quick ;;',
         '--integration) run_integration "$@" ;;',
         '--native-extension) run_native_extension "$@" ;;',
     ):
@@ -362,12 +362,63 @@ def test_check_script_modes_and_single_native_extension_command():
     assert "unknown mode" in unknown.stderr
     quick = script[script.index("run_quick() {") : script.index("# Runtime probes")]
     integration = script[script.index("run_integration() {") : script.index("# One disposable")]
-    for needle in ("check-workflows.sh", "ruff check", "ruff format --check", "node --test"):
-        assert needle in quick and needle not in integration
-    assert "pytest" in integration and "docker compose config --quiet" in integration
-    assert "pytest" not in quick and "docker" not in quick
+    # Every old check appears exactly once, in the function that owns it.
+    owned = {
+        "quick": (
+            quick,
+            (
+                "./scripts/check-shell-syntax.sh",
+                "python3 scripts/check-environment.py --cache-only",
+                "uv sync --all-groups --locked",
+                "./scripts/check-workflows.sh",
+                "uv run --no-sync ruff check src tests scripts",
+                "uv run --no-sync ruff format --check src tests scripts",
+                "find src/asr_studio/web -type f -name '*.js' -print | while",
+                "find extensions/chrome -maxdepth 1 -type f -name '*.js' -print | while",
+                "node --test 'tests/web/*.test.mjs' 'extensions/chrome/tests/*.test.mjs'",
+            ),
+        ),
+        "integration": (
+            integration,
+            (
+                "uv run --no-sync python scripts/check-environment.py\n",
+                'uv run --no-sync pytest "$@"',
+                "docker compose config --quiet",
+            ),
+        ),
+    }
+    for name, (body, commands) in owned.items():
+        other = integration if name == "quick" else quick
+        for command in commands:
+            assert body.count(command) == 1, (name, command)
+            assert command not in other, (name, command)
+    assert quick.count("node --check") == 2
+    assert quick.count("done") == 2 and "pytest" not in quick and "docker" not in quick
     full = script[script.index("'')") :]
     assert full.index("run_quick") < full.index("run_integration")
+    for mode in ("--fast", "--quick"):
+        extra = run(mode, "unexpected")
+        assert extra.returncode == 2 and "takes no arguments" in extra.stderr
+
+
+def test_quick_extension_syntax_check_fails_on_a_broken_file(tmp_path):
+    script = (ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+    start = script.index("    find extensions/chrome")
+    loop = script[start : script.index("    # Node 24", start)]
+    (tmp_path / "extensions" / "chrome").mkdir(parents=True)
+    (tmp_path / "extensions" / "chrome" / "ok.js").write_text("const a = 1;\n")
+    runner = f"set -eu\n{loop}echo reached-end\n"
+
+    def run_loop():
+        return subprocess.run(
+            ["sh", "-c", runner], cwd=tmp_path, capture_output=True, text=True, check=False
+        )
+
+    assert run_loop().returncode == 0
+    (tmp_path / "extensions" / "chrome" / "broken.js").write_text("const = ;\n")
+    broken = run_loop()
+    assert broken.returncode != 0
+    assert "reached-end" not in broken.stdout
 
 
 def test_quick_check_runs_before_media_tools_and_browser_install():

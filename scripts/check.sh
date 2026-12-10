@@ -26,7 +26,9 @@ run_quick() {
     find src/asr_studio/web -type f -name '*.js' -print | while IFS= read -r javascript_file; do
         node --check "$javascript_file"
     done
-    find extensions/chrome -maxdepth 1 -type f -name '*.js' -exec node --check {} \;
+    find extensions/chrome -maxdepth 1 -type f -name '*.js' -print | while IFS= read -r javascript_file; do
+        node --check "$javascript_file"
+    done
     # Node 24 treats a directory argument as a module path, so pass a glob.
     node --test 'tests/web/*.test.mjs' 'extensions/chrome/tests/*.test.mjs'
 }
@@ -44,14 +46,22 @@ run_native_extension() {
         uv run --no-sync pytest -q "$@"
 }
 
+no_extra_args() {
+    if [ "$#" -gt 0 ]; then
+        echo "check.sh: $mode takes no arguments" >&2
+        usage
+        exit 2
+    fi
+}
+
 mode="${1:-}"
 if [ "$#" -gt 0 ]; then
     shift
 fi
 
 case "$mode" in
---fast) run_fast ;;
---quick) run_quick ;;
+--fast) no_extra_args "$@"; run_fast ;;
+--quick) no_extra_args "$@"; run_quick ;;
 --integration) run_integration "$@" ;;
 --native-extension) run_native_extension "$@" ;;
 '')

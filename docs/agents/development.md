@@ -61,8 +61,9 @@ UV_CACHE_DIR=/tmp/asr-uv-cache .venv/bin/python scripts/check-environment.py
 ```
 
 `check.sh --quick` checks cache access before dependency synchronization and
-`--integration` runs the remaining probes before pytest. Probes are isolated from application state and live models;
-they do not change sandbox permissions or application configuration.
+`--integration` runs the remaining probes before pytest. Probes are isolated from
+application state and live models; they do not change sandbox permissions or
+application configuration.
 
 ## AGY adapter contract
 

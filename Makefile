@@ -6,7 +6,6 @@
 
 UV_RUN := uv run --no-sync
 NODE_TESTS := 'tests/web/*.test.mjs' 'extensions/chrome/tests/*.test.mjs'
-XVFB := xvfb-run -a -s '-screen 0 1280x1024x24'
 ARGS ?=
 
 .PHONY: help venv browsers env start update key fast check lint format test test-browser test-ci \
@@ -60,8 +59,8 @@ test-web: ## Node tests for the web app and the Chrome extension
 	node --test $(NODE_TESTS)
 
 test-extension: ## Native Chrome extension tests under Xvfb
-	ASR_RUN_EXTENSION_TESTS=1 ASR_EXTENSION_DISPOSABLE_XVFB=1 $(XVFB) \
-		$(UV_RUN) pytest -q tests/test_browser_extension_capture.py \
+	ASR_RUN_EXTENSION_TESTS=1 ASR_EXTENSION_DISPOSABLE_XVFB=1 ./scripts/check.sh --native-extension \
+		tests/test_browser_extension_capture.py \
 		tests/test_browser_extension_pairing_refresh.py $(ARGS)
 
 agy-offline: ## Run the pinned, network-disabled AGY qualification contract
