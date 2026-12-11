@@ -769,7 +769,7 @@ ROUTINE_NOTES_STATUS = {
 
 
 @pytest.mark.parametrize("language", ["vi", "en"])
-@pytest.mark.parametrize("width", [700, 820, 1024, 1280])
+@pytest.mark.parametrize("width", [390, 700, 820, 1024, 1280, 1440])
 def test_meeting_status_row_and_start_button_stay_put_while_notes_status_resolves(
     live, signed_in, fake_notes_provider, width, language
 ):
