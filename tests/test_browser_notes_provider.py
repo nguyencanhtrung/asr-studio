@@ -762,6 +762,29 @@ def test_complete_pending_retry_survives_choice_reload_between_pointer_events(
             route.fulfill(status=500, json={"detail": {"code": "x", "message": "x"}})
 
 
+def test_meeting_status_row_keeps_its_height_while_notes_status_resolves(
+    live, signed_in, fake_notes_provider
+):
+    _context, page = signed_in()
+    meeting_id, _generation, _ = seed_completed_transcript(live.settings.data_dir)
+    mock_providers(page, live)
+    page.add_init_script(
+        """document.addEventListener('DOMContentLoaded', () => {
+            window.__statusBarHeights = new Set();
+            new ResizeObserver((entries) => {
+                for (const { contentRect: { height } } of entries) {
+                    if (height > 0) window.__statusBarHeights.add(Math.round(height));
+                }
+            }).observe(document.querySelector('#meeting-status-bar'));
+        });"""
+    )
+    page.goto(f"{live.url}/meetings/{meeting_id}#notes")
+    expect(page.locator("#status-notes")).to_contain_text("Chưa có")
+    expect(page.locator("#count-segments")).to_be_visible()
+    page.wait_for_timeout(300)
+    assert len(page.evaluate("[...window.__statusBarHeights]")) == 1
+
+
 def test_incomplete_pending_request_waits_for_choice_loading_before_completion(
     live, signed_in, fake_notes_provider
 ):
