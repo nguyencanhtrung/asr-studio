@@ -627,12 +627,6 @@ function showNotesSourceTab({ meetingId, snapshotId, segmentId, group }) {
   return true;
 }
 
-// The count pills share the status row, whose wrapping depends on the Notes status text. Show them only
-// once Notes status is known, so the row never changes height when "Đang kiểm tra" resolves.
-function syncCountPills() {
-  $("#meeting-count-pills").hidden = !($("#meeting-count-pills").dataset.ready && nav().notes.known);
-}
-
 // The tab names what its panel holds: how many segments, and how many of them ask for a second look.
 function renderTabCounts(generation) {
   const segments = generation && Array.isArray(generation.segments) ? generation.segments : null;
@@ -643,8 +637,7 @@ function renderTabCounts(generation) {
     count.textContent = "";
     tab.removeAttribute("aria-label");
     tab.removeAttribute("title");
-    delete pills.dataset.ready;
-    syncCountPills();
+    pills.hidden = true;
     return;
   }
   const review = segments.filter(needsReview).length;
@@ -654,8 +647,7 @@ function renderTabCounts(generation) {
   tab.setAttribute("aria-label", t("Transcript & bản ghi") + " " + full);
   tab.title = full;
   const speakers = Array.isArray(generation.speakers) ? generation.speakers.length : 0;
-  pills.dataset.ready = "true";
-  syncCountPills();
+  pills.hidden = false;
   $("#count-segments").lastElementChild.textContent = t("{count} đoạn transcript", { count: segments.length });
   const reviewPill = $("#count-review");
   reviewPill.dataset.state = review ? "warning" : "done";
@@ -1386,7 +1378,6 @@ function renderAutomaticProcessing(processing) {
 }
 
 function renderMeetingProcessingStatus(task, generation, processing = store.getState().processing) {
-  syncCountPills();
   const meeting = nav().meeting;
   const info = recordingInfo(meeting);
   renderRecordingStatus(meeting, nav());

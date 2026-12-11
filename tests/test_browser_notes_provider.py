@@ -762,27 +762,53 @@ def test_complete_pending_retry_survives_choice_reload_between_pointer_events(
             route.fulfill(status=500, json={"detail": {"code": "x", "message": "x"}})
 
 
-def test_meeting_status_row_keeps_its_height_while_notes_status_resolves(
-    live, signed_in, fake_notes_provider
+ROUTINE_NOTES_STATUS = {
+    "vi": ["Đang kiểm tra", "Chưa có", "Đang tạo", "Đang dừng", "Thất bại", "Đã hủy"],
+    "en": ["Checking", "Not yet", "Generating", "Stopping", "Failed", "Canceled"],
+}
+
+
+@pytest.mark.parametrize("language", ["vi", "en"])
+@pytest.mark.parametrize("width", [700, 820, 1024, 1280])
+def test_meeting_status_row_and_start_button_stay_put_while_notes_status_resolves(
+    live, signed_in, fake_notes_provider, width, language
 ):
     _context, page = signed_in()
     meeting_id, _generation, _ = seed_completed_transcript(live.settings.data_dir)
     mock_providers(page, live)
+    page.set_viewport_size({"width": width, "height": 800})
+    page.add_init_script(f"localStorage.setItem('asr-studio:lang', '{language}')")
     page.add_init_script(
-        """document.addEventListener('DOMContentLoaded', () => {
-            window.__statusBarHeights = new Set();
-            new ResizeObserver((entries) => {
-                for (const { contentRect: { height } } of entries) {
-                    if (height > 0) window.__statusBarHeights.add(Math.round(height));
-                }
-            }).observe(document.querySelector('#meeting-status-bar'));
-        });"""
+        """window.__rowHeights = new Set();
+        window.__startTops = new Set();
+        const sample = () => {
+            const bar = document.querySelector('#meeting-status-bar');
+            const start = document.querySelector('#notes-start');
+            const barHeight = bar ? bar.getBoundingClientRect().height : 0;
+            const startRect = start ? start.getBoundingClientRect() : null;
+            if (barHeight > 0) window.__rowHeights.add(Math.round(barHeight));
+            if (startRect && startRect.height > 0) {
+                window.__startTops.add(Math.round(startRect.top));
+            }
+            requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);"""
     )
     page.goto(f"{live.url}/meetings/{meeting_id}#notes")
-    expect(page.locator("#status-notes")).to_contain_text("Chưa có")
     expect(page.locator("#count-segments")).to_be_visible()
-    page.wait_for_timeout(300)
-    assert len(page.evaluate("[...window.__statusBarHeights]")) == 1
+    expect(page.locator("#notes-start")).to_be_enabled()
+    page.wait_for_timeout(500)
+    # Routine status changes that follow (idle, active, ended) must not move the row either.
+    for label in ROUTINE_NOTES_STATUS[language]:
+        page.evaluate(
+            "(label) => { document.querySelector('#status-notes').lastElementChild.textContent"
+            " = 'Notes · ' + label; }",
+            label,
+        )
+        page.wait_for_timeout(60)
+    assert page.evaluate("[...window.__rowHeights]") != []
+    assert len(page.evaluate("[...window.__rowHeights]")) == 1
+    assert len(page.evaluate("[...window.__startTops]")) == 1
 
 
 def test_incomplete_pending_request_waits_for_choice_loading_before_completion(
