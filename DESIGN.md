@@ -311,6 +311,7 @@ Corners are compact and engineered: controls use the small radius, content panel
 
 - **Shape:** One wrapping row of three flat chips under the date and language: Bản ghi, Transcript, Notes (13px, one-pixel hairline, small radius, surface fill). Each holds a 6px status dot and one short line, for example "Transcript · Đang chép lời" or "Notes · 2 bản".
 - **State:** The words carry the state; the dot (neutral, success, accent, warning, danger) only repeats it. It is a plain list, not a live region.
+- **Counts:** From 681px up, the transcript counts sit on their own row under the status chips. The Notes chip reserves the width of its widest routine label, so page load does not move the row.
 
 ### Player
 

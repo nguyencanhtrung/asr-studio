@@ -514,6 +514,18 @@ def test_the_card_sits_in_the_transcript_surface_clear_of_the_bottom_dock(
     # The card belongs to the transcript surface before the reading/context workspace. The
     # transport is a fixed bottom dock, so its visual rect cannot be used as the card's
     # preceding-flow box. Verify the panel ownership and the real visibility clearance instead.
+    # The product reveals the source row after the chip click. Wait until that scroll has
+    # settled (scrollY unchanged for several frames) and read the layout from there, not from
+    # scroll zero, where the card's position just follows the header height.
+    page.wait_for_function(
+        """() => {
+          const state = window.__settleScroll || (window.__settleScroll = { y: null, frames: 0 });
+          if (state.y === window.scrollY) state.frames += 1;
+          else { state.y = window.scrollY; state.frames = 0; }
+          return state.frames >= 5;
+        }""",
+        polling="raf",
+    )
     layout = page.evaluate(
         """() => {
           const card = document.querySelector("#notes-source-view");

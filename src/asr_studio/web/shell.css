@@ -3884,6 +3884,18 @@ textarea:focus-visible {
   flex: 0 1 auto;
 }
 
+/* Counts keep their own row so the Notes status text never decides where they wrap. */
+@media (min-width: 681px) {
+  .meeting-status-bar .meeting-count-pills {
+    flex-basis: 100%;
+  }
+
+  /* Reserve the widest routine Notes label (vi and en) so the strip wraps the same way while it resolves. */
+  .meeting-status-bar #status-notes {
+    min-inline-size: 10.5rem;
+  }
+}
+
 /* Phones: the meeting header, details and status strip pack tightly so the notes are reached on the first screen. */
 @media (max-width: 680px) {
   .meeting-view { padding-top: 14px; }
