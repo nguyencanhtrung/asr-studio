@@ -62,25 +62,6 @@ on the CPU otherwise.
   with a token link. Audio and models stay on the host. Notes send the transcript to the provider
   you connect. Containers can reach the internet; see [Network access](docs/user-guide.md#network-access).
 
-<p align="center">
-  <img src="docs/assets/readme/transcript.png" alt="Transcript with named speakers and mixed English and Vietnamese" width="900">
-</p>
-
-<p align="center">
-  <img src="docs/assets/readme/settings-asr.png" alt="Settings, ASR Model section: choose the default model and install models" width="640">
-</p>
-
-<details>
-<summary><strong>Giao diện tiếng Việt</strong></summary>
-<br>
-<p align="center">
-  <img src="docs/assets/readme/transcript-vi.png" alt="Transcript bằng giao diện tiếng Việt, có tên người nói" width="900">
-</p>
-<p align="center">
-  <img src="docs/assets/readme/settings-asr-vi.png" alt="Cài đặt, mục ASR Model: chọn model mặc định và cài model" width="640">
-</p>
-</details>
-
 ## Prerequisites
 
 - Docker Engine with Docker Compose 2.30 or later
