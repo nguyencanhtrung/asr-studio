@@ -48,10 +48,7 @@ FIXED_NOW = "2026-10-21T10:00:00+00:00"
 LANGUAGES = (("en", ""), ("vi", "-vi"))  # interface language, and the file name's suffix
 
 
-PAGES = (
-    ("#notes", "meeting-notes", "#notes-saved-work"),
-    ("#transcript", "transcript", "#transcript-segments > li"),
-)
+PAGES = (("#notes", "meeting-notes", "#notes-saved-work"),)
 
 
 class LocalServer:
@@ -349,31 +346,6 @@ def capture(server: LocalServer, meeting_id: str, output_dir: Path) -> list[str]
                 page.set_viewport_size(VIEWPORT)
                 filenames.append(filename)
 
-            keep_alive(server.settings)
-            page.set_viewport_size({"width": VIEWPORT["width"], "height": 1500})  # every row fits
-            page.locator("#settings-open").click()
-            page.locator("#settings-tab-asr").click()
-            page.wait_for_selector("#asr-models button[data-action]", timeout=10_000)
-            # The dialog scrolls at any height; the picture shows every row instead.
-            page.evaluate(
-                """() => {
-                  const dialog = document.querySelector("#connections-dialog");
-                  let node = document.querySelector("#settings-panel-asr");
-                  while (node && node !== dialog.parentElement) {
-                    node.style.height = "fit-content";
-                    node.style.maxHeight = "none";
-                    node.style.overflow = "visible";
-                    node = node.parentElement;
-                  }
-                }"""
-            )
-            page.mouse.move(0, 0)  # no row looks hovered
-            page.evaluate("document.fonts.ready")
-            filename = f"settings-asr{suffix}.png"
-            page.locator("#connections-dialog").screenshot(
-                path=str(output_dir / filename), animations="disabled"
-            )
-            filenames.append(filename)
             context.close()
         browser.close()
 
