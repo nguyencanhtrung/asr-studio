@@ -132,7 +132,7 @@ def test_processing_reentry_reconciles_a_second_clients_saved_owner(live, signed
     reader.get_by_role("tab", name="Xử lý tự động").click()
 
     expect(summary).to_contain_text(f"{NEW_MODEL} · effort high", timeout=3500)
-    expect(summary).not_to_contain_text("khác recipe workflow")
+    expect(summary).not_to_contain_text("khác cài đặt xử lý tự động")
     assert len(catalog_calls) == catalog_count
     if local_draft:
         expect(language).to_have_value("vi")
@@ -176,7 +176,7 @@ def test_processing_reentry_shows_real_antigravity_drift_until_explicit_adoption
     assert _processing_request(owner, "/api/processing-preferences")["notes"]["model"] == older
     reader.get_by_role("tab", name="Xử lý tự động").click()
     expect(summary).to_contain_text(f"{newer} · effort medium", timeout=3500)
-    expect(summary).to_contain_text("khác recipe workflow")
+    expect(summary).to_contain_text("khác cài đặt xử lý tự động")
     expect(save).to_be_enabled()
 
     with reader.expect_response(
@@ -274,7 +274,7 @@ def test_in_flight_automation_owner_read_is_overtaken_by_confirmed_owner_save(li
     expect(summary).to_contain_text(f"{NEW_MODEL} · effort high")
     expect(save).to_be_disabled()
     assert not any(
-        "khác recipe workflow" in text for text in reader.evaluate("window.ownerMessages")
+        "khác cài đặt xử lý tự động" in text for text in reader.evaluate("window.ownerMessages")
     )
     assert len(catalog_calls) == 1
 

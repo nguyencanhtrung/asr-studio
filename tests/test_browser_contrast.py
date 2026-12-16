@@ -74,6 +74,42 @@ SPECIMENS = """
       <strong data-text>Qwen</strong>
       <span class="asr-badge" data-kind="status" data-text>Cần GPU NVIDIA</span></div></li>
   </ul>
+  <div id="processing-attention" class="processing-attention" data-tone="neutral">
+    <p class="processing-attention-title" data-text>Bản ghi bị gián đoạn</p>
+    <p class="processing-attention-message" data-text>Chỉ phần đã ghi được lưu.</p>
+    <p class="processing-attention-diff" data-text>Cài đặt đã đổi sau khi ghi: Model ASR</p>
+    <div class="processing-attention-actions">
+      <button type="button" class="primary-button" data-text>Chép lời phần đã ghi</button>
+      <button type="button" class="secondary-button" data-text>Dùng cài đặt mới nhất</button>
+      <button type="button" class="text-button" data-text>Hủy xử lý tự động</button>
+    </div>
+  </div>
+  <div class="processing-attention" data-tone="info">
+    <p class="processing-attention-title" data-text>Tạm giữ xử lý tự động</p>
+    <p class="processing-attention-message" data-text>Máy chủ đang tạm dừng xử lý tự động.</p>
+    <div class="processing-attention-actions">
+      <button type="button" class="secondary-button" data-text>Cách bật</button>
+    </div>
+  </div>
+  <div class="processing-attention" data-tone="danger">
+    <p class="processing-attention-title" data-text>Xử lý tự động gặp lỗi</p>
+    <p class="processing-attention-message" data-text>Không thể đọc trạng thái xử lý tự động.</p>
+  </div>
+  <div class="processing-details-slot">
+    <button type="button" class="meeting-details-toggle" data-text>Chi tiết xử lý</button>
+    <span class="processing-summary" data-text>Đang tạo notes</span>
+  </div>
+  <div class="processing-details-panel">
+    <p class="automatic-processing-source" data-text>Transcript đã chọn · nội dung phiên bản 1</p>
+    <p class="automatic-processing-step-reason" data-text>Notes đang tắt trong cài đặt.</p>
+  </div>
+  <div class="stage-policy-gate">
+    <span class="stage-policy-gate-badge" data-state="disabled" data-text>Tạm dừng</span>
+    <span class="stage-policy-gate-reason" data-text>Lý do: execution_not_ready.</span>
+    <pre class="stage-policy-command"><code data-text>docker compose exec -T app
+      python -m asr_studio.cli stage-policy enable
+      --acknowledge-old-processes-stopped --json</code></pre>
+  </div>
 </section>
 """
 

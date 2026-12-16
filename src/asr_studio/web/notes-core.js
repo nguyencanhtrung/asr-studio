@@ -4611,6 +4611,9 @@ function taskView(state, data) {
       : t("Đang kiểm tra worker vì heartbeat tác vụ notes đã cũ.");
   }
   return {
+    taskId: task.id,
+    rawStatus: task.status,
+    elapsedSeconds: Math.max(0, Number(task.elapsed_seconds) || 0),
     status,
     elapsed: t("Đã chạy {n} giây", { n: Math.max(0, Number(task.elapsed_seconds) || 0).toFixed(1) }),
     providerModel: [name, task.model, effort].filter(Boolean),

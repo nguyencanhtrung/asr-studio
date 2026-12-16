@@ -313,8 +313,8 @@ def test_transcript_tab_holds_the_recording_block_and_the_transcript_with_counts
     label = page.locator(TRANSCRIPT_TAB)
     expect(label).to_have_text("Transcript & bản ghi 3")
     expect(label).to_have_accessible_name("Transcript & bản ghi 3 đoạn · 2 cần kiểm tra")
-    # The status bar repeats the counts as pills, and the header names the workspace and the source.
-    expect(page.locator("#count-segments")).to_have_text("3 đoạn transcript")
+    # The status bar keeps the review count pill when needed and removes #count-segments.
+    assert page.locator("#count-segments").count() == 0
     expect(page.locator("#count-review")).to_have_text("2 đoạn cần rà soát")
     expect(page.locator(".meeting-head-eyebrow")).to_be_visible()
     expect(page.locator("#meeting-subtitle")).to_contain_text("Upload thủ công")
@@ -1241,8 +1241,10 @@ def test_notes_tab_holds_the_whole_notes_part(live, signed_in):
     # Processing belongs to a meeting-level context between status and tab content.
     processing = page.locator("#meeting-processing")
     for selector in (
+        "#processing-attention",
         "#processing-details-toggle",
-        "#automatic-processing-panel",
+        "#processing-summary",
+        "#processing-details",
         "#notes-task-details",
     ):
         assert processing.locator(selector).count() == 1
@@ -1303,6 +1305,9 @@ def test_notes_progress_and_errors_show_in_the_notes_tab(live, signed_in):
     meeting_id, task_id, owner_id = running_notes(live)
     open_meeting(page, live, meeting_id)
     expect_tab(page, "notes")
+    expect(page.locator("#processing-details")).to_be_hidden()
+    expect(page.locator("#processing-summary")).to_be_visible()
+    page.locator("#processing-details-toggle").click()
     expect(page.locator("#notes-steps")).to_be_visible()
     expect(page.locator("#notes-cancel")).to_be_visible()
     end_notes_run(live, task_id, owner_id, "failed")
@@ -1710,6 +1715,8 @@ def test_starting_notes_from_the_transcript_tab_selects_the_notes_tab(
     assert accepted.value.status == 202
     expect_tab(page, "notes")
     assert fragment(page) == "notes"
+    expect(page.locator("#processing-details")).to_be_hidden()
+    page.locator("#processing-details-toggle").click()
     expect(page.locator("#notes-steps")).to_be_visible()
     expect(page.locator("#notes-cancel")).to_be_visible()
     page.go_back()
@@ -1842,7 +1849,7 @@ def test_on_a_phone_the_tablist_is_right_under_the_header_and_the_provider_launc
           let before = tabs.previousElementSibling;
           while (
             before
-            && (before.id === "notes-task-details" || before.id === "automatic-processing-panel"
+            && (before.id === "processing-details" || before.id === "processing-attention"
               || (before.id === "meeting-processing" && !before.getClientRects().length))
           ) {
             before = before.previousElementSibling;

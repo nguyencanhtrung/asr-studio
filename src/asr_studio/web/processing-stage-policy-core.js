@@ -7,6 +7,7 @@ const done = (state, effects = []) => ({ state, effects });
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const STAGES = ["asr", "diarization", "notes"];
 const ADMISSION_STATES = ["enabled", "draining", "disabled"];
+export const STAGE_POLICY_ENABLE_COMMAND = "docker compose exec -T app python -m asr_studio.cli stage-policy enable --acknowledge-old-processes-stopped --json";
 const GET = {
   method: "GET",
   headers: { Accept: "application/json" },
@@ -31,6 +32,7 @@ export const initialState = {
   draft: null,
   error: null,
   notice: null,
+  copy: null,
 };
 
 function validVersion(value) {
@@ -207,7 +209,7 @@ export function reduce(state, action) {
   switch (action.type) {
     case "provider/dialog-opened": {
       const request = state.request + 1;
-      return done({ ...state, open: true, status: "loading", request, revalidating: false, refreshVersion: 0, saved: null, draft: null, error: null, notice: null }, [readEffect(request)]);
+      return done({ ...state, open: true, status: "loading", request, revalidating: false, refreshVersion: 0, saved: null, draft: null, error: null, notice: null, copy: null }, [readEffect(request)]);
     }
     case "provider/dialog-closed":
       return done({ ...initialState, request: state.request + 1, mutation: state.mutation + 1 }, [cancelRead, cancelSave]);
@@ -284,6 +286,22 @@ export function reduce(state, action) {
       const error = errorFor(action.error, "save");
       return done({ ...state, status: error.code === "unsupported" ? "unsupported" : error.code === "conflict" ? "conflict" : "error", error, notice: null });
     }
+    case "provider/processing-stage-policy-copy-requested":
+      if (!state.open) return done(state);
+      return done({ ...state, copy: null }, [{
+        type: "call",
+        key: "provider/processing-stage-policy-copy",
+        name: "clipboard.write",
+        args: [STAGE_POLICY_ENABLE_COMMAND],
+        ok: "provider/processing-stage-policy-copy-succeeded",
+        error: "provider/processing-stage-policy-copy-failed",
+        meta: { request: state.request },
+      }]);
+    case "provider/processing-stage-policy-copy-succeeded":
+      return state.open && action.meta?.request === state.request ? done({ ...state, copy: "copied" }) : done(state);
+    case "provider/processing-stage-policy-copy-failed":
+      if (!state.open || action.meta?.request !== state.request) return done(state);
+      return done({ ...state, copy: "selected" }, [{ type: "call", key: "provider/processing-stage-policy-select", name: "processing.select-command", args: [] }]);
     default:
       return done(state);
   }
@@ -311,11 +329,33 @@ export function selectStagePolicy(state) {
     : state?.status === "unsupported"
       ? t("Máy chủ chưa công bố hỗ trợ công tắc xử lý cho Extension mới.")
       : null;
+  const gate = admission ? {
+    enabled: admission.state === "enabled",
+    state: admission.state,
+    label: admission.state === "enabled" ? t("Bật") : t("Tạm dừng"),
+    reason: admission.reason,
+    reasonText: admission.state === "enabled"
+      ? admission.reason || t("Máy chủ đang cho phép tự động xử lý các bản ghi Extension mới.")
+      : admission.state === "draining"
+        ? t("Đang rút phiên xử lý ({reason}).", { reason: admission.reason || "draining" })
+        : admission.reason === "execution_not_ready"
+          ? t("Chưa xác nhận các tiến trình cũ đã dừng sau khi nâng cấp (execution_not_ready).")
+          : admission.reason
+            ? t("Lý do: {reason}.", { reason: admission.reason })
+            : t("Máy chủ đang tạm dừng nhận xử lý tự động."),
+    command: STAGE_POLICY_ENABLE_COMMAND,
+  } : null;
   return {
     status: state?.status || "idle",
     draft,
     saved,
     admission,
+    gate,
+    copyStatus: state?.copy === "copied"
+      ? t("Đã sao chép lệnh.")
+      : state?.copy === "selected"
+        ? t("Lệnh đã được chọn. Nhấn Ctrl+C hoặc ⌘C để sao chép.")
+        : null,
     effective,
     controls,
     dirty: dirtyState,

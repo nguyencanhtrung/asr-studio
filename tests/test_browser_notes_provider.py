@@ -795,7 +795,7 @@ def test_meeting_status_row_and_start_button_stay_put_while_notes_status_resolve
         requestAnimationFrame(sample);"""
     )
     page.goto(f"{live.url}/meetings/{meeting_id}#notes")
-    expect(page.locator("#count-segments")).to_be_visible()
+    expect(page.locator("#count-review")).to_be_visible()
     expect(page.locator("#notes-start")).to_be_enabled()
     page.wait_for_timeout(500)
     # Routine status changes that follow (idle, active, ended) must not move the row either.

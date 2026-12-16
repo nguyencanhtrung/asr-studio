@@ -3601,3 +3601,33 @@ existing provenance surface. No data migration or theme replacement is involved.
 
 **Tag / target.** UX, design. Targets: workspace processing details, ASR execution
 metadata, Notes version picker and toolbar.
+
+## Meeting processing UI in three layers
+
+**Problem.** The "Chi tiết xử lý" toggle controlled different regions depending on the
+workflow state (the automatic-processing panel was always visible while running or waiting for
+action and only hidden behind the toggle once complete), the toggle appeared and disappeared
+by state, tabs jumped when Notes finished, the panel repeated the status chips, and a closed
+stage-policy admission gate showed an unexplained "needs action" state with no way to learn how
+to open it.
+
+**Design.** The chip bar is the single status source with one vocabulary for automatic and
+manual runs. A non-collapsible attention callout (`#processing-attention`) appears only when the
+user must decide, processing is blocked, or an error needs action, with one message and one
+primary action. A stable toggle row owns one region (`#processing-details`, one
+`aria-controls`) next to a one-line status summary; details stay closed in every state, never
+open or close on their own, and the manual choice is kept per meeting in memory only. Settings
+shows the admission gate state and the operator enable command with a copy button.
+
+**Trade-offs and rejected options.** Opening details by default while running recreates the
+layout jump when Notes finish, and keeping actions inside the collapsible region hides them once
+closed, so both were rejected. No GUI Enable button: the gate is a cutover safety fence whose
+command requires acknowledging that older processes are stopped. The count pill that repeated
+the tab badge was removed. The copy does not claim held work resumes after the gate opens; that
+behaviour is not verified.
+
+**Follow-ups.** Verify resume behaviour of held workflows after enabling the gate.
+
+- Revalidate cached preferences while apply-settings is available (needs one serialized read path; see PR notes).
+
+Tag: design; target document: `DESIGN.md`.

@@ -550,6 +550,9 @@ def test_notes_steps_map_each_backend_stage(live, signed_in, stage, states):
     meeting_id, _task_id, _owner_id = running_notes(live, stage=stage)
     page.goto(f"{live.url}/meetings/{meeting_id}")
 
+    expect(page.locator("#processing-details")).to_be_hidden()
+    expect(page.locator("#processing-details-toggle")).to_have_attribute("aria-expanded", "false")
+    page.locator("#processing-details-toggle").click()
     expect_steps(page, *states)
     expect(page.locator("#notes-task-details")).to_be_visible()
 
@@ -560,6 +563,10 @@ def test_notes_steps_follow_a_live_run_with_elapsed_time_and_model(live, signed_
     meeting_id, generation_id, _ = seed_completed_transcript(data_dir)
     task = accept(data_dir, meeting_id, generation_id, request_id="progress-live-run")
     page.goto(f"{live.url}/meetings/{meeting_id}")
+    expect(page.locator("#processing-details")).to_be_hidden()
+    expect(page.locator("#processing-summary")).to_have_attribute("role", "status")
+    expect(page.locator("#processing-summary")).to_be_visible()
+    page.locator("#processing-details-toggle").click()
     expect_steps(page, "current", "upcoming", "upcoming", "upcoming")
     expect(page.locator("#notes-task-elapsed")).to_have_text("Đã chạy 0.0 giây")
 
@@ -584,10 +591,13 @@ def test_notes_steps_follow_a_live_run_with_elapsed_time_and_model(live, signed_
     )
     assert revision is not None
     expect(page.locator("#notes-status")).to_contain_text("Notes đã được lưu")
-    expect(page.locator("#notes-task-details")).not_to_have_attribute("open")
-    page.locator("#processing-details-toggle").press("Enter")
+    # Never auto-closes when the reader manually opened #processing-details.
+    expect(page.locator("#processing-details")).to_be_visible()
+    expect(page.locator("#processing-details-toggle")).to_have_attribute("aria-expanded", "true")
     expect_steps(page, "done", "done", "done", "done")
     expect(page.locator("#notes-step-end")).to_be_hidden()
+    page.locator("#processing-details-toggle").press("Enter")
+    expect(page.locator("#processing-details")).to_be_hidden()
 
 
 @pytest.mark.parametrize("ending", ["failed", "canceled", "interrupted"])
@@ -595,6 +605,7 @@ def test_notes_step_that_ended_the_run_is_marked(live, signed_in, ending):
     _context, page = signed_in()
     meeting_id, task_id, owner_id = running_notes(live)
     page.goto(f"{live.url}/meetings/{meeting_id}")
+    page.locator("#processing-details-toggle").click()
     expect_steps(page, "done", "done", "current", "upcoming")
 
     end_notes_run(live, task_id, owner_id, ending)
@@ -612,6 +623,8 @@ def test_notes_run_first_seen_after_it_ended_marks_no_step_done(live, signed_in,
     # A run that failed leaves no saved notes, so the meeting would open on its transcript.
     page.goto(f"{live.url}/meetings/{meeting_id}#notes")
 
+    expect(page.locator("#processing-details")).to_be_hidden()
+    page.locator("#processing-details-toggle").click()
     end = page.locator("#notes-step-end")
     expect(end).to_be_visible()
     expect(end).to_have_text(STATE_TEXT[ending])
@@ -638,6 +651,7 @@ def test_notes_cancel_names_what_it_cancels(live, signed_in):
     expect(cancel).to_have_text("Đang dừng…")
     expect(cancel).to_be_disabled()
     # Stopping replaces the stage on the server; the step list still shows where the run was.
+    page.locator("#processing-details-toggle").click()
     expect_steps(page, "done", "done", "current", "upcoming")
 
 
@@ -647,10 +661,11 @@ def test_notes_steps_fit_360px_in_both_themes(live, signed_in, scheme):
     meeting_id, task_id, owner_id = running_notes(live, provider="antigravity")
     page.goto(f"{live.url}/meetings/{meeting_id}")
 
+    page.locator("#processing-details-toggle").click()
     expect_steps(page, "done", "done", "current", "upcoming")
     assert page.evaluate("document.documentElement.dataset.theme") == scheme
     assert overflow(page) == 0
-    box = page.locator("#notes-task-details").bounding_box()
+    box = page.locator("#processing-details").bounding_box()
     assert box["x"] >= 0 and box["x"] + box["width"] <= 360
     tokens = theme_tokens(page)
 
@@ -677,7 +692,7 @@ def test_expired_workspace_session_during_notes_poll_returns_to_access(live, sig
     _context, page = signed_in()
     meeting_id, _task_id, _owner_id = running_notes(live)
     page.goto(f"{live.url}/meetings/{meeting_id}")
-    expect(page.locator("#notes-task-details")).to_be_visible()
+    expect(page.locator("#processing-details-toggle")).to_be_visible()
     page.route(
         f"{live.url}/api/meetings/{meeting_id}/notes",
         lambda route: route.fulfill(

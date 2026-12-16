@@ -22,10 +22,10 @@ def test_external_notes_run_keeps_focus_on_a_visible_control(
     _context, page = signed_in(viewport={"width": width, "height": 900})
     meeting, _revision, snapshot, _segments = _seed_saved_notes(live.settings.data_dir)
     page.goto(f"{live.url}/meetings/{meeting}#notes")
-    details = page.locator("#notes-task-details")
-    summary = details.locator("summary")
+    details = page.locator("#processing-details")
+    summary = page.locator("#processing-summary")
     toggle = page.locator("#processing-details-toggle")
-    expect(summary).to_be_hidden()
+    expect(summary).to_be_visible()
     expect(toggle).to_be_visible()
     initial_focus = toggle if focused_control == "toggle" else page.locator("#meeting-tab-notes")
     initial_focus.focus()
@@ -51,13 +51,17 @@ def test_external_notes_run_keeps_focus_on_a_visible_control(
         "async id => (await import('/assets/history.js')).meetingHistory.refreshMeeting(id)",
         meeting,
     )
-    expect(summary).to_be_hidden()
-    expect(details).to_have_attribute("open", "")
     expect(page.locator("#notes-status")).not_to_be_empty()
     expect(toggle).to_be_visible()
-    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(details).to_be_hidden()
+    if phase == "failed":
+        expect(page.locator("#processing-attention")).to_be_visible()
+        expect(page.locator("#processing-attention")).to_have_attribute("data-tone", "danger")
     expect(initial_focus).to_be_focused()
     expect(initial_focus).to_be_in_viewport()
+    toggle.click()
+    expect(details).to_be_visible()
     assert details.bounding_box()["y"] < page.locator("#notes-saved-work").bounding_box()["y"]
     strip = page.locator("#meeting-status-bar").bounding_box()
     assert details.bounding_box()["y"] >= strip["y"] + strip["height"]
