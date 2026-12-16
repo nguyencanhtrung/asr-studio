@@ -1123,6 +1123,44 @@ button.provider-overview-row:focus-visible {
   color: var(--danger);
 }
 
+.stage-policy-gate {
+  margin: 10px 0 0;
+  padding: 10px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.stage-policy-gate[hidden] {
+  display: none;
+}
+
+.stage-policy-gate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stage-policy-gate-label {
+  color: var(--ink);
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+
+.stage-policy-gate-reason {
+  margin: 6px 0 0;
+}
+
+.stage-policy-gate-reason[hidden] {
+  display: none;
+}
+
+.stage-policy-command {
+  margin-top: 8px;
+}
+
 .stage-policy-actions {
   display: flex;
   flex-wrap: wrap;

@@ -81,6 +81,12 @@ const processingStagePolicyEls = {
   version: document.querySelector("#processing-stage-policy-version"),
   format: document.querySelector("#processing-stage-policy-format"),
   admission: document.querySelector("#processing-stage-policy-admission"),
+  gate: document.querySelector("#processing-stage-policy-gate"),
+  gateState: document.querySelector("#processing-stage-policy-gate-state"),
+  gateReason: document.querySelector("#processing-stage-policy-gate-reason"),
+  command: document.querySelector("#processing-stage-policy-command"),
+  commandCopy: document.querySelector("#processing-stage-policy-command-copy"),
+  commandStatus: document.querySelector("#processing-stage-policy-command-status"),
   asr: document.querySelector("#processing-stage-policy-asr"),
   diarization: document.querySelector("#processing-stage-policy-diarization"),
   notes: document.querySelector("#processing-stage-policy-notes"),
@@ -793,6 +799,19 @@ function renderProcessingStagePolicy(state) {
   setAttr(elements.version, "data-state", view.status);
   setAttr(elements.status, "data-state", view.status);
   setProp(elements.status, "textContent", stagePolicyStatusText(view));
+  setProp(elements.gate, "hidden", !view.gate);
+  if (view.gate) {
+    setProp(elements.gateState, "textContent", tr(view.gate.label));
+    setAttr(elements.gateState, "data-state", view.gate.enabled ? "ready" : "paused");
+    const reasonText = tr(view.gate.reasonText);
+    setProp(elements.gateReason, "textContent", reasonText);
+    setProp(elements.gateReason, "hidden", !reasonText);
+    setProp(elements.command, "value", view.gate.command);
+    if (elements.command.parentElement) setAttr(elements.command.parentElement, "data-value", view.gate.command);
+    setProp(elements.commandStatus, "textContent", view.copyStatus ? tr(view.copyStatus) : "");
+  } else {
+    setProp(elements.commandStatus, "textContent", "");
+  }
   // Only an acknowledged response may populate the success notice. Admission
   // is a separate server gate and must not make a draft look saved.
   setProp(elements.notice, "textContent", view.notice ? tr(view.notice) : "");
@@ -1051,6 +1070,10 @@ const base = createRunner({
       dispatch({ type: "provider/notes-owner-changed", source });
     },
     "processing.stage-policy-changed": () => dispatch({ type: "provider/processing-stage-policy-changed" }),
+    "processing.select-command": () => {
+      processingStagePolicyEls.command?.focus();
+      processingStagePolicyEls.command?.select();
+    },
     "asr.settings-changed": (source) => {
       asrSettings.dispatch({ type: "channel/asr-settings-changed" });
       dispatch({ type: "provider/asr-settings-changed", source });
@@ -1255,6 +1278,9 @@ processingStagePolicyEls.reload.addEventListener("click", () => {
     processingStagePolicyEls.form.dataset.focusReload = "true";
   }
   dispatch({ type: "provider/processing-stage-policy-reload-requested" });
+});
+processingStagePolicyEls.commandCopy.addEventListener("click", () => {
+  dispatch({ type: "provider/processing-stage-policy-copy-requested" });
 });
 deviceEls.form.addEventListener("submit", (event) => {
   event.preventDefault();

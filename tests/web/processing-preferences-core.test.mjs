@@ -586,7 +586,7 @@ test("owner divergence is visible and provider readiness blocks an unconfigured 
   assert.equal(view.workflowDirty, false);
   assert.equal(view.ownerDrift, true);
   assert.equal(view.canSave, true);
-  assert.equal(view.notesOwner.text[2].text, "Cài đặt sở hữu khác recipe workflow đã lưu. Lưu để áp dụng cài đặt sở hữu.");
+  assert.equal(view.notesOwner.text[2].text, "Cài đặt sở hữu khác cài đặt xử lý tự động đã lưu. Lưu để áp dụng cài đặt sở hữu.");
   const ownerSave = reduce(loaded, {
     type: "provider/processing-preferences-save-requested",
     ownerDrift: view.ownerDrift,

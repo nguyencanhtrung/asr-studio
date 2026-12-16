@@ -250,21 +250,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Task details open inside the meeting-level processing section. */
+/* Task details sit inside #processing-details (and nested under Notes when automatic workflow is shown). */
 .notes-task-details {
-  margin: -10px 0 20px;
-  padding: 17px;
-  border: 1px solid var(--hairline);
-  border-radius: 9px;
-  background: var(--surface);
+  margin: 0;
+  padding: 0;
 }
 
-.notes-task-details:not([open]) {
+.notes-task-details[hidden] {
   display: none;
 }
 
-@media (max-width: 680px) {
-  .notes-task-details { margin: 0 0 12px; padding: 14px; }
+.automatic-processing-steps:not([data-manual="true"]) .notes-task-details {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
 }
 
 .notes-steps {

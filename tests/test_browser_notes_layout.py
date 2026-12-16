@@ -56,14 +56,14 @@ def test_processing_details_are_closed_until_the_strip_button_opens_them(live, s
     meeting, _revision, _snapshot, _segments = _seed_saved_notes(live.settings.data_dir)
     page.goto(f"{live.url}/meetings/{meeting}#notes")
     toggle = page.locator("#processing-details-toggle")
-    details = page.locator("#notes-task-details")
+    details = page.locator("#processing-details")
     steps = page.locator("#notes-steps")
     expect(toggle).to_be_visible()
-    expect(toggle).to_have_attribute("aria-controls", "notes-task-details")
+    expect(toggle).to_have_attribute("aria-controls", "processing-details")
     expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(details).to_be_hidden()
     expect(steps).to_be_hidden()
-    expect(details.locator("summary")).to_be_hidden()
+    assert details.evaluate("el => el.tagName === 'DIV' && !el.hasAttribute('open')")
     toggle.click()
     expect(toggle).to_have_attribute("aria-expanded", "true")
     expect(details).to_be_visible()
@@ -79,7 +79,7 @@ def test_processing_details_are_closed_until_the_strip_button_opens_them(live, s
     expect(details).to_be_hidden()
     page.locator("#meeting-tab-transcript").click()
     expect(toggle).to_be_visible()
-    expect(toggle).to_have_attribute("aria-controls", "notes-task-details")
+    expect(toggle).to_have_attribute("aria-controls", "processing-details")
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -101,22 +101,24 @@ def test_saved_notes_prioritize_content_and_keep_processing_details(
         first_paragraph = preview.locator("li, p").first.bounding_box()
         assert first_paragraph["y"] + first_paragraph["height"] < 900
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    details = page.locator("#notes-task-details")
-    expect(details).not_to_have_attribute("open")
+    details = page.locator("#processing-details")
+    expect(details).to_be_hidden()
     toggle = page.locator("#processing-details-toggle")
     expect(toggle).to_have_attribute("aria-expanded", "false")
     toggle.press("Enter")
     expect(toggle).to_be_focused()
     expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(details).to_be_visible()
     expect(page.locator("#notes-steps")).to_be_visible()
     # An ordinary refresh must respect the reader's expanded disclosure.
     page.evaluate(
         "async id => (await import('/assets/history.js')).meetingHistory.refreshMeeting(id)",
         meeting,
     )
-    expect(details).to_have_attribute("open", "")
+    expect(details).to_be_visible()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
     toggle.press("Enter")
-    expect(details).not_to_have_attribute("open")
+    expect(details).to_be_hidden()
     expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(page.locator("#notes-export")).to_be_visible()
     expect(page.locator("#notes-copy-email")).to_be_visible()
@@ -146,20 +148,29 @@ def test_running_and_failed_details_and_controls_precede_saved_document(live, si
         progress_unit="chunks",
     )
     page.goto(f"{live.url}/meetings/{meeting}#notes")
-    details = page.locator("#notes-task-details")
+    details = page.locator("#processing-details")
+    toggle = page.locator("#processing-details-toggle")
+    summary = page.locator("#processing-summary")
+    expect(toggle).to_be_visible()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(details).to_be_hidden()
+    expect(summary).to_be_visible()
+    expect(summary).to_have_attribute("role", "status")
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(details).to_be_visible()
     expect(page.locator("#notes-task-progress")).to_contain_text("1/3")
-    expect(details).to_have_attribute("open", "")
-    expect(details.locator("summary")).to_be_hidden()
-    expect(page.locator("#processing-details-toggle")).to_have_attribute("aria-expanded", "true")
     cancel = page.locator("#notes-cancel")
     expect(cancel).to_be_enabled()
     cancel.focus()
     expect(cancel).to_be_focused()
-    for selector in ("#notes-run", "#notes-task-details"):
+    for selector in ("#notes-run", "#processing-details"):
         assert (
             page.locator(selector).bounding_box()["y"]
             < page.locator("#notes-preview").bounding_box()["y"]
         )
+    toggle.click()
+    expect(details).to_be_hidden()
     assert fail_task(
         live.settings.data_dir,
         task["id"],
@@ -173,8 +184,14 @@ def test_running_and_failed_details_and_controls_precede_saved_document(live, si
         meeting,
     )
     expect(page.locator("#notes-status")).to_contain_text("hạn mức", timeout=10_000)
+    expect(page.locator("#processing-attention")).to_be_visible()
+    expect(page.locator("#processing-attention")).to_contain_text("hạn mức")
+    expect(summary).to_have_text("Thất bại")
+    expect(details).to_be_hidden()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    toggle.click()
     expect(page.locator("#notes-steps")).to_be_visible()
-    expect(details).to_have_attribute("open", "")
+    expect(details).to_be_visible()
     expect(page.locator("#notes-start")).to_be_enabled()
     expect(cancel).to_be_hidden()
     expect(page.locator("#notes-panel")).not_to_contain_text("Private provider error")

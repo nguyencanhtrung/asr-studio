@@ -118,7 +118,10 @@ def test_settings_show_explicit_recipe_and_waiting_reason_in_vi_then_en_dark(liv
     context, page = signed_in(color_scheme="dark", viewport={"width": 1024, "height": 860})
     page = open_page(context, live, f"/meetings/{meeting_id}")
     expect(page.locator("#meeting-title")).to_have_text("Automatic processing browser fixture")
-    expect(page.locator("#automatic-processing-panel")).to_be_visible()
+    expect(page.locator("#processing-details")).to_be_hidden()
+    expect(page.locator("#processing-details-toggle")).to_have_attribute("aria-expanded", "false")
+    page.locator("#processing-details-toggle").click()
+    expect(page.locator("#processing-details")).to_be_visible()
     expect(page.locator("#automatic-processing-steps")).to_contain_text("Transcript")
     expect(page.locator("#automatic-processing-steps")).to_contain_text("Notes")
     assert page.evaluate("document.documentElement.dataset.theme") == "dark"
@@ -551,14 +554,15 @@ def test_cancel_success_restores_focus_and_cannot_resurrect_workflow(live, signe
     meeting_id = _seed_ready_processing_meeting(live, "Cancel automatic workflow")
     context, page = signed_in(viewport={"width": 1024, "height": 860})
     page = open_page(context, live, f"/meetings/{meeting_id}")
+    page.locator("#processing-details-toggle").click()
     cancel = page.locator("#automatic-processing-cancel")
     expect(cancel).to_be_visible()
     cancel.focus()
     expect(cancel).to_be_focused()
     cancel.click()
-    expect(page.locator("#automatic-processing-message")).to_contain_text("Đã hủy xử lý tự động")
+    expect(page.locator("#automatic-processing-notice")).to_contain_text("Đã hủy xử lý tự động")
     expect(page.locator("#automatic-processing-cancel")).to_be_hidden()
-    expect(page.locator("#automatic-processing-title")).to_be_focused()
+    expect(page.locator("#processing-details-toggle")).to_be_focused()
     expect(page.locator("#status-transcript")).to_have_attribute("data-state", "warning")
     context.close()
 
@@ -623,19 +627,44 @@ def test_stale_apply_settings_failure_keeps_error_focus_and_status(live, signed_
     meeting_id = _seed_ready_processing_meeting(live, "Stale settings workflow")
     context, page = signed_in(viewport={"width": 1024, "height": 860})
     page = open_page(context, live, f"/meetings/{meeting_id}")
+    prefs = _processing_request(page, "/api/processing-preferences")
+    changed_status = page.evaluate(
+        """async (prefs) => {
+            const response = await fetch('/api/processing-preferences', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    expected_version: prefs.version,
+                    asr_language: 'en',
+                    notes_provider: prefs.notes.provider,
+                    notes_output_language: prefs.notes.output_language,
+                }),
+            });
+            return response.status;
+        }""",
+        prefs,
+    )
+    assert changed_status == 200
+    page.reload()
+    page.locator("#processing-details-toggle").click()
+    apply = page.locator("#automatic-processing-apply-settings")
+    expect(apply).to_be_visible()
+    expect(apply).to_have_text("Dùng cài đặt mới nhất")
     cancel_workflow(
         live.settings.data_dir,
         meeting_id,
         request_id="browser-stale-cancel",
         expected_epoch=1,
     )
-    apply = page.locator("#automatic-processing-apply-settings")
-    expect(apply).to_be_visible()
     apply.focus()
     apply.click()
-    expect(page.locator("#automatic-processing-error")).to_contain_text("Workflow")
-    expect(page.locator("#automatic-processing-title")).to_be_focused()
-    expect(page.locator("#automatic-processing-panel")).to_have_attribute("aria-busy", "false")
+    expect(page.locator("#processing-attention")).to_have_attribute("data-tone", "danger")
+    expect(page.locator("#processing-attention-message")).to_contain_text(
+        "Trạng thái xử lý tự động đã thay đổi"
+    )
+    expect(page.locator("#processing-details-toggle")).to_be_focused()
+    expect(page.locator("#processing-attention")).to_have_attribute("aria-busy", "false")
+    expect(page.locator("#processing-details")).to_have_attribute("aria-busy", "false")
     context.close()
 
 
@@ -777,7 +806,7 @@ def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapse
         page = open_page(context, live, f"/meetings/{meeting_id}")
         expect(page.locator("#meeting-title")).to_have_text("Completed automatic workflow")
         status_bar = page.locator("#meeting-status-bar")
-        panel = page.locator("#automatic-processing-panel")
+        panel = page.locator("#processing-details")
         toggle = page.locator("#processing-details-toggle")
 
         expect(status_bar).to_be_visible()
@@ -785,11 +814,11 @@ def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapse
         expect(toggle).to_be_visible()
         expect(toggle).to_have_attribute("aria-expanded", "false")
 
-        # DOM order: .meeting-status-bar precedes #automatic-processing-panel.
+        # DOM order: .meeting-status-bar precedes #processing-details.
         assert page.evaluate(
             """() => {
                 const bar = document.getElementById('meeting-status-bar');
-                const auto = document.getElementById('automatic-processing-panel');
+                const auto = document.getElementById('processing-details');
                 const pos = bar.compareDocumentPosition(auto);
                 return Boolean(pos & Node.DOCUMENT_POSITION_FOLLOWING);
             }"""
@@ -805,5 +834,142 @@ def test_succeeded_automatic_processing_panel_sits_below_status_bar_and_collapse
         toggle.click()
         expect(panel).to_be_hidden()
         expect(toggle).to_have_attribute("aria-expanded", "false")
+    finally:
+        context.close()
+
+
+def test_completed_automatic_notes_with_frozen_snapshot_shows_retry_notes_in_details(
+    live, signed_in
+):
+    meeting_id = _seed_ready_processing_meeting(live, "Completed notes with frozen snapshot")
+    with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
+        connection.execute(
+            "UPDATE processing_workflows SET state = 'succeeded' WHERE meeting_id = ?",
+            (meeting_id,),
+        )
+        connection.execute(
+            "UPDATE processing_steps SET state = 'succeeded', waiting_reason = NULL "
+            "WHERE workflow_id IN (SELECT id FROM processing_workflows WHERE meeting_id = ?)",
+            (meeting_id,),
+        )
+        connection.execute(
+            "UPDATE processing_steps SET source_snapshot_id = 'snap-frozen-1', recipe_version = 1 "
+            "WHERE kind = 'notes' AND workflow_id IN ("
+            "SELECT id FROM processing_workflows WHERE meeting_id = ?)",
+            (meeting_id,),
+        )
+        connection.commit()
+
+    context, page = signed_in(viewport={"width": 1440, "height": 900})
+    try:
+        page = open_page(context, live, f"/meetings/{meeting_id}")
+        expect(page.locator("#meeting-title")).to_have_text("Completed notes with frozen snapshot")
+        expect(page.locator("#processing-attention")).to_be_hidden()
+
+        toggle = page.locator("#processing-details-toggle")
+        expect(toggle).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        toggle.click()
+        expect(page.locator("#processing-details")).to_be_visible()
+
+        retry_btn = page.locator("#automatic-processing-retry")
+        expect(retry_btn).to_be_visible()
+        expect(retry_btn).to_have_text("Thử lại notes")
+    finally:
+        context.close()
+
+
+def test_manual_notes_running_and_failure_override_completed_automatic_workflow(live, signed_in):
+    from test_browser_notes_provider import accept, claim
+
+    from asr_studio.tasks import fail_task, update_task_progress
+
+    auto_meeting_id = _seed_ready_processing_meeting(live, "Completed auto workflow template")
+    with sqlite3.connect(database_path(live.settings.data_dir)) as connection:
+        connection.execute(
+            "UPDATE processing_workflows SET state = 'succeeded' WHERE meeting_id = ?",
+            (auto_meeting_id,),
+        )
+        connection.execute(
+            "UPDATE processing_steps SET state = 'succeeded', waiting_reason = NULL "
+            "WHERE workflow_id IN (SELECT id FROM processing_workflows WHERE meeting_id = ?)",
+            (auto_meeting_id,),
+        )
+        connection.commit()
+
+    meeting_id, _revision, snapshot, _segments = seed_cited_notes(
+        live.settings.data_dir, title="Completed auto then manual notes"
+    )
+    task = accept(
+        live.settings.data_dir,
+        meeting_id,
+        snapshot["generation_id"],
+        request_id="manual-after-auto",
+    )
+    owner = claim(live.settings.data_dir, task["id"])
+    assert update_task_progress(
+        live.settings.data_dir,
+        task["id"],
+        owner_id=owner,
+        stage="chunking",
+        elapsed_seconds=12,
+        transcript_end_seconds=0,
+        segment_count=0,
+        progress_current=1,
+        progress_total=3,
+        progress_unit="chunks",
+    )
+
+    context, page = signed_in(viewport={"width": 1440, "height": 900})
+    try:
+        succeeded_workflow = context.request.get(
+            f"{live.url}/api/meetings/{auto_meeting_id}/processing"
+        ).json()
+        succeeded_workflow["meeting_id"] = meeting_id
+
+        def meeting_with_succeeded_workflow(route):
+            payload = route.fetch().json()
+            payload["processing"] = succeeded_workflow
+            route.fulfill(json=payload)
+
+        context.route(
+            f"{live.url}/api/meetings/{meeting_id}",
+            meeting_with_succeeded_workflow,
+        )
+
+        page = open_page(context, live, f"/meetings/{meeting_id}#notes")
+        summary = page.locator("#processing-summary")
+        expect(summary).to_be_visible()
+        expect(summary).to_contain_text("Tạo notes")
+        expect(page.locator("#status-notes")).to_contain_text("Đang tạo")
+        expect(page.locator("#processing-attention")).to_be_hidden()
+
+        assert fail_task(
+            live.settings.data_dir,
+            task["id"],
+            owner_id=owner,
+            error_code="provider_quota",
+            message="Private provider error must not be rendered.",
+            elapsed_seconds=12,
+        )
+        page.evaluate(
+            "async id => (await import('/assets/history.js')).meetingHistory.refreshMeeting(id)",
+            meeting_id,
+        )
+
+        expect(summary).to_have_text("Thất bại", timeout=10_000)
+        expect(page.locator("#status-notes")).to_contain_text("thất bại")
+        attention = page.locator("#processing-attention")
+        expect(attention).to_be_visible()
+        expect(attention).to_have_attribute("data-tone", "danger")
+        expect(attention).to_contain_text("hạn mức")
+        expect(page.locator("#notes-start")).to_be_enabled()
+
+        page.locator("#meeting-tab-transcript").click()
+        expect(attention).to_be_visible()
+        expect(attention).to_have_attribute("data-tone", "danger")
+        primary = page.locator("#processing-attention-primary")
+        expect(primary).to_be_visible()
+        expect(primary).to_have_text("Mở Meeting notes")
     finally:
         context.close()

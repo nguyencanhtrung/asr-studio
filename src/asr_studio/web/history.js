@@ -7,7 +7,7 @@
 // Contract: docs/adr/0010-frontend-reducer-core.md; state tables: docs/frontend-design.md §11.8 to §11.11.
 // Announces the open meeting on the channel (channel.js) and offers notes.js its commands (meetingHistory).
 import { combine, createRunner, createStore } from "./store.js";
-import { asrSettings, meetingChanges, meetingContext, settingsRequests } from "./channel.js";
+import { asrSettings, meetingChanges, meetingContext, providerChoice, settingsRequests } from "./channel.js";
 import { formatMeetingDate, meetingIdFromPath, sameOriginAudioSource, setAttr, setProp, tr } from "./shell.js";
 import {
   ACTIVE_TASK_STATES,
@@ -269,7 +269,10 @@ const render = ((memory) => (root) => {
   else if (s.lockRev !== p.lockRev) renderLegacyLock();
   // A refresh of the same meeting shows the tab first, so notes.js hears of the meeting with its panel visible.
   const tabFirst = s.installRev === p.installRev && s.tab !== p.tab && s.view === "meeting" && p.view === "meeting";
-  if (tabFirst) renderTabs(s);
+  if (tabFirst) {
+    renderTabs(s);
+    if (s.meeting) syncProcessingDetailsToggle();
+  }
   if (s.paintRev !== p.paintRev && s.meeting) renderMeeting(s.meeting);
   else if (s.installRev !== p.installRev && s.meeting) renderRecordingStatus(s.meeting, s);
   if (s.recordingRefresh !== p.recordingRefresh && s.meeting) renderRecordingStatus(s.meeting, s);
@@ -648,7 +651,6 @@ function renderTabCounts(generation) {
   tab.title = full;
   const speakers = Array.isArray(generation.speakers) ? generation.speakers.length : 0;
   pills.hidden = false;
-  $("#count-segments").lastElementChild.textContent = t("{count} đoạn transcript", { count: segments.length });
   const reviewPill = $("#count-review");
   reviewPill.dataset.state = review ? "warning" : "done";
   reviewPill.lastElementChild.textContent = t("{review} đoạn cần rà soát", { review }); // prototype wording, also at 0
@@ -656,58 +658,169 @@ function renderTabCounts(generation) {
   $("#count-speakers").lastElementChild.textContent = t("{count} người nói", { count: speakers });
 }
 
-// The meeting-level processing disclosure opens Notes task details or a completed
-// automatic workflow, independently of the selected document tab.
-function automaticProcessingExpandedFor(autoPanel, meetingId) {
+const PROCESSING_NOTES_STEP_LABELS = [t("Nhận yêu cầu"), t("Khởi chạy"), t("Tạo notes"), t("Lưu notes")];
+
+// The meeting-level processing disclosure controls a single #processing-details region,
+// closed by default in every state and remembered per meeting only in session DOM state.
+function processingDetailsExpandedFor(details, meetingId) {
   return Boolean(meetingId)
-    && autoPanel.dataset.expandedMeetingId === meetingId
-    && autoPanel.dataset.userExpanded === "true";
+    && details.dataset.expandedMeetingId === meetingId
+    && details.dataset.userExpanded === "true";
 }
 
-function setAutomaticProcessingExpanded(autoPanel, meetingId, expanded) {
+function setProcessingDetailsExpanded(details, meetingId, expanded) {
   if (!meetingId || !expanded) {
-    delete autoPanel.dataset.expandedMeetingId;
-    delete autoPanel.dataset.userExpanded;
+    delete details.dataset.expandedMeetingId;
+    delete details.dataset.userExpanded;
     return;
   }
-  autoPanel.dataset.expandedMeetingId = meetingId;
-  autoPanel.dataset.userExpanded = "true";
+  details.dataset.expandedMeetingId = meetingId;
+  details.dataset.userExpanded = "true";
+}
+
+function manualNotesSummary(notesDetails) {
+  if (notesDetails.hidden) return null;
+  const notesStatus = notesDetails.dataset.taskStatus || "";
+  const notesId = notesDetails.dataset.taskId || "";
+  if (!notesStatus) return null;
+  if (ACTIVE_TASK_STATES.includes(notesStatus)) {
+    const stepIndex = Number(notesDetails.dataset.taskStep);
+    const label = notesStatus === "stopping" ? t("Đang dừng") : (PROCESSING_NOTES_STEP_LABELS[stepIndex] || t("Tạo notes"));
+    const elapsed = Number(notesDetails.dataset.taskElapsed);
+    const timePart = Number.isFinite(elapsed) && elapsed > 0 ? ` · ${formatAudioTime(elapsed)}` : "";
+    return { key: `notes:${notesId}:${notesStatus}:${stepIndex}`, text: `${label}${timePart}` };
+  }
+  if (notesStatus === "succeeded") {
+    const elapsed = Number(notesDetails.dataset.taskElapsed);
+    const timePart = Number.isFinite(elapsed) && elapsed > 0 ? ` · ${formatAudioTime(elapsed)}` : "";
+    return { key: `notes:${notesId}:succeeded`, text: `${t("Hoàn tất")}${timePart}` };
+  }
+  if (notesStatus === "canceled") return { key: `notes:${notesId}:canceled`, text: t("Không tự chạy lại") };
+  if (notesStatus === "failed") return { key: `notes:${notesId}:failed`, text: t("Thất bại") };
+  if (notesStatus === "interrupted") return { key: `notes:${notesId}:interrupted`, text: t("Bị gián đoạn") };
+  return null;
+}
+
+function computeProcessingSummary(processingView, notesDetails, transcriptionTask) {
+  const notesVisible = !notesDetails.hidden;
+  const notesStatus = notesDetails.dataset.taskStatus || "";
+  const manualSummary = manualNotesSummary(notesDetails);
+  if (notesVisible && ACTIVE_TASK_STATES.includes(notesStatus)) {
+    return manualSummary;
+  }
+  if (processingView.visible) {
+    const workflow = processingView.workflow;
+    if (workflow.state === "running" && transcriptionTask && ACTIVE_TASK_STATES.includes(transcriptionTask.status)) {
+      const label = tr(TASK_STAGES[transcriptionTask.stage] || t("Đang chép lời"));
+      const elapsed = Number(transcriptionTask.elapsed_seconds);
+      const timePart = Number.isFinite(elapsed) && elapsed > 0 ? ` · ${formatAudioTime(elapsed)}` : "";
+      return { key: `asr:${transcriptionTask.id}:${transcriptionTask.status}:${transcriptionTask.stage}`, text: `${label}${timePart}` };
+    }
+    if (manualSummary && !processingView.attention && workflow.state === "succeeded") {
+      return manualSummary;
+    }
+    if (processingView.summary) {
+      return { key: processingView.summary.key, text: tr(processingView.summary.text) };
+    }
+  }
+  return manualSummary;
+}
+
+function hasManualNotesError(notesDetails) {
+  return !notesDetails.hidden
+    && ["failed", "interrupted"].includes(notesDetails.dataset.taskStatus)
+    && Boolean(notesDetails.dataset.taskError);
+}
+
+function renderManualNotesAttention(notesDetails) {
+  const attentionEl = $("#processing-attention");
+  if (!hasManualNotesError(notesDetails)) {
+    setProp(attentionEl, "hidden", true);
+    return;
+  }
+  setProp(attentionEl, "hidden", false);
+  setAttr(attentionEl, "data-tone", "danger");
+  setAttr(attentionEl, "aria-busy", "false");
+  setProp($("#processing-attention-title"), "textContent", notesDetails.dataset.taskStatus === "interrupted" ? t("Tạo notes bị gián đoạn") : t("Tạo notes thất bại"));
+  setProp($("#processing-attention-message"), "textContent", notesDetails.dataset.taskError);
+  setProp($("#processing-attention-diff"), "hidden", true);
+  setProp($("#processing-attention-diff"), "textContent", "");
+  const primary = $("#processing-attention-primary");
+  const showOpenNotes = nav().tab !== "notes";
+  setProp(primary, "hidden", !showOpenNotes);
+  setProp(primary, "disabled", false);
+  setProp(primary, "textContent", t("Mở Meeting notes"));
+  primary.dataset.processingAction = showOpenNotes ? "open_notes_tab" : "";
+  setAttr(primary, "aria-disabled", "false");
+  setProp($("#processing-attention-secondary"), "hidden", true);
+  setProp($("#processing-attention-cancel"), "hidden", true);
 }
 
 function initProcessingDetailsToggle() {
   const button = $("#processing-details-toggle");
-  const details = $("#notes-task-details");
-  const autoPanel = $("#automatic-processing-panel");
+  const details = $("#processing-details");
+  const notesDetails = $("#notes-task-details");
+  const summaryEl = $("#processing-summary");
   const sync = () => {
-    const meetingId = nav().meeting?.id || null;
-    if (autoPanel.dataset.expandedMeetingId && autoPanel.dataset.expandedMeetingId !== meetingId) {
-      setAutomaticProcessingExpanded(autoPanel, null, false);
+    const state = nav();
+    const meetingId = state.meeting?.id || null;
+    if (details.dataset.expandedMeetingId && details.dataset.expandedMeetingId !== meetingId) {
+      setProcessingDetailsExpanded(details, null, false);
     }
     const processingView = selectProcessing(store.getState().processing);
-    const hasNotesDetails = !details.hidden;
-    const hasQuietAuto = Boolean(processingView.visible && !processingView.autoOpen);
-    const expanded = (hasNotesDetails && details.open) || (hasQuietAuto && automaticProcessingExpandedFor(autoPanel, meetingId));
-    button.hidden = !hasNotesDetails && !hasQuietAuto;
-    button.setAttribute("aria-expanded", String(expanded));
-    button.setAttribute("aria-controls", [
-      hasNotesDetails ? "notes-task-details" : "",
-      hasQuietAuto || !hasNotesDetails ? "automatic-processing-panel" : "",
-    ].filter(Boolean).join(" "));
+    const hasNotesDetails = !notesDetails.hidden;
+    const hasWorkflow = processingView.visible;
+    const hasProcessing = hasNotesDetails || hasWorkflow;
+    const expanded = hasProcessing && processingDetailsExpandedFor(details, meetingId);
+    setProp(button, "hidden", !hasProcessing);
+    setAttr(button, "aria-expanded", String(expanded));
+    setAttr(button, "aria-controls", "processing-details");
+    setProp(details, "hidden", !expanded);
+
+    if (!hasWorkflow) {
+      setProp($("#automatic-processing-steps"), "hidden", !hasNotesDetails);
+      if (hasNotesDetails) setAttr($("#automatic-processing-steps"), "data-manual", "true");
+      else $("#automatic-processing-steps").removeAttribute("data-manual");
+      setProp($("#processing-step-transcription"), "hidden", true);
+      setProp($("#processing-step-notes"), "hidden", !hasNotesDetails);
+      setProp($("#processing-step-notes .automatic-processing-step-head"), "hidden", true);
+      setProp($("#processing-step-notes .automatic-processing-step-reason"), "hidden", true);
+      setProp($("#automatic-processing-source"), "hidden", true);
+      setProp($("#automatic-processing-diff"), "hidden", true);
+      setProp($("#automatic-processing-intent"), "hidden", true);
+      setProp($("#automatic-processing-notice"), "hidden", true);
+      setProp($("#automatic-processing-actions"), "hidden", true);
+    }
+    if (!hasWorkflow || !processingView.attention) {
+      renderManualNotesAttention(notesDetails);
+    }
+
+    const summary = hasProcessing
+      ? computeProcessingSummary(processingView, notesDetails, state.meeting?.transcription?.task || null)
+      : null;
+    if (!summary) {
+      setProp(summaryEl, "hidden", true);
+      if (summaryEl.dataset.summaryKey) {
+        delete summaryEl.dataset.summaryKey;
+        setProp(summaryEl, "textContent", "");
+      }
+    } else {
+      setProp(summaryEl, "hidden", false);
+      if (summaryEl.dataset.summaryKey !== summary.key) {
+        summaryEl.dataset.summaryKey = summary.key;
+        setProp(summaryEl, "textContent", summary.text);
+      }
+    }
   };
   button.addEventListener("click", () => {
-    const processingView = selectProcessing(store.getState().processing);
-    const hasNotesDetails = !details.hidden;
-    const hasQuietAuto = Boolean(processingView.visible && !processingView.autoOpen);
+    const meetingId = nav().meeting?.id || null;
+    if (!meetingId) return;
     const nextOpen = button.getAttribute("aria-expanded") !== "true";
-    if (hasNotesDetails) details.open = nextOpen;
-    if (hasQuietAuto) {
-      setAutomaticProcessingExpanded(autoPanel, nav().meeting?.id || null, nextOpen);
-      autoPanel.hidden = !nextOpen;
-    }
+    setProcessingDetailsExpanded(details, meetingId, nextOpen);
     sync();
   });
   const observer = new MutationObserver(sync);
-  observer.observe(details, { attributes: true, attributeFilter: ["hidden", "open"] });
+  observer.observe(notesDetails, { attributes: true, attributeFilter: ["hidden", "data-task-id", "data-task-status", "data-task-step", "data-task-error"] });
   sync();
   return sync;
 }
@@ -1285,94 +1398,140 @@ function renderRecordingStatus(meeting, state = nav()) {
   }
 }
 
-// The header strip: one short line per stage. The words carry the state; the dot only repeats it.
-function automaticProcessingStateLabel(workflow, view) {
-  if (workflow.state === "succeeded") return t("Hoàn tất");
-  if (workflow.state === "canceled") return t("Đã hủy");
-  if (workflow.state === "needs_attention") {
-    const hasAction = view.actions.retryNotes || view.actions.applySettings || view.actions.useSource;
-    return hasAction ? t("Cần xác nhận") : t("Cần xử lý");
+function configureAttentionButton(button, spec, activeAction, busy) {
+  setProp(button, "hidden", !spec);
+  if (!spec) {
+    button.dataset.processingAction = "";
+    setProp(button, "disabled", false);
+    setAttr(button, "aria-disabled", "false");
+    return;
   }
-  if (workflow.state === "running") return t("Đang chạy");
-  return t("Đang chờ");
+  button.dataset.processingAction = spec.kind;
+  setProp(button, "disabled", false);
+  setAttr(button, "aria-disabled", String(busy));
+  const active = activeAction?.kind === spec.kind && spec.busyLabel;
+  setProp(button, "textContent", active ? tr(spec.busyLabel) : tr(spec.label));
+}
+
+function renderAttentionCallout(view, attentionEl, focusedAttentionButton, hadFocusInAttention) {
+  const spec = view.attention;
+  if (!spec) {
+    setProp(attentionEl, "hidden", true);
+    setAttr(attentionEl, "aria-busy", "false");
+    for (const button of [
+      $("#processing-attention-primary"),
+      $("#processing-attention-secondary"),
+      $("#processing-attention-cancel"),
+    ]) {
+      configureAttentionButton(button, null, null, false);
+    }
+    if (hadFocusInAttention) {
+      const active = document.activeElement;
+      if (!active || active === document.body || active === document.documentElement || attentionEl.contains(active)) {
+        const toggle = $("#processing-details-toggle");
+        const target = !toggle.hidden ? toggle : $("#meeting-title");
+        target.focus({ preventScroll: true });
+      }
+    }
+    return;
+  }
+  setProp(attentionEl, "hidden", false);
+  setAttr(attentionEl, "data-tone", spec.tone || "neutral");
+  setAttr(attentionEl, "aria-busy", view.busy ? "true" : "false");
+  setProp($("#processing-attention-title"), "textContent", tr(spec.title));
+  setProp($("#processing-attention-message"), "textContent", tr(spec.message));
+  const diffText = spec.diffLine ? tr(spec.diffLine) : "";
+  setProp($("#processing-attention-diff"), "textContent", diffText);
+  setProp($("#processing-attention-diff"), "hidden", !diffText);
+  const primary = $("#processing-attention-primary");
+  const secondary = $("#processing-attention-secondary");
+  const cancel = $("#processing-attention-cancel");
+  configureAttentionButton(primary, spec.primaryAction, view.action, view.busy);
+  configureAttentionButton(secondary, spec.secondaryAction, view.action, view.busy);
+  configureAttentionButton(cancel, spec.cancelAction, view.action, view.busy);
+  if (focusedAttentionButton && (focusedAttentionButton.hidden || focusedAttentionButton.disabled)) {
+    const active = document.activeElement;
+    if (active === focusedAttentionButton || active === document.body || active === document.documentElement || !active?.isConnected) {
+      const next = [primary, secondary, cancel].find((btn) => !btn.hidden && !btn.disabled) || $("#processing-attention-title");
+      next.focus({ preventScroll: true });
+    }
+  }
+}
+
+function renderWorkflowStepRow(rowSelector, step) {
+  const row = $(rowSelector);
+  setProp(row, "hidden", false);
+  setAttr(row, "data-state", step.state);
+  setProp(row.querySelector(".automatic-processing-step-head"), "hidden", false);
+  setProp(row.querySelector(".automatic-processing-step-state"), "textContent", tr(step.value));
+  const reasonEl = row.querySelector(".automatic-processing-step-reason");
+  const reasonText = step.reason ? tr(step.reason) : "";
+  setProp(reasonEl, "textContent", reasonText);
+  setProp(reasonEl, "hidden", !reasonText);
 }
 
 function renderAutomaticProcessing(processing) {
   const view = selectProcessing(processing);
-  const panel = $("#automatic-processing-panel");
-  const focusedAction = document.activeElement?.closest?.("#automatic-processing-actions button");
+  const details = $("#processing-details");
+  const attentionEl = $("#processing-attention");
+  const focusedAttentionButton = document.activeElement?.closest?.("#processing-attention-actions button");
+  const hadFocusInAttention = Boolean(document.activeElement && attentionEl.contains(document.activeElement));
+  const focusedDetailsAction = document.activeElement?.closest?.("#automatic-processing-actions button");
   const meetingId = nav().meeting?.id || null;
-  if (panel.dataset.expandedMeetingId && panel.dataset.expandedMeetingId !== meetingId) {
-    setAutomaticProcessingExpanded(panel, null, false);
+  if (details.dataset.expandedMeetingId && details.dataset.expandedMeetingId !== meetingId) {
+    setProcessingDetailsExpanded(details, null, false);
   }
   if (!view.visible) {
-    setAutomaticProcessingExpanded(panel, null, false);
-    setProp(panel, "hidden", true);
     syncProcessingDetailsToggle();
     return;
   }
-  setProp(panel, "hidden", !view.autoOpen && !automaticProcessingExpandedFor(panel, meetingId));
-  const workflow = view.workflow;
-  setAttr($("#automatic-processing-state"), "data-state", workflow.state === "succeeded" ? "done" : workflow.state === "canceled" ? "warning" : workflow.state === "needs_attention" ? "problem" : workflow.state === "running" ? "active" : "idle");
-  setProp($("#automatic-processing-state"), "textContent", tr(automaticProcessingStateLabel(workflow, view)));
-  setProp($("#automatic-processing-message"), "textContent", tr(view.message));
-  setProp($("#automatic-processing-source"), "textContent", tr(view.source));
-  setProp($("#automatic-processing-intent"), "textContent", tr(view.intended));
-  setProp($("#automatic-processing-notice"), "textContent", tr(view.notice));
-  setProp($("#automatic-processing-error"), "textContent", view.error ? tr(view.error.text) : "");
-  setProp($("#automatic-processing-error"), "hidden", !view.error);
-  setProp($("#automatic-processing-source"), "hidden", !view.source);
-  setProp($("#automatic-processing-intent"), "hidden", !view.intended);
-  setProp($("#automatic-processing-notice"), "hidden", !view.notice);
-  const stepElements = [];
-  for (const step of view.steps) {
-    const item = document.createElement("li");
-    item.className = "automatic-processing-step";
-    item.dataset.state = step.state;
-    const head = document.createElement("div");
-    head.className = "automatic-processing-step-head";
-    const label = document.createElement("span");
-    label.className = "automatic-processing-step-label";
-    label.textContent = step.label;
-    const stateText = document.createElement("span");
-    stateText.className = "automatic-processing-step-state";
-    stateText.textContent = tr(step.value);
-    head.append(label, stateText);
-    item.append(head);
-    if (step.reason) {
-      const reason = document.createElement("span");
-      reason.className = "automatic-processing-step-reason";
-      reason.textContent = tr(step.reason);
-      item.append(reason);
-    }
-    stepElements.push(item);
+
+  if (view.attention || !hasManualNotesError($("#notes-task-details"))) {
+    renderAttentionCallout(view, attentionEl, focusedAttentionButton, hadFocusInAttention);
   }
-  // The two-step list has no interactive children, so rebuilding it cannot steal focus.
-  $("#automatic-processing-steps").replaceChildren(...stepElements);
+
+  const stepsList = $("#automatic-processing-steps");
+  setProp(stepsList, "hidden", false);
+  stepsList.removeAttribute("data-manual");
+  renderWorkflowStepRow("#processing-step-transcription", view.steps.find((step) => step.kind === "transcription"));
+  renderWorkflowStepRow("#processing-step-notes", view.steps.find((step) => step.kind === "notes"));
+
+  setProp($("#automatic-processing-source"), "textContent", tr(view.source));
+  setProp($("#automatic-processing-source"), "hidden", !view.source);
+  const detailsDiff = !view.attention && view.settingsDiff?.changed && view.settingsDiff.line ? tr(view.settingsDiff.line) : "";
+  setProp($("#automatic-processing-diff"), "textContent", detailsDiff);
+  setProp($("#automatic-processing-diff"), "hidden", !detailsDiff);
+  setProp($("#automatic-processing-intent"), "textContent", tr(view.intended));
+  setProp($("#automatic-processing-intent"), "hidden", !view.intended);
+  setProp($("#automatic-processing-notice"), "textContent", tr(view.notice));
+  setProp($("#automatic-processing-notice"), "hidden", !view.notice);
+
   const action = view.action;
   const busy = view.busy;
-  const cancel = $("#automatic-processing-cancel");
-  const retry = $("#automatic-processing-retry-notes");
+  const retry = $("#automatic-processing-retry");
   const apply = $("#automatic-processing-apply-settings");
-  const source = $("#automatic-processing-use-source");
-  setProp(cancel, "hidden", !view.actions.cancel);
-  setProp(retry, "hidden", !view.actions.retryNotes);
-  setProp(apply, "hidden", !view.actions.applySettings);
-  setProp(source, "hidden", !view.actions.useSource);
-  for (const button of [cancel, retry, apply, source]) {
+  const cancel = $("#automatic-processing-cancel");
+  const showRetryInDetails = Boolean(view.actions.retryNotes && !view.attention);
+  const showApplyInDetails = Boolean(view.actions.applySettings && !view.attention);
+  const showCancelInDetails = Boolean(view.actions.cancel);
+  setProp(retry, "hidden", !showRetryInDetails);
+  setProp(apply, "hidden", !showApplyInDetails);
+  setProp(cancel, "hidden", !showCancelInDetails);
+  setProp($("#automatic-processing-actions"), "hidden", !showRetryInDetails && !showApplyInDetails && !showCancelInDetails);
+  for (const button of [retry, apply, cancel]) {
     setProp(button, "disabled", false);
     setAttr(button, "aria-disabled", String(busy));
   }
-  setProp(cancel, "textContent", action?.kind === "cancel" ? t("Đang hủy…") : t("Hủy xử lý"));
   setProp(retry, "textContent", action?.kind === "retry_notes" ? t("Đang yêu cầu thử lại…") : t("Thử lại notes"));
-  setProp(apply, "textContent", action?.kind === "apply_current_settings" ? t("Đang đọc cài đặt…") : t("Áp dụng cài đặt hiện tại"));
-  setProp(source, "textContent", action?.kind === "use_current_source" ? t("Đang áp dụng nguồn…") : tr(view.sourceActionLabel));
-  setAttr(panel, "aria-busy", busy ? "true" : "false");
+  setProp(apply, "textContent", action?.kind === "apply_current_settings" ? t("Đang đọc cài đặt…") : t("Dùng cài đặt mới nhất"));
+  setProp(cancel, "textContent", action?.kind === "cancel" ? t("Đang hủy…") : t("Hủy xử lý"));
+  setAttr(details, "aria-busy", busy ? "true" : "false");
   syncProcessingDetailsToggle();
-  if (focusedAction && (focusedAction.hidden || focusedAction.disabled)) {
+
+  if (focusedDetailsAction && (focusedDetailsAction.hidden || focusedDetailsAction.disabled)) {
     const active = document.activeElement;
-    if (active !== focusedAction && active !== document.body && active?.isConnected) return;
-    const next = [cancel, retry, apply, source].find((button) => !button.hidden && !button.disabled) || $("#automatic-processing-title");
+    if (active !== focusedDetailsAction && active !== document.body && active?.isConnected) return;
+    const next = [retry, apply, cancel].find((button) => !button.hidden && !button.disabled) || $("#processing-details-toggle");
     next.focus({ preventScroll: true });
   }
 }
@@ -1401,6 +1560,9 @@ function renderMeetingProcessingStatus(task, generation, processing = store.getS
   }
   renderAutomaticProcessing(processing);
 
+  const autoTranscript = automatic.visible ? automatic.steps.find((step) => step.kind === "transcription") : null;
+  const autoNotes = automatic.visible ? automatic.steps.find((step) => step.kind === "notes") : null;
+
   const transcriptEnd = task && Object.hasOwn(RUN_END_LABELS, task.status) ? task.status : null;
   if (task && ACTIVE_TASK_STATES.includes(task.status)) {
     setStatusItem("transcript", "Transcript", task.status === "stopping" ? t("Đang dừng") : t("Đang chép lời"), "active");
@@ -1413,6 +1575,8 @@ function renderMeetingProcessingStatus(task, generation, processing = store.getS
     );
   } else if (transcriptEnd) {
     setStatusItem("transcript", "Transcript", RUN_END_LABELS[transcriptEnd], transcriptEnd === "failed" ? "problem" : "warning");
+  } else if (autoTranscript?.state === "skipped") {
+    setStatusItem("transcript", "Transcript", tr(autoTranscript.value), "skipped");
   } else {
     setStatusItem("transcript", "Transcript", t("Chưa chép lời"), "idle");
   }
@@ -1432,6 +1596,8 @@ function renderMeetingProcessingStatus(task, generation, processing = store.getS
     );
   } else if (notesEnd) {
     setStatusItem("notes", "Notes", RUN_END_LABELS[notesEnd], notesEnd === "failed" ? "problem" : "warning");
+  } else if (autoNotes && (autoNotes.state === "skipped" || (automatic.workflow?.state !== "canceled" && ["warning", "problem", "active"].includes(autoNotes.state)))) {
+    setStatusItem("notes", "Notes", tr(autoNotes.value), autoNotes.state);
   } else {
     setStatusItem("notes", "Notes", t("Chưa có"), "idle");
   }
@@ -3896,10 +4062,20 @@ $("#rerun-capability-retry").addEventListener("click", () => {
   dispatch({ type: "task/capability-retry", requestId: newRequestId() });
 });
 $("#cancel-transcription").addEventListener("click", () => dispatch({ type: "task/cancel-clicked" }));
+$("#automatic-processing-retry").addEventListener("click", () => dispatch({ type: "processing/retry-notes-clicked", requestId: newRequestId() }));
 $("#automatic-processing-cancel").addEventListener("click", () => dispatch({ type: "processing/cancel-clicked", requestId: newRequestId() }));
-$("#automatic-processing-retry-notes").addEventListener("click", () => dispatch({ type: "processing/retry-notes-clicked", requestId: newRequestId() }));
 $("#automatic-processing-apply-settings").addEventListener("click", () => dispatch({ type: "processing/apply-settings-clicked", requestId: newRequestId() }));
-$("#automatic-processing-use-source").addEventListener("click", () => dispatch({ type: "processing/use-source-clicked", requestId: newRequestId() }));
+$("#processing-attention-actions").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-processing-action]");
+  if (!button || button.getAttribute("aria-disabled") === "true") return;
+  const kind = button.dataset.processingAction;
+  if (kind === "cancel") dispatch({ type: "processing/cancel-clicked", requestId: newRequestId() });
+  else if (kind === "retry_notes") dispatch({ type: "processing/retry-notes-clicked", requestId: newRequestId() });
+  else if (kind === "apply_current_settings") dispatch({ type: "processing/apply-settings-clicked", requestId: newRequestId() });
+  else if (kind === "use_current_source") dispatch({ type: "processing/use-source-clicked", requestId: newRequestId() });
+  else if (kind === "open_settings_processing") settingsRequests.dispatch({ type: "channel/settings-requested", section: "processing" });
+  else if (kind === "open_notes_tab") selectTab("notes", { focus: true });
+});
 $("#task-diagnostic-copy").addEventListener("click", () => dispatch({ type: "task/copy-clicked" }));
 $("#generation-selector").addEventListener("change", (event) => {
   dispatch({ type: "transcript/generation-chosen", id: event.currentTarget.value });
@@ -4223,6 +4399,7 @@ searchInput.addEventListener("keydown", (event) => {
 window.addEventListener("popstate", () => dispatch({ type: "history/popped" })); // for the same meeting this also paints the tab the address names
 window.addEventListener("hashchange", () => dispatch({ type: "history/hash-changed" }));
 asrSettings.subscribe(() => dispatch({ type: "history/asr-settings-changed" }));
+providerChoice.subscribe(() => dispatch({ type: "history/asr-settings-changed" }));
 
 $("#meeting-tabs").addEventListener("click", (event) => {
   const tab = event.target.closest("[data-meeting-tab]");

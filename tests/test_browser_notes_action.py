@@ -165,13 +165,13 @@ def test_open_processing_details_keeps_selection_across_an_unrelated_notes_refre
     meeting_id, *_ = _seed_saved_notes(live.settings.data_dir)
     open_notes(page, live, meeting_id)
 
-    details = page.locator("#notes-task-details")
+    details = page.locator("#processing-details")
     expect(page.locator("#processing-details-toggle")).to_be_visible(timeout=10_000)
-    expect(details).not_to_have_attribute("open")
+    expect(details).to_be_hidden()
     page.locator("#processing-details-toggle").click()
     before = page.evaluate(
         """() => {
-          const details = document.querySelector('#notes-task-details');
+          const details = document.querySelector('#processing-details');
           const text = document.querySelector('#notes-steps');
           document.querySelector('#notes-change').focus();
           const range = document.createRange();
@@ -181,7 +181,7 @@ def test_open_processing_details_keeps_selection_across_an_unrelated_notes_refre
           selection.addRange(range);
           return {
             active: document.activeElement.id,
-            open: details.open,
+            open: !details.hidden,
             selected: selection.toString(),
           };
         }"""
@@ -193,7 +193,7 @@ def test_open_processing_details_keeps_selection_across_an_unrelated_notes_refre
     after = page.evaluate(
         """() => ({
           active: document.activeElement.id,
-          open: document.querySelector('#notes-task-details').open,
+          open: !document.querySelector('#processing-details').hidden,
           selected: window.getSelection().toString(),
         })"""
     )
@@ -520,6 +520,9 @@ def test_a_run_holds_the_source_so_the_reminder_steps_aside(live, signed_in, fak
     expect(page.locator("#notes-speaker-reminder")).to_be_visible()
 
     post_run(page)
+    expect(page.locator("#processing-details")).to_be_hidden()
+    expect(page.locator("#processing-summary")).to_be_visible()
+    page.locator("#processing-details-toggle").click()
     expect(page.locator("#notes-steps")).to_be_visible()
     # Names cannot change while the run reads the source, so there is nothing to do first.
     expect(page.locator("#notes-speaker-reminder")).to_be_hidden()

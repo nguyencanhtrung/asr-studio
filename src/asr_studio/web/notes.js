@@ -718,20 +718,23 @@ function renderRegenerateDialog(view) {
 
 function renderTask(view) {
   const task = view.task;
-  const completed = Boolean(task && task.steps.every((step) => step === "done"));
   setProp(els.details, "hidden", !task);
-  // Polling must not close a disclosure the reader opened. Only a transition
-  // into/out of successful completion changes its default presentation.
-  const presentation = task ? (completed ? "completed" : "attention") : "";
-  if (els.details.dataset.presentation !== presentation) {
-    setProp(els.details, "open", Boolean(task && !completed));
-    setData(els.details, "presentation", presentation);
-  }
   setProp(els.status, "textContent", tr(view.status));
   if (!task) {
+    setData(els.details, "taskId", "");
+    setData(els.details, "taskStatus", "");
+    setData(els.details, "taskStep", "");
+    setData(els.details, "taskElapsed", "");
+    setData(els.details, "taskError", "");
     setProp(els.cancel, "hidden", true);
     return;
   }
+  const activeStep = task.steps.findIndex((stepState) => !["done", "upcoming"].includes(stepState));
+  setData(els.details, "taskElapsed", String(task.elapsedSeconds ?? 0));
+  setData(els.details, "taskError", ["failed", "interrupted"].includes(task.rawStatus) ? tr(task.status) : "");
+  setData(els.details, "taskId", String(task.taskId || ""));
+  setData(els.details, "taskStatus", String(task.rawStatus || ""));
+  setData(els.details, "taskStep", String(activeStep));
   const items = [...els.steps.children];
   const end = items.pop();
   items.forEach((item, index) => {

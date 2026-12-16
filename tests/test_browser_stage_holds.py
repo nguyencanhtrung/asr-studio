@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sqlite3
 import threading
@@ -191,52 +192,105 @@ def test_disabled_format1_hold_has_guidance_and_only_cancel_is_keyboard_action(
         workflow = _processing_request(page, f"/api/meetings/{meeting_id}/processing")
         assert workflow["state"] == "needs_attention"
         assert workflow["steps"][0]["waiting_reason"] == "stage_policy_admission_disabled"
-        expect(page.locator("#automatic-processing-panel")).to_be_visible()
-        expect(page.locator("#automatic-processing-message")).to_contain_text(
-            (
-                "Máy chủ chưa cho phép tự động xử lý. Kiểm tra cấu hình rồi tải lại trạng thái; "
-                "ứng dụng không tự thử lại."
-            )
+        callout = page.locator("#processing-attention")
+        expect(callout).to_be_visible()
+        expect(callout).to_have_attribute("data-tone", "info")
+        # Layer C remains closed by default even when Layer B attention callout is visible.
+        expect(page.locator("#processing-details")).to_be_hidden()
+        expect(page.locator("#processing-details-toggle")).to_have_attribute(
+            "aria-expanded", "false"
+        )
+        expect(page.locator("#processing-attention-message")).to_contain_text(
+            "Máy chủ đang tạm dừng xử lý tự động. Bản ghi đã lưu an toàn; "
+            "Transcript và Notes cần quản trị viên bật lại."
             if language == "vi"
-            else (
-                "The server has not enabled automatic processing. Check the configuration "
-                "and reload the status; "
-                "the app will not retry automatically."
-            )
+            else "The server has paused automatic processing. The recording is saved safely; "
+            "an administrator must re-enable Transcript and Notes."
         )
-        expect(page.locator("#automatic-processing-state")).to_contain_text(
-            "Cần xử lý" if language == "vi" else "Needs attention"
+        expect(page.locator("#status-transcript")).to_contain_text(
+            "Tạm giữ" if language == "vi" else "On hold"
         )
-        expect(page.locator("#automatic-processing-state")).not_to_contain_text(
+        expect(page.locator("#processing-attention-title")).not_to_contain_text(
             "Cần xác nhận" if language == "vi" else "Confirmation needed"
         )
-        expect(page.locator("#automatic-processing-message")).not_to_contain_text("Confirm")
+        expect(page.locator("#processing-attention-message")).not_to_contain_text("Confirm")
+        how_to_enable = page.locator("#processing-attention-primary")
+        expect(how_to_enable).to_be_visible()
+        expect(how_to_enable).to_have_text("Cách bật" if language == "vi" else "How to enable")
+        expect(page.locator("#processing-attention-secondary")).to_be_hidden()
+        expect(page.locator("#processing-attention-cancel")).to_be_hidden()
+        RUN_RENDERED.mkdir(parents=True, exist_ok=True)
+        callout.screenshot(path=str(RUN_RENDERED / f"stage-hold-{width}-{theme}-{language}.png"))
+
+        # Opening Layer C keeps existing cancel inside Details without repeating callout reason.
+        page.locator("#processing-details-toggle").click()
+        expect(page.locator("#processing-details")).to_be_visible()
         expect(page.locator("#automatic-processing-source")).to_contain_text(
             "Nguồn hiện tại được giữ nguyên"
             if language == "vi"
             else "The current source is preserved"
         )
         expect(page.locator("#automatic-processing-source")).not_to_contain_text("Xác nhận")
-        for selector in (
-            "#automatic-processing-retry-notes",
-            "#automatic-processing-apply-settings",
-            "#automatic-processing-use-source",
-        ):
-            expect(page.locator(selector)).to_be_hidden()
-        expect(page.locator("#automatic-processing-error")).to_be_hidden()
-        RUN_RENDERED.mkdir(parents=True, exist_ok=True)
-        page.locator("#automatic-processing-panel").screenshot(
-            path=str(RUN_RENDERED / f"stage-hold-{width}-{theme}-{language}.png")
-        )
+        expect(page.locator("#automatic-processing-apply-settings")).to_be_hidden()
+        expect(
+            page.locator("#processing-step-transcription .automatic-processing-step-reason")
+        ).to_be_hidden()
 
         cancel = page.locator("#automatic-processing-cancel")
         expect(cancel).to_be_visible()
         cancel.focus()
         expect(cancel).to_be_focused()
         cancel.press("Enter")
-        expect(page.locator("#automatic-processing-message")).to_contain_text(
+        expect(page.locator("#automatic-processing-notice")).to_contain_text(
             "Đã hủy xử lý tự động" if language == "vi" else "Automatic processing was canceled"
         )
+        expect(callout).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_disabled_hold_opens_settings_gate_and_closed_to_blocked_keeps_focus(live, signed_in):
+    context, _bootstrap = signed_in(viewport={"width": 1280, "height": 900})
+    try:
+        # 1. Start with a waiting workflow while closed, keep focus on another tab button,
+        # and transition dynamically to blocked admission: Layer B appears, Layer C stays closed,
+        # and focus is never stolen.
+        meeting_id = _create_ready_format1_workflow(
+            live, f"closed-to-blocked-{uuid.uuid4().hex}", admission="enabled"
+        )
+        page = open_page(context, live, f"/meetings/{meeting_id}")
+        tab = page.locator("#meeting-tab-transcript")
+        tab.click()
+        expect(tab).to_be_focused()
+        expect(page.locator("#processing-details")).to_be_hidden()
+        expect(page.locator("#processing-attention")).to_be_hidden()
+
+        blocked_id = _create_ready_format1_workflow(
+            live, f"blocked-nav-{uuid.uuid4().hex}", admission="disabled"
+        )
+        blocked_payload = _processing_request(page, f"/api/meetings/{blocked_id}/processing")
+        page.route(
+            f"{live.url}/api/meetings/{meeting_id}/processing",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({**blocked_payload, "meeting_id": meeting_id}),
+            ),
+        )
+        expect(page.locator("#processing-attention")).to_be_visible()
+        expect(page.locator("#processing-attention")).to_have_attribute("data-tone", "info")
+        expect(page.locator("#processing-details")).to_be_hidden()
+        expect(tab).to_be_focused()
+
+        # 2. Clicking "Cách bật" opens Settings directly at the processing section with gate info.
+        page.locator("#processing-attention-primary").click()
+        expect(page.locator("#connections-dialog")).to_be_visible()
+        expect(page.locator("#settings-panel-processing")).to_be_visible()
+        expect(page.locator("#processing-stage-policy-gate-state")).to_have_text("Tạm dừng")
+        expect(page.locator("#processing-stage-policy-command")).to_contain_text(
+            "stage-policy enable --acknowledge-old-processes-stopped --json"
+        )
+        assert page.locator("#processing-stage-policy-enable").count() == 0
     finally:
         context.close()
 
@@ -275,25 +329,32 @@ def test_asr_off_interrupted_prefix_explains_interruption_and_confirms_recorded_
         assert {step["waiting_reason"] for step in workflow["steps"]} == {"skipped_asr_disabled"}
         posts = _track_mutation_posts(page)
         vi = language == "vi"
-        expect(page.locator("#automatic-processing-message")).to_have_text(
-            "Bản ghi bị gián đoạn. ASR và Notes đang tắt cho workflow này; "
-            "xác nhận để giữ phần đã ghi."
+        expect(page.locator("#processing-attention")).to_be_visible()
+        expect(page.locator("#processing-attention")).to_have_attribute("data-tone", "neutral")
+        expect(page.locator("#processing-details")).to_be_hidden()
+        expect(page.locator("#processing-attention-title")).to_have_text(
+            "Bản ghi bị gián đoạn" if vi else "Recording interrupted"
+        )
+        expect(page.locator("#processing-attention-message")).to_have_text(
+            "Chỉ phần đã ghi (1 giây) được lưu. ASR và Notes đang tắt; xác nhận để giữ phần đã ghi."
             if vi
-            else "The recording was interrupted. ASR and Notes are off for this workflow; "
+            else "Only the recorded part (1 s) was saved. ASR and Notes are off; "
             "confirm to keep the recorded part."
         )
+        page.locator("#processing-details-toggle").click()
         steps = page.locator("#automatic-processing-steps .automatic-processing-step-reason")
         expect(steps.nth(0)).to_have_text(
-            "ASR đang tắt trong recipe của workflow nên không chép lời."
+            "ASR đang tắt trong cài đặt xử lý tự động nên không chép lời."
             if vi
-            else "ASR is off in the workflow recipe, so no transcription runs."
+            else "ASR is off in automatic processing settings, so no transcription runs."
         )
         expect(steps.nth(1)).to_have_text(
-            "Notes cần transcript từ ASR, nhưng ASR đang tắt trong recipe của workflow."
+            "Notes cần transcript từ ASR, nhưng ASR đang tắt trong cài đặt xử lý tự động."
             if vi
-            else "Notes needs a transcript from ASR, but ASR is off in the workflow recipe."
+            else "Notes needs a transcript from ASR, "
+            "but ASR is off in automatic processing settings."
         )
-        source = page.locator("#automatic-processing-use-source")
+        source = page.locator("#processing-attention-primary")
         expect(source).to_have_text("Xác nhận phần đã ghi" if vi else "Confirm recorded part")
         source.focus()
         source.press("Enter")
@@ -303,8 +364,9 @@ def test_asr_off_interrupted_prefix_explains_interruption_and_confirms_recorded_
             else "Meeting information confirmed. ASR and Notes are off; "
             "the recording will stay unchanged."
         )
-        expect(page.locator("#automatic-processing-title")).to_be_focused()
-        expect(page.locator("#automatic-processing-panel")).to_have_attribute("aria-busy", "false")
+        expect(page.locator("#processing-attention")).to_be_hidden()
+        expect(page.locator("#processing-details-toggle")).to_be_focused()
+        expect(page.locator("#processing-attention")).to_have_attribute("aria-busy", "false")
         assert [url.rsplit("/", 1)[-1] for url in posts] == ["use-current-source"]
     finally:
         context.close()
@@ -322,8 +384,9 @@ def test_preflight_with_changed_source_sends_nothing_until_a_new_click(live, sig
         )
         page = open_page(context, live, f"/meetings/{meeting_id}")
         posts = _track_mutation_posts(page)
-        source = page.locator("#automatic-processing-use-source")
+        source = page.locator("#processing-attention-primary")
         expect(source).to_have_text("Chép lời phần đã ghi")
+        page.locator("#processing-details-toggle").click()
         expect(page.locator("#automatic-processing-source")).to_contain_text("phiên bản 1")
         # The change lands on the server between the click and its preflight read. Polls
         # (1 s) use the same URL, so arm only immediately before the click.
@@ -344,20 +407,21 @@ def test_preflight_with_changed_source_sends_nothing_until_a_new_click(live, sig
         source.focus()
         armed["value"] = True
         source.click()
-        expect(page.locator("#automatic-processing-error")).to_have_text(
+        expect(page.locator("#processing-attention")).to_have_attribute("data-tone", "danger")
+        expect(page.locator("#processing-attention-message")).to_have_text(
             "Nguồn đang hiển thị đã thay đổi sau khi bạn bấm nên chưa gửi yêu cầu. "
             "Hãy xem nguồn mới rồi bấm lại."
         )
         expect(page.locator("#automatic-processing-source")).to_contain_text("phiên bản 2")
         expect(source).to_be_focused()
-        expect(page.locator("#automatic-processing-panel")).to_have_attribute("aria-busy", "false")
+        expect(page.locator("#processing-attention")).to_have_attribute("aria-busy", "false")
         assert posts == []
 
         source.click()
         expect(page.locator("#automatic-processing-notice")).to_have_text(
             "Đã xác nhận thông tin cuộc họp. ASR tự động sẽ chép lời bản ghi gốc."
         )
-        expect(page.locator("#automatic-processing-error")).to_be_hidden()
+        expect(page.locator("#processing-attention")).to_be_hidden()
         assert [url.rsplit("/", 1)[-1] for url in posts] == ["use-current-source"]
     finally:
         context.close()
@@ -375,7 +439,7 @@ def test_preflight_that_revokes_the_action_sends_nothing_and_moves_focus(live, s
         )
         page = open_page(context, live, f"/meetings/{meeting_id}")
         posts = _track_mutation_posts(page)
-        source = page.locator("#automatic-processing-use-source")
+        source = page.locator("#processing-attention-primary")
         expect(source).to_have_text("Chép lời phần đã ghi")
         armed = {"value": False}
 
@@ -394,14 +458,16 @@ def test_preflight_that_revokes_the_action_sends_nothing_and_moves_focus(live, s
         source.focus()
         armed["value"] = True
         source.click()
-        expect(page.locator("#automatic-processing-error")).to_have_text(
-            "Workflow đã thay đổi nên thao tác này không còn khả dụng; chưa gửi yêu cầu. "
-            "Hãy xem trạng thái mới."
+        expect(page.locator("#processing-attention")).to_have_attribute("data-tone", "danger")
+        expect(page.locator("#processing-attention-message")).to_have_text(
+            "Trạng thái xử lý tự động đã thay đổi nên thao tác này không còn khả dụng; "
+            "chưa gửi yêu cầu. Hãy xem trạng thái mới."
         )
-        expect(page.locator("#automatic-processing-state")).to_have_text("Đã hủy")
+        expect(page.locator("#status-transcript")).to_contain_text("Đã hủy")
+        expect(page.locator("#status-transcript")).to_have_attribute("data-state", "warning")
         expect(source).to_be_hidden()
-        expect(page.locator("#automatic-processing-title")).to_be_focused()
-        expect(page.locator("#automatic-processing-panel")).to_have_attribute("aria-busy", "false")
+        expect(page.locator("#processing-attention-title")).to_be_focused()
+        expect(page.locator("#processing-attention")).to_have_attribute("aria-busy", "false")
         assert posts == []
     finally:
         context.close()

@@ -1383,7 +1383,8 @@ def test_native_source_end_then_save_creates_labeled_meeting(
     assert len(finalize) == 1
     operator.goto(f"{_url}/meetings/{meetings[0]['id']}")
     expect(operator.locator("#recording-status")).to_contain_text("gián đoạn", timeout=20000)
-    start = operator.locator("#automatic-processing-use-source")
+    expect(operator.locator("#processing-attention")).to_be_visible()
+    start = operator.locator("#processing-attention-primary")
     expect(start).to_be_visible()
     expect(start).to_have_text("Chép lời phần đã ghi")
 
@@ -2530,9 +2531,12 @@ def test_native_stage_matrix(recipe, capture_server, paired_capture, tmp_path, m
             meeting_page = context.new_page()
             try:
                 meeting_page.goto(f"{url}/meetings/{meeting_id}")
-                expect(meeting_page.locator("#automatic-processing-panel")).to_be_visible(
+                expect(meeting_page.locator("#processing-details-toggle")).to_be_visible(
                     timeout=20000
                 )
+                expect(meeting_page.locator("#processing-details")).to_be_hidden()
+                meeting_page.locator("#processing-details-toggle").click()
+                expect(meeting_page.locator("#processing-details")).to_be_visible()
                 rendered = meeting_page.locator(".automatic-processing-step").evaluate_all(
                     """elements => elements.map(element => ({
                         kind: element.dataset.kind,

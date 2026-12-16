@@ -8,6 +8,7 @@ unset-provider copy must follow the committed stage policy.
 from __future__ import annotations
 
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -302,4 +303,78 @@ def test_stage_switches_are_switches_and_rail_follows_saved_policy_not_draft(liv
         )
         expect(asr).to_have_js_property("offsetWidth", 39)
     finally:
+        context.close()
+
+
+@pytest.mark.parametrize("language", ["vi", "en"])
+def test_settings_show_gate_state_and_copyable_enable_command_without_gui_enable_button(
+    live, signed_in, language
+):
+    context, page = _page(signed_in, language, 1280)
+    try:
+        cmd = (
+            "docker compose exec -T app python -m asr_studio.cli "
+            "stage-policy enable --acknowledge-old-processes-stopped --json"
+        )
+        page.locator("#settings-open").click()
+        _enter_processing(page, 1280)
+        _settled_form(page)
+        gate = page.locator("#processing-stage-policy-gate")
+        expect(gate).to_be_visible()
+        expect(page.locator("#processing-stage-policy-gate-state")).to_have_text(
+            "Enabled" if language == "en" else "Bật"
+        )
+        expect(page.locator("#processing-stage-policy-command")).to_have_text(cmd)
+        assert page.locator("#processing-stage-policy-enable").count() == 0
+        assert gate.get_by_role("button", name=re.compile(r"Bật|Enable", re.I)).count() == 0
+
+        # Disabled admission state shows Tạm dừng/Paused + reason + copyable CLI command.
+        page.locator("#settings-tab-asr").click()
+        expect(page.locator("#settings-panel-processing")).to_be_hidden()
+        set_processing_stage_gate(live.settings.data_dir, admission="disabled")
+        _enter_processing(page, 1280)
+        _settled_form(page)
+        expect(page.locator("#processing-stage-policy-gate-state")).to_have_text(
+            "Paused" if language == "en" else "Tạm dừng"
+        )
+        expect(page.locator("#processing-stage-policy-gate-reason")).not_to_be_empty()
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=live.url)
+        page.locator("#processing-stage-policy-command-copy").click()
+        expect(page.locator("#processing-stage-policy-command-status")).to_have_text(
+            "Command copied." if language == "en" else "Đã sao chép lệnh."
+        )
+        assert page.evaluate("navigator.clipboard.readText()") == cmd
+
+        # When clipboard access is denied, fallback selects the command textarea for Ctrl+C.
+        page.evaluate(
+            """() => Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async () => { throw new Error('clipboard denied'); } },
+            })"""
+        )
+        page.locator("#processing-stage-policy-command-copy").click()
+        expect(page.locator("#processing-stage-policy-command-status")).to_have_text(
+            "Command selected. Press Ctrl+C or ⌘C to copy."
+            if language == "en"
+            else "Lệnh đã được chọn. Nhấn Ctrl+C hoặc ⌘C để sao chép."
+        )
+        selection = page.evaluate(
+            """() => {
+                const el = document.getElementById('processing-stage-policy-command');
+                return {
+                    activeId: document.activeElement?.id,
+                    start: el.selectionStart,
+                    end: el.selectionEnd,
+                    selected: el.value.slice(el.selectionStart, el.selectionEnd),
+                };
+            }"""
+        )
+        assert selection == {
+            "activeId": "processing-stage-policy-command",
+            "start": 0,
+            "end": len(cmd),
+            "selected": cmd,
+        }
+    finally:
+        set_processing_stage_gate(live.settings.data_dir, admission="enabled")
         context.close()

@@ -518,11 +518,11 @@ function asrOwnerView(catalog, savedChoice) {
   const discrepancy = workflow !== committed;
   const damaged = asr.defaultDamaged === true;
   const effectiveWarning = !effectiveRow
-    ? t("Workflow chép lời dùng {model}, nhưng model này không còn trong catalog. Hãy mở ASR Model để chọn lại.", { model: workflowLabel })
+    ? t("Xử lý tự động dùng {model}, nhưng model này không còn trong catalog. Hãy mở ASR Model để chọn lại.", { model: workflowLabel })
     : effectiveRow.ready === false
       ? effectiveRow.reason === "worker_unavailable"
-        ? t("Workflow chép lời dùng {model}, nhưng worker chưa sẵn sàng để kiểm tra model.", { model: workflowLabel })
-        : t("Workflow chép lời dùng {model}, nhưng model này chưa sẵn sàng trên máy này.", { model: workflowLabel })
+        ? t("Xử lý tự động dùng {model}, nhưng worker chưa sẵn sàng để kiểm tra model.", { model: workflowLabel })
+        : t("Xử lý tự động dùng {model}, nhưng model này chưa sẵn sàng trên máy này.", { model: workflowLabel })
       : null;
   let state = "ready";
   let message;
@@ -530,17 +530,17 @@ function asrOwnerView(catalog, savedChoice) {
     state = "warning";
     message = workflow === "auto"
       ? hardwareLabel
-        ? t("Không đọc được model mặc định đã lưu. Workflow chép lời Tự động đang dùng fallback theo phần cứng {hardware}.", { hardware: hardwareLabel })
-        : t("Không đọc được model mặc định đã lưu. Workflow chép lời Tự động đang dùng fallback theo phần cứng.")
+        ? t("Không đọc được model mặc định đã lưu. Xử lý tự động dùng fallback theo phần cứng {hardware}.", { hardware: hardwareLabel })
+        : t("Không đọc được model mặc định đã lưu. Xử lý tự động dùng fallback theo phần cứng.")
       : hardwareLabel
-        ? t("Không đọc được model mặc định đã lưu. Workflow chép lời dùng {workflow}; mặc định đang fallback theo phần cứng {hardware}.", { workflow: workflowLabel, hardware: hardwareLabel })
-        : t("Không đọc được model mặc định đã lưu. Workflow chép lời dùng {workflow}.", { workflow: workflowLabel });
+        ? t("Không đọc được model mặc định đã lưu. Xử lý tự động dùng {workflow}; mặc định đang fallback theo phần cứng {hardware}.", { workflow: workflowLabel, hardware: hardwareLabel })
+        : t("Không đọc được model mặc định đã lưu. Xử lý tự động dùng {workflow}.", { workflow: workflowLabel });
     if (effectiveWarning) message = [message, " ", effectiveWarning];
   } else if (effectiveWarning) {
     state = "warning";
     message = effectiveWarning;
   } else if (discrepancy) {
-    message = t("Workflow chép lời dùng {workflow}. Cài đặt sở hữu hiện là {owner}. Lần chạy mới vẫn dùng workflow đã lưu.", { workflow: workflowLabel, owner: ownerLabel });
+    message = t("Xử lý tự động dùng {workflow}. Cài đặt sở hữu hiện là {owner}. Lần chạy mới vẫn dùng cài đặt đã lưu.", { workflow: workflowLabel, owner: ownerLabel });
   } else {
     message = t("Lần chép lời Tự động dùng {model}. Mỗi lần chạy vẫn chọn được model khác.", { model: workflowLabel });
   }
@@ -598,7 +598,7 @@ function providerOwnerView(provider, catalog, saved) {
     && saved?.provider === provider
     && (saved.model !== pair.model || saved.reasoning_effort !== pair.effort);
   const ownerMessage = (message) => discrepancy
-    ? [message, " ", t("Cài đặt sở hữu khác recipe workflow đã lưu. Lưu để áp dụng cài đặt sở hữu.")]
+    ? [message, " ", t("Cài đặt sở hữu khác cài đặt xử lý tự động đã lưu. Lưu để áp dụng cài đặt sở hữu.")]
     : message;
   const catalogStatus = catalog.catalogStatus || "ready";
   if (!catalog.status) {

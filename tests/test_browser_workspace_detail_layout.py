@@ -112,8 +112,8 @@ def test_saved_workspace_controls_remain_compact_and_show_execution_model(
     toggle.press("Enter")
     expect(toggle).to_be_focused()
     expect(toggle).to_have_attribute("aria-expanded", "true")
-    details = page.locator("#notes-task-details")
-    expect(details).to_have_attribute("open", "")
+    details = page.locator("#processing-details")
+    expect(details).to_be_visible()
     toggle_box = toggle.bounding_box()
     assert details.bounding_box()["y"] >= toggle_box["y"] + toggle_box["height"]
     toggle.press("Enter")
@@ -222,10 +222,10 @@ def test_automatic_processing_disclosure_and_step_labels_belong_to_processing(
     page.goto(f"{live.url}/meetings/{meeting}")
     toggle = page.locator("#processing-details-toggle")
     expect(toggle).to_be_visible()
-    expect(page.locator("#automatic-processing-panel")).to_be_hidden()
+    expect(page.locator("#processing-details")).to_be_hidden()
     toggle.press("Enter")
     expect(toggle).to_be_focused()
-    expect(page.locator("#automatic-processing-panel")).to_be_visible()
+    expect(page.locator("#processing-details")).to_be_visible()
     labels = page.locator(".automatic-processing-step-label")
     expect(labels).to_have_text(["Transcript", "Notes"])
     for label in labels.all():
@@ -257,7 +257,7 @@ def test_notes_task_details_toggle_from_every_tab_without_moving_the_tab_row(
     page.goto(f"{live.url}/meetings/{meeting}#notes")
     expect(page.locator("#meeting-tab-notes")).to_be_visible(timeout=20_000)
     toggle = page.locator("#processing-details-toggle")
-    details = page.locator("#notes-task-details")
+    details = page.locator("#processing-details")
     page.evaluate("document.fonts.ready")
     for state in ("closed", "open"):
         tops = []
@@ -303,7 +303,7 @@ def test_automatic_processing_panel_toggles_from_every_tab_without_moving_the_ta
     _context, page = signed_in(viewport={"width": width, "height": 1000})
     page.goto(f"{live.url}/meetings/{meeting}")
     toggle = page.locator("#processing-details-toggle")
-    panel = page.locator("#automatic-processing-panel")
+    panel = page.locator("#processing-details")
     expect(toggle).to_be_visible()
     page.evaluate("document.fonts.ready")
     closed = []
@@ -342,28 +342,27 @@ def test_toggle_controls_every_region_it_opens(live, signed_in):
     page.goto(f"{live.url}/meetings/{meeting}")
     toggle = page.locator("#processing-details-toggle")
     expect(toggle).to_be_visible(timeout=15_000)
-    # Only the quiet automatic workflow exists: the toggle controls just its panel.
-    expect(toggle).to_have_attribute("aria-controls", "automatic-processing-panel")
-    # Notes task details appear beside it. Drive it in one task so an app re-render
-    # cannot hide the details between the steps.
+    # Single drawer id in aria-controls in every state (never lists multiple regions).
+    expect(toggle).to_have_attribute("aria-controls", "processing-details")
     seen = page.evaluate(
         """async () => {
-            const details = document.querySelector('#notes-task-details');
+            const notesDetails = document.querySelector('#notes-task-details');
+            const processingDetails = document.querySelector('#processing-details');
             const button = document.querySelector('#processing-details-toggle');
             const settle = () => new Promise((resolve) => queueMicrotask(resolve));
-            details.hidden = false;
+            notesDetails.hidden = false;
             await settle();
-            const both = button.getAttribute('aria-controls');
+            const withNotes = button.getAttribute('aria-controls');
             button.click();
-            const opened = [details.open, button.getAttribute('aria-expanded')];
-            details.hidden = true;
+            const opened = [!processingDetails.hidden, button.getAttribute('aria-expanded')];
+            notesDetails.hidden = true;
             await settle();
-            return { both, opened, after: button.getAttribute('aria-controls') };
+            return { withNotes, opened, after: button.getAttribute('aria-controls') };
         }"""
     )
-    assert seen["both"] == "notes-task-details automatic-processing-panel"
+    assert seen["withNotes"] == "processing-details"
     assert seen["opened"] == [True, "true"]
-    assert seen["after"] == "automatic-processing-panel"
+    assert seen["after"] == "processing-details"
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

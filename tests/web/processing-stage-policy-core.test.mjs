@@ -5,6 +5,7 @@ import {
   initialState,
   reduce,
   selectStagePolicy,
+  STAGE_POLICY_ENABLE_COMMAND,
 } from "../../src/asr_studio/web/processing-stage-policy-core.js";
 
 const policyResponse = (overrides = {}) => ({
@@ -386,4 +387,38 @@ test("a background revalidation keeps the acknowledged save notice", () => {
       admission: { state: "disabled", format_version: 1, reason: "operator_disabled" } }) } });
   assert.equal(reply.state.notice, notice);
   assert.equal(reply.state.status, "paused");
+});
+
+test("selectStagePolicy exposes gate state, reason, CLI command, and copy action", () => {
+  const state = loadState();
+  const enabled = selectStagePolicy(state);
+  assert.equal(enabled.gate.enabled, true);
+  assert.equal(enabled.gate.label.text, "Bật");
+  assert.equal(enabled.gate.command, STAGE_POLICY_ENABLE_COMMAND);
+
+  const disabled = selectStagePolicy(loadState(policyResponse({
+    admission: { state: "disabled", format_version: 1, reason: "operator_disabled" },
+  })));
+  assert.equal(disabled.gate.enabled, false);
+  assert.equal(disabled.gate.label.text, "Tạm dừng");
+  assert.equal(disabled.gate.reasonText.text, "Lý do: {reason}.");
+  assert.equal(disabled.gate.reasonText.params.reason, "operator_disabled");
+  assert.equal(disabled.gate.command, STAGE_POLICY_ENABLE_COMMAND);
+
+  const copying = reduce(state, { type: "provider/processing-stage-policy-copy-requested" });
+  assert.deepEqual(copying.effects, [{
+    type: "call",
+    key: "provider/processing-stage-policy-copy",
+    name: "clipboard.write",
+    args: [STAGE_POLICY_ENABLE_COMMAND],
+    ok: "provider/processing-stage-policy-copy-succeeded",
+    error: "provider/processing-stage-policy-copy-failed",
+    meta: { request: state.request },
+  }]);
+  const copied = reduce(copying.state, { type: "provider/processing-stage-policy-copy-succeeded", meta: { request: state.request } });
+  assert.equal(selectStagePolicy(copied.state).copyStatus.text, "Đã sao chép lệnh.");
+  const failed = reduce(copying.state, { type: "provider/processing-stage-policy-copy-failed", meta: { request: state.request } });
+  assert.equal(failed.effects[0].type, "call");
+  assert.equal(failed.effects[0].name, "processing.select-command");
+  assert.equal(selectStagePolicy(failed.state).copyStatus.text, "Lệnh đã được chọn. Nhấn Ctrl+C hoặc ⌘C để sao chép.");
 });

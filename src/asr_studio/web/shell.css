@@ -790,33 +790,112 @@ textarea:focus-visible {
   background: var(--ink-3);
 }
 
-.automatic-processing-panel {
-  margin: 12px 0 16px;
-  padding: 15px 16px 16px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+.processing-attention {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 13px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-card, 11px);
+  background: var(--surface);
+  color: var(--ink);
 }
 
-.automatic-processing-heading {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 14px;
+.processing-attention[hidden] {
+  display: none;
 }
 
-.automatic-processing-heading h3 {
+.processing-attention[data-tone="info"] {
+  border-color: #5a7ea3;
+  background: #eef4fa;
+}
+
+.processing-attention[data-tone="danger"] {
+  border-color: #b85656;
+  background: var(--danger-soft);
+}
+
+:root[data-theme="dark"] .processing-attention[data-tone="info"] {
+  border-color: #6b95c4;
+  background: #182330;
+}
+
+:root[data-theme="dark"] .processing-attention[data-tone="danger"] {
+  border-color: #c96e67;
+  background: var(--danger-soft);
+}
+
+.processing-attention-title {
   margin: 0;
-  font-size: var(--text-subtitle);
-  font-weight: 620;
+  color: var(--ink);
+  font-size: var(--text-body);
+  font-weight: 650;
+  line-height: 1.4;
 }
 
-.automatic-processing-heading p,
+.processing-attention[data-tone="info"] .processing-attention-title {
+  color: #1e4b7a;
+}
+
+:root[data-theme="dark"] .processing-attention[data-tone="info"] .processing-attention-title {
+  color: #9bc4f0;
+}
+
+.processing-attention[data-tone="danger"] .processing-attention-title {
+  color: var(--danger);
+}
+
+.processing-attention-message {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.processing-attention[data-tone="danger"] .processing-attention-message,
+.processing-attention[data-tone="info"] .processing-attention-message {
+  color: var(--ink);
+}
+
+.processing-attention-diff {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+
+.processing-attention-diff[hidden] {
+  display: none;
+}
+
+.processing-attention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.processing-attention-actions > button[hidden] {
+  display: none;
+}
+
+.processing-details-panel {
+  margin: 8px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.processing-details-panel[hidden] {
+  display: none;
+}
+
 .automatic-processing-source,
+.automatic-processing-diff,
 .automatic-processing-intent,
-.automatic-processing-notice,
-.automatic-processing-error {
-  margin: 5px 0 0;
+.automatic-processing-notice {
+  margin: 8px 0 0;
   color: var(--ink-2);
   font-size: var(--text-small);
   line-height: 1.55;
@@ -826,9 +905,17 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin: 14px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.automatic-processing-steps[hidden] {
+  display: none;
+}
+
+.automatic-processing-steps[data-manual="true"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .automatic-processing-step {
@@ -838,7 +925,17 @@ textarea:focus-visible {
   padding: 9px 10px;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--surface-subtle);
+}
+
+.automatic-processing-step[hidden] {
+  display: none;
+}
+
+.automatic-processing-steps[data-manual="true"] .automatic-processing-step {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .automatic-processing-step-head {
@@ -846,6 +943,10 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.automatic-processing-step-head[hidden] {
+  display: none;
 }
 
 .automatic-processing-step-label {
@@ -879,30 +980,35 @@ textarea:focus-visible {
 }
 
 .automatic-processing-step[data-state="skipped"] .automatic-processing-step-state {
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .automatic-processing-step-reason {
   min-width: 0;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-size: var(--text-label);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.automatic-processing-step-reason[hidden] {
+  display: none;
 }
 
 .automatic-processing-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 10px;
-  margin-top: 13px;
+  margin-top: 12px;
+}
+
+.automatic-processing-actions[hidden],
+.automatic-processing-actions > button[hidden] {
+  display: none;
 }
 
 .automatic-processing-notice {
   color: var(--success);
-}
-
-.automatic-processing-error {
-  color: var(--danger);
 }
 
 @media (max-width: 42rem) {
@@ -3675,23 +3781,33 @@ textarea:focus-visible {
   margin: 0 0 16px;
 }
 
-.meeting-processing:has(> .processing-details-slot > button[hidden]):has(> .automatic-processing-panel[hidden]):has(> .notes-task-details[hidden]) {
+.meeting-processing:has(> .processing-attention[hidden]):has(> .processing-details-slot > button[hidden]):has(> .processing-details-panel[hidden]) {
   display: none;
 }
 
 .processing-details-slot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 4px 12px;
   margin: 0;
 }
 
-.processing-details-slot:has(> button[hidden]) {
+.processing-details-slot:has(> button[hidden]):has(> .processing-summary[hidden]) {
   display: none;
 }
 
-.meeting-processing > .automatic-processing-panel,
-.meeting-processing > .notes-task-details {
-  margin: 6px 0 0;
+.processing-summary {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-small);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.processing-summary[hidden] {
+  display: none;
 }
 
 .meeting-processing > .processing-details-slot > .meeting-details-toggle {
@@ -3884,15 +4000,21 @@ textarea:focus-visible {
   flex: 0 1 auto;
 }
 
-/* Counts keep their own row so the Notes status text never decides where they wrap. */
+/* Counts keep their own row only where worst-case pills would wrap, independent of Notes text. */
 @media (min-width: 681px) {
-  .meeting-status-bar .meeting-count-pills {
-    flex-basis: 100%;
+  .meeting-status-bar {
+    container-type: inline-size;
   }
 
   /* Reserve the widest routine Notes label (vi and en) so the strip wraps the same way while it resolves. */
   .meeting-status-bar #status-notes {
     min-inline-size: 10.5rem;
+  }
+}
+
+@container (max-width: 56rem) {
+  .meeting-status-bar .meeting-count-pills {
+    flex-basis: 100%;
   }
 }
 

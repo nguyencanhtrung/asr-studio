@@ -1292,7 +1292,7 @@ def test_explicit_regenerate_dialog_uses_english_title_intro_and_error(
     expect(dialog).to_be_visible()
     expect(page.locator("#notes-regenerate-title")).to_have_text("Recreate notes")
     expect(page.locator("#notes-regenerate-intro")).to_have_text(
-        "Choose the recipe and saved transcript for this run. "
+        "Choose the settings and saved transcript for this run. "
         "This choice does not change the setting for the next run."
     )
     effort = page.locator("#notes-regenerate-effort")

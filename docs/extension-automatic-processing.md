@@ -37,9 +37,7 @@ fresh install and `disabled` with reason `execution_not_ready` after an upgrade 
 pre-policy release; this is intentionally not a runtime readiness claim. Existing six-field Preferences PUT and four-field Preferences PATCH
 remain unchanged.
 
-The Settings panel keeps the three stage switches compact. It explains the server admission gate
-separately from the saved draft. A successful save notice appears only after the response confirms
-the submitted version and values. Version, format, and admission reason stay in Advanced details.
+The Settings panel keeps the three stage switches compact. It always displays the server admission gate state (`Bật` / `Tạm dừng` and reason) alongside the copyable CLI enable command (no GUI enable button/endpoint is exposed), separately from the saved draft. A successful save notice appears only after the response confirms the submitted version and values. Version, format, and admission reason stay in Advanced details.
 Notes needs a transcript but does not need speaker diarization.
 
 The extension capability response exposes the same format knowledge under
@@ -79,7 +77,7 @@ the gate command does not claim inference readiness or silently choose a fallbac
 
 ## Meeting status
 
-The meeting page shows a compact automatic-processing panel with separate Transcript and Notes steps. It translates durable waiting and failure reasons such as worker offline, unavailable model, busy slot, unconfigured provider, unavailable provider, changed recipe, and source confirmation required. A disabled stage is shown as **Skipped**, not as waiting, error, or canceled. The row names the cause: `skipped_asr_disabled` is ASR off (on the Notes row, Notes depends on that transcript), and `skipped_notes_disabled` is Notes off in the workflow recipe. A Notes step held for explicit retry after a cutover (`canceled_by_operator`) prescribes **Retry notes** only while that action is offered; otherwise it says a new confirmation is needed once the server allows processing, and Cancel stays available. A workflow with ASR or Notes disabled does not claim that missing generated output completed.
+The meeting page renders processing in three layers: the header chip bar is the single status source (`Đang chờ`, `Đang chép lời`, `Đang tạo`, `Hoàn tất`, `Đã bỏ qua`, `Tạm giữ`, `Cần xác nhận`, `Thất bại`, `Đã hủy`), a non-collapsible attention callout (`#processing-attention`) appears only for confirmation, blocked (`Tạm giữ`), or error states without stealing focus, and a toggle row (**Chi tiết xử lý** + one-line `role="status"` summary updated only on step changes) controls a single `#processing-details` region that stays closed by default in every state. Inside details, Transcript and Notes rows translate durable waiting, skip, and failure reasons without repeating the callout message: `skipped_asr_disabled` is ASR off (on the Notes row, Notes depends on that transcript), and `skipped_notes_disabled` is Notes off in the saved settings. A Notes step held for explicit retry after a cutover (`canceled_by_operator`) prescribes **Retry notes** only while that action is offered; otherwise it says a new confirmation is needed once the server allows processing, and Cancel stays available inside details. An automatic run with ASR or Notes disabled does not claim that missing generated output completed.
 
 The workflow response includes nullable `action_blocked_reason`, evaluated from the same
 live admission and quarantine guard as its mutation endpoints. While that guard blocks work,

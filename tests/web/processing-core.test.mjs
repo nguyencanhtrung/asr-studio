@@ -424,9 +424,11 @@ test("an interrupted recording waits for an explicit transcription start", () =>
   const view = selectProcessing(result.state);
   assert.equal(view.actions.useSource, true);
   assert.equal(view.sourceActionLabel.text, "Chép lời phần đã ghi");
-  assert.equal(view.message.text, "Bản ghi bị gián đoạn nên chưa tự xử lý. Bấm Chép lời phần đã ghi để bắt đầu chép lời và tạo notes.");
-  assert.equal(view.steps[0].state, "problem");
-  assert.match(view.steps[0].reason.text, /gián đoạn/);
+  assert.equal(view.attention.title.text, "Bản ghi bị gián đoạn");
+  assert.equal(view.message.text, "Chỉ phần đã ghi được lưu. Ứng dụng chưa tự chép lời để tránh xử lý bản ghi thiếu.");
+  assert.equal(view.steps[0].state, "warning");
+  assert.equal(view.steps[0].value.text, "Cần xác nhận");
+  assert.equal(view.steps[0].reason, null);
 });
 
 test("an interrupted recording without a source action does not prompt for an unavailable start", () => {
@@ -444,17 +446,17 @@ test("an interrupted recording without a source action does not prompt for an un
     meta: { loadId: 1 },
     response: { body: { id: "meeting-1", processing: held } },
   }).state);
-  assert.equal(view.message.text, "Workflow đang chờ worker, model hoặc provider đã chọn.");
+  assert.equal(view.message.text, "Xử lý tự động đang chờ worker, model hoặc provider đã chọn.");
   assert.doesNotMatch(view.message.text, /xác nhận/i);
   assert.equal(view.sourceActionLabel, null);
   assert.doesNotMatch(view.source.text, /Xác nhận|Chép lời/);
 });
 
 const stageHoldEnglish = {
-  stage_policy_admission_disabled: "The server has not enabled automatic processing. Check the configuration and reload the status; the app will not retry automatically.",
-  unknown_stage_policy: "The server could not identify the processing configuration, so the workflow is being held. Check the configuration, then reload the status.",
-  unknown_stage_policy_format: "The processing configuration format is unsupported, so the workflow is being held. Update the configuration, then reload the status.",
-  unknown_stage_policy_gate: "The server could not verify permission to run automatically, so the workflow is being held. Check the configuration, then reload the status.",
+  stage_policy_admission_disabled: "The server has paused automatic processing. The recording is saved safely; an administrator must re-enable Transcript and Notes.",
+  unknown_stage_policy: "The server could not identify the automatic processing configuration, so this recording is held.",
+  unknown_stage_policy_format: "The automatic processing configuration format is unsupported, so this recording is held.",
+  unknown_stage_policy_gate: "The server could not verify automatic processing permission, so this recording is held.",
 };
 
 function heldWorkflow(reason, overrides = {}) {
@@ -494,7 +496,11 @@ test("global stage holds are truthful in Vietnamese and English and hide every m
     assert.equal(view.sourceActionLabel, null, reason);
     assert.doesNotMatch(view.message.text, /Xác nhận|Bấm Chép lời/, reason);
     assert.doesNotMatch(view.source.text, /Xác nhận|Chép lời/, reason);
-    assert.equal(view.steps[0].reason.text, view.message.text, reason);
+    assert.equal(view.steps[0].value.text, "Tạm giữ", reason);
+    assert.equal(view.steps[0].reason, null, reason);
+    assert.equal(view.attention.tone, "info", reason);
+    assert.equal(view.attention.primaryAction.kind, "open_settings_processing", reason);
+    assert.equal(view.attention.primaryAction.label.text, "Cách bật", reason);
 
     for (const type of [
       "processing/retry-notes-clicked",
@@ -519,10 +525,10 @@ test("old projections fall back to a known step hold and optional root reason wi
     response: { body: { id: "meeting-1", processing: oldProjection } },
   }).state);
   assert.equal(fallback.workflow.action_blocked_reason_present, false);
-  assert.equal(fallback.message.text, "Máy chủ chưa cho phép tự động xử lý. Kiểm tra cấu hình rồi tải lại trạng thái; ứng dụng không tự thử lại.");
+  assert.equal(fallback.message.text, "Máy chủ đang tạm dừng xử lý tự động. Bản ghi đã lưu an toàn; Transcript và Notes cần quản trị viên bật lại.");
   assert.equal(
     translator.t(fallback.message.text, fallback.message.params),
-    "The server has not enabled automatic processing. Check the configuration and reload the status; the app will not retry automatically.",
+    "The server has paused automatic processing. The recording is saved safely; an administrator must re-enable Transcript and Notes.",
   );
 
   const rootReason = heldWorkflow("unknown_stage_policy_gate", {
@@ -533,7 +539,7 @@ test("old projections fall back to a known step hold and optional root reason wi
     meta: { loadId: 1 },
     response: { body: { id: "meeting-1", processing: rootReason } },
   }).state);
-  assert.equal(root.message.text, "Máy chủ chưa xác minh được quyền chạy tự động nên workflow đang được giữ lại. Kiểm tra cấu hình rồi tải lại trạng thái.");
+  assert.equal(root.message.text, "Máy chủ chưa xác minh được quyền xử lý tự động nên đã tạm giữ bản ghi này.");
 });
 
 test("a stage-local diarization fence keeps valid notes and source actions available", () => {
@@ -558,21 +564,20 @@ test("a stage-local diarization fence keeps valid notes and source actions avail
     const view = selectProcessing(result.state);
     assert.equal(
       view.message.text,
-      "Máy chủ đã tạm dừng chép lời tự động mà không tách người nói theo biện pháp an toàn khi rollback. Người vận hành cần gỡ biện pháp an toàn rồi tải lại trạng thái.",
+      "Máy chủ đang tạm dừng chép lời tự động không tách người nói theo biện pháp an toàn khi khôi phục phiên bản.",
       variant,
     );
     assert.equal(
       translator.t(view.message.text, view.message.params),
-      "The server paused automatic transcription without speaker diarization under a rollback safeguard. An operator must lift the safeguard, then reload the status.",
+      "The server paused automatic transcription without speaker diarization under a rollback safeguard.",
       variant,
     );
     assert.equal(view.actions.retryNotes, true, variant);
-    assert.equal(view.actions.applySettings, true, variant);
+    assert.equal(view.actions.applySettings, false, variant);
     assert.equal(view.actions.useSource, true, variant);
     assert.equal(view.sourceActionLabel.text, "Dùng nguồn đang hiển thị", variant);
     for (const type of [
       "processing/retry-notes-clicked",
-      "processing/apply-settings-clicked",
       "processing/use-source-clicked",
     ]) {
       const started = reduce(result.state, { type, requestId: `diarization-${variant}-${type}` });
@@ -593,10 +598,10 @@ test("an explicit null global block reason clears stale step-gate fallback", () 
   }).state);
   assert.equal(view.workflow.action_blocked_reason_present, true);
   assert.equal(view.actions.retryNotes, true);
-  assert.equal(view.actions.applySettings, true);
+  assert.equal(view.actions.applySettings, false);
   assert.equal(view.actions.useSource, true);
-  assert.equal(view.message.text, "Workflow cần một xác nhận trước khi tiếp tục.");
-  assert.equal(view.steps[0].reason.text, "Workflow cần bạn kiểm tra.");
+  assert.equal(view.message.text, "Chỉ có thông tin cuộc họp · phiên bản {metadata}. Xác nhận để chép lời bản ghi gốc.");
+  assert.equal(view.steps[0].reason.text, "Xử lý tự động cần bạn kiểm tra.");
   assert.equal(view.sourceActionLabel.text, "Xác nhận thông tin cuộc họp");
 });
 
@@ -655,13 +660,11 @@ test("cutover Notes hold explains explicit retry without issuing another request
   const notes = { ...workflow().steps[1], state: "needs_attention", waiting_reason: "canceled_by_operator" };
   const result = reduce(initialState, {
     type: "history/meeting-loaded", meta: { loadId: 1 },
-    response: { body: { id: "meeting-1", processing: workflow({ state: "needs_attention", steps: [workflow().steps[0], notes] }) } },
+    response: { body: { id: "meeting-1", processing: workflow({ state: "needs_attention", attention_reason: "canceled_by_operator", steps: [workflow().steps[0], notes] }) } },
   });
   const view = selectProcessing(result.state);
-  const reason = view.steps.find((step) => step.kind === "notes").reason;
-  assert.equal(reason.text, "Chọn Thử lại notes trước khi gửi yêu cầu mới.");
-  const english = englishTranslator();
-  assert.equal(english.t(reason.text, reason.params), "Choose Retry notes before sending a new request.");
+  assert.equal(view.attention.message.text, "Lần tạo notes trước đã dừng. Chọn Thử lại notes để tạo lại từ transcript đã dùng cho lần xử lý này.");
+  assert.equal(view.steps.find((step) => step.kind === "notes").reason, null);
   assert.equal(view.actions.retryNotes, true);
   assert.equal(result.effects.some((effect) => effect.type === "fetch" && effect.init?.method === "POST"), false);
 });
@@ -787,9 +790,17 @@ function install(processing) {
   });
 }
 
+function trWith(translator, message) {
+  if (message === null || message === undefined) return "";
+  if (typeof message !== "object") return String(message);
+  if (Array.isArray(message)) return message.map((item) => trWith(translator, item)).join("");
+  const params = message.params
+    && Object.fromEntries(Object.entries(message.params).map(([name, value]) => [name, trWith(translator, value)]));
+  return translator.t(message.text, params);
+}
+
 function english(text) {
-  const translator = englishTranslator();
-  return translator.t(text.text, text.params);
+  return trWith(englishTranslator(), text);
 }
 
 function posts(result) {
@@ -803,7 +814,7 @@ test("#277 A: an ASR-off interrupted handoff explains the saved prefix from atte
     const shown = view(processing);
     const name = recipeName(policy);
     assert.equal(shown.actions.useSource, true, name);
-    assert.equal(shown.message.text, "Bản ghi bị gián đoạn. ASR và Notes đang tắt cho workflow này; xác nhận để giữ phần đã ghi.", name);
+    assert.equal(shown.message.text, "Chỉ phần đã ghi được lưu. ASR và Notes đang tắt; xác nhận để giữ phần đã ghi.", name);
     assert.equal(shown.sourceActionLabel.text, "Xác nhận phần đã ghi", name);
     assert.notEqual(shown.sourceActionLabel.text, "Xác nhận thông tin cuộc họp", name);
     assert.equal(english(shown.sourceActionLabel), "Confirm recorded part", name);
@@ -818,14 +829,14 @@ test("#277 A: an interrupted handoff still falls back to the legacy step reason 
 
 test("#277 B: interrupted copy never promises transcription when a generation already exists", () => {
   const cases = [
-    [{ asr: true, diarization: false, notes: true }, "Bản ghi bị gián đoạn nên chưa tự xử lý. Đã có transcript; bấm Xác nhận phần đã ghi để dùng transcript đang hiển thị cho notes. ASR không chạy lại."],
-    [{ asr: true, diarization: true, notes: false }, "Bản ghi bị gián đoạn nên chưa tự xử lý. Đã có transcript; bấm Xác nhận phần đã ghi để dùng transcript đang hiển thị. ASR không chạy lại; Notes đang tắt nên workflow sẽ hoàn tất."],
-    [{ asr: false, diarization: false, notes: true }, "Bản ghi bị gián đoạn. ASR và Notes đang tắt cho workflow này; xác nhận để giữ phần đã ghi."],
+    [{ asr: true, diarization: false, notes: true }, "Chỉ phần đã ghi được lưu. Đã có transcript; xác nhận để dùng transcript này mà không chép lời lại.", "Tạo notes từ transcript này"],
+    [{ asr: true, diarization: true, notes: false }, "Chỉ phần đã ghi được lưu. Đã có transcript; xác nhận để dùng transcript này mà không chép lời lại.", "Xác nhận phần đã ghi"],
+    [{ asr: false, diarization: false, notes: true }, "Chỉ phần đã ghi được lưu. ASR và Notes đang tắt; xác nhận để giữ phần đã ghi.", "Xác nhận phần đã ghi"],
   ];
-  for (const [policy, message] of cases) {
+  for (const [policy, message, label] of cases) {
     const shown = view(handoff(policy, { interrupted: true, source: WITH_GENERATION }));
     const name = recipeName(policy);
-    assert.equal(shown.sourceActionLabel.text, "Xác nhận phần đã ghi", name);
+    assert.equal(shown.sourceActionLabel.text, label, name);
     assert.equal(shown.message.text, message, name);
     assert.doesNotMatch(shown.message.text, /Bấm Chép lời/, name);
     assert.ok(english(shown.message).length > 0 && !/[À-ỹ]/.test(english(shown.message)), name);
@@ -834,7 +845,7 @@ test("#277 B: interrupted copy never promises transcription when a generation al
   assert.equal(fresh.sourceActionLabel.text, "Chép lời phần đã ghi");
 });
 
-test("#277 B: adopting an existing generation with Notes off says the workflow completes without Notes", () => {
+test("#277 B: adopting an existing generation with Notes off says processing completes without Notes", () => {
   for (const policy of [{ asr: true, diarization: false, notes: false }, { asr: false, diarization: false, notes: true }]) {
     const held = apiWorkflow({
       policy,
@@ -865,8 +876,8 @@ test("#277 B: adopting an existing generation with Notes off says the workflow c
       response: { body: completed },
     });
     const notice = selectProcessing(succeeded.state).notice;
-    assert.equal(notice.text, "Đã áp dụng nguồn transcript đang hiển thị. Notes đang tắt nên workflow hoàn tất mà không tạo notes.", recipeName(policy));
-    assert.equal(english(notice), "The displayed transcript source was applied. Notes is off, so the workflow completes without notes.");
+    assert.equal(notice.text, "Đã áp dụng nguồn transcript đang hiển thị. Notes đang tắt nên xử lý tự động hoàn tất mà không tạo notes.", recipeName(policy));
+    assert.equal(english(notice), "The displayed transcript source was applied. Notes is off, so automatic processing completes without notes.");
   }
 });
 
@@ -894,14 +905,16 @@ test("#277 C: a cutover Notes hold only prescribes Retry notes while that action
   assert.doesNotMatch(view(busy).steps.find((step) => step.kind === "notes").reason.text, /Chọn Thử lại notes/);
 
   const open = apiWorkflow({ state: "needs_attention", attentionReason: "canceled_by_operator", source: WITH_GENERATION, transcription, notes });
-  assert.equal(view(open).steps.find((step) => step.kind === "notes").reason.text, "Chọn Thử lại notes trước khi gửi yêu cầu mới.");
+  const openView = view(open);
+  assert.equal(openView.attention.message.text, "Lần tạo notes trước đã dừng. Chọn Thử lại notes để tạo lại từ transcript đã dùng cho lần xử lý này.");
+  assert.equal(openView.steps.find((step) => step.kind === "notes").reason, null);
 });
 
 test("#277 D: every recipe names the real skip cause on each skipped row", () => {
   const expected = {
-    asrOff: ["ASR đang tắt trong recipe của workflow nên không chép lời.", "ASR is off in the workflow recipe, so no transcription runs."],
-    notesDependency: ["Notes cần transcript từ ASR, nhưng ASR đang tắt trong recipe của workflow.", "Notes needs a transcript from ASR, but ASR is off in the workflow recipe."],
-    notesOff: ["Notes đang tắt trong recipe của workflow.", "Notes is off in the workflow recipe."],
+    asrOff: ["ASR đang tắt trong cài đặt xử lý tự động nên không chép lời.", "ASR is off in automatic processing settings, so no transcription runs."],
+    notesDependency: ["Notes cần transcript từ ASR, nhưng ASR đang tắt trong cài đặt xử lý tự động.", "Notes needs a transcript from ASR, but ASR is off in automatic processing settings."],
+    notesOff: ["Notes đang tắt trong cài đặt xử lý tự động.", "Notes is off in automatic processing settings."],
   };
   for (const policy of ALL_RECIPES) {
     for (const interrupted of [false, true]) {
@@ -931,7 +944,7 @@ function clickAndRead(processing, read, { type, kind, requestId = `${kind}-1` })
   });
 }
 
-const REVOKED_TEXT = "Workflow đã thay đổi nên thao tác này không còn khả dụng; chưa gửi yêu cầu. Hãy xem trạng thái mới.";
+const REVOKED_TEXT = "Trạng thái xử lý tự động đã thay đổi nên thao tác này không còn khả dụng; chưa gửi yêu cầu. Hãy xem trạng thái mới.";
 
 test("#277 E: a preflight read that revokes the clicked action installs it and sends nothing", () => {
   const notes = apiStep("notes", "needs_attention", "canceled_by_operator", { source_snapshot_id: "snapshot-1", recipe_version: 2 });
@@ -960,7 +973,7 @@ test("#277 E: a preflight read that revokes the clicked action installs it and s
       assert.equal(shown.actions.retryNotes || shown.actions.applySettings || shown.actions.useSource, false, name);
     }
   }
-  assert.equal(english({ text: REVOKED_TEXT }), "The workflow changed and this action is no longer available; no request was sent. Review the updated status.");
+  assert.equal(english({ text: REVOKED_TEXT }), "Automatic processing changed and this action is no longer available; no request was sent. Review the updated status.");
 });
 
 test("#277 F: use source posts only the source displayed at click; a changed read requires a new click", () => {
@@ -1032,7 +1045,7 @@ test("#277 F: retry notes posts only the snapshot and recipe displayed at click"
   });
 });
 
-test("selectProcessing collapses succeeded workflows unless action, error, or notice is active", () => {
+test("selectProcessing keeps autoOpen=false in every state and derives 3-layer attention, summary, and settingsDiff", () => {
   const succeeded = apiWorkflow({
     state: "succeeded",
     source: WITH_GENERATION,
@@ -1043,6 +1056,8 @@ test("selectProcessing collapses succeeded workflows unless action, error, or no
   const quiet = selectProcessing({ ...initialState, meetingId: "meeting-1", visible: true, workflow: succeeded });
   assert.equal(quiet.visible, true);
   assert.equal(quiet.autoOpen, false);
+  assert.equal(quiet.attention, null);
+  assert.equal(quiet.summary.text.text, "Hoàn tất");
 
   const withError = selectProcessing({
     ...initialState,
@@ -1051,7 +1066,8 @@ test("selectProcessing collapses succeeded workflows unless action, error, or no
     workflow: succeeded,
     error: { code: "network_error", text: { text: "err" } },
   });
-  assert.equal(withError.autoOpen, true);
+  assert.equal(withError.autoOpen, false);
+  assert.equal(withError.attention.tone, "danger");
 
   const withNotice = selectProcessing({
     ...initialState,
@@ -1060,7 +1076,7 @@ test("selectProcessing collapses succeeded workflows unless action, error, or no
     workflow: succeeded,
     notice: { text: "done" },
   });
-  assert.equal(withNotice.autoOpen, true);
+  assert.equal(withNotice.autoOpen, false);
 
   const withAction = selectProcessing({
     ...initialState,
@@ -1069,7 +1085,7 @@ test("selectProcessing collapses succeeded workflows unless action, error, or no
     workflow: succeeded,
     action: { kind: "retry_notes", requestId: "retry_notes-1", phase: "reading" },
   });
-  assert.equal(withAction.autoOpen, true);
+  assert.equal(withAction.autoOpen, false);
 
   const withSkipped = selectProcessing({
     ...initialState,
@@ -1082,7 +1098,8 @@ test("selectProcessing collapses succeeded workflows unless action, error, or no
       notes: apiStep("notes", "skipped", "skipped_notes_disabled"),
     }),
   });
-  assert.equal(withSkipped.autoOpen, true);
+  assert.equal(withSkipped.autoOpen, false);
+  assert.equal(withSkipped.summary.text.text, "Hoàn tất · có bước đã bỏ qua");
 
   for (const state of ["waiting", "running", "needs_attention", "canceled"]) {
     const activeView = selectProcessing({
@@ -1092,12 +1109,115 @@ test("selectProcessing collapses succeeded workflows unless action, error, or no
       workflow: apiWorkflow({
         state,
         source: WITH_GENERATION,
-        transcription: apiStep("transcription", state === "succeeded" ? "succeeded" : "waiting", null),
-        notes: apiStep("notes", "waiting", null),
+        transcription: apiStep("transcription", state === "running" ? "succeeded" : "waiting", null),
+        notes: apiStep("notes", state === "running" ? "running" : "waiting", null),
       }),
     });
-    assert.equal(activeView.autoOpen, true, `expected autoOpen=true for ${state}`);
+    assert.equal(activeView.autoOpen, false, `expected autoOpen=false for ${state}`);
+    if (state === "running") {
+      assert.equal(activeView.message.text, "Đang tạo notes.");
+      assert.equal(activeView.summary.text.text, "Đang tạo notes");
+    }
   }
 
+  // applySettings stays hidden when current preferences match pinned recipe, and appears with diff when changed.
+  const interrupted = handoff({ asr: true, diarization: false, notes: true }, { interrupted: true });
+  let diffState = reduce(initialState, {
+    type: "history/meeting-loaded",
+    meta: { loadId: 1 },
+    response: { body: { id: "meeting-1", processing: interrupted, recording: { duration_seconds: 125 } } },
+  }).state;
+  assert.equal(selectProcessing(diffState).actions.applySettings, false);
+  const diffEnglish = english(selectProcessing(diffState).attention.message);
+  assert.match(diffEnglish, /Only the recorded part \(2 min\) was saved/);
+
+  diffState = reduce(diffState, {
+    type: "processing/current-preferences-loaded",
+    meta: { meetingId: "meeting-1", loadId: 1, requestId: diffState.preferencesRequestId },
+    response: {
+      body: {
+        version: 2,
+        asr: { choice: "large-v3", language: "en" },
+        notes: { provider: "chatgpt", model: "gpt-5", reasoning_effort: "high", output_language: "en" },
+      },
+    },
+  }).state;
+  const diffView = selectProcessing(diffState);
+  assert.equal(diffView.actions.applySettings, true);
+  assert.equal(diffView.attention.secondaryAction.kind, "apply_current_settings");
+  assert.equal(diffView.attention.secondaryAction.label.text, "Dùng cài đặt mới nhất");
+  assert.ok(diffView.attention.diffLine);
+  const diffLineEn = english(diffView.attention.diffLine);
+  assert.doesNotMatch(diffLineEn, /\[object Object\]|[À-ỹ]/);
+  assert.match(diffLineEn, /Settings changed after recording: ASR model: Automatic → large-v3/);
+
   assert.equal(selectProcessing(initialState).autoOpen, false);
+});
+
+test("waiting Notes step with account_changed or recipe_changed derives confirmation callout and Cần xác nhận chip", () => {
+  for (const reason of ["account_changed", "recipe_changed"]) {
+    const waitingNotes = workflow({
+      state: "waiting",
+      attention_reason: null,
+      steps: [
+        { kind: "transcription", state: "succeeded", waiting_reason: null },
+        { kind: "notes", state: "waiting", waiting_reason: reason, recipe_version: 1 },
+      ],
+      actions: { cancel: true, retry_notes: false, apply_current_settings: true, use_current_source: false },
+    });
+    const state = reduce(initialState, {
+      type: "history/meeting-loaded",
+      meta: { loadId: 1 },
+      response: { body: { id: "meeting-1", processing: waitingNotes } },
+    }).state;
+    const view = selectProcessing(state);
+    assert.equal(view.attention?.kind, "confirmation", `expected confirmation callout for ${reason}`);
+    assert.equal(view.attention?.reason, reason);
+    assert.equal(view.attention?.primaryAction?.kind, "apply_current_settings");
+    assert.equal(view.steps[1].value.text, "Cần xác nhận");
+    assert.equal(view.summary.text.text, "Cần xác nhận");
+  }
+});
+
+test("canceled_by_operator callout and retry_notes notice state the frozen snapshot, not current transcript", () => {
+  const held = apiWorkflow({
+    state: "needs_attention",
+    attentionReason: "canceled_by_operator",
+    source: WITH_GENERATION,
+    transcription: apiStep("transcription", "succeeded", null),
+    notes: apiStep("notes", "needs_attention", "canceled_by_operator", {
+      source_snapshot_id: "snapshot-1",
+      recipe_version: 2,
+    }),
+  });
+  const loaded = reduce(initialState, {
+    type: "history/meeting-loaded",
+    meta: { loadId: 1 },
+    response: { body: { id: "meeting-1", processing: held } },
+  }).state;
+  const view = selectProcessing(loaded);
+  assert.equal(view.attention?.reason, "canceled_by_operator");
+  assert.doesNotMatch(view.attention.message.text, /transcript hiện tại/i);
+  assert.match(view.attention.message.text, /transcript đã dùng cho lần xử lý này/);
+  const messageEn = english(view.attention.message);
+  assert.doesNotMatch(messageEn, /current transcript/i);
+  assert.match(messageEn, /transcript used for this processing run/);
+
+  const clicked = reduce(loaded, { type: "processing/retry-notes-clicked", requestId: "retry-1" }).state;
+  const read = reduce(clicked, {
+    type: "processing/action-state-loaded",
+    meta: { meetingId: "meeting-1", requestId: "retry-1", kind: "retry_notes" },
+    response: { body: held },
+  }).state;
+  const succeeded = reduce(read, {
+    type: "processing/action-succeeded",
+    meta: { meetingId: "meeting-1", requestId: "retry-1", kind: "retry_notes" },
+    response: { body: { ...held, state: "running", attention_reason: null } },
+  }).state;
+  const afterView = selectProcessing(succeeded);
+  assert.doesNotMatch(afterView.notice.text, /transcript hiện tại/i);
+  assert.match(afterView.notice.text, /transcript đã dùng cho lần xử lý này/);
+  const noticeEn = english(afterView.notice);
+  assert.doesNotMatch(noticeEn, /current transcript/i);
+  assert.match(noticeEn, /transcript used for this processing run/);
 });
